@@ -33,3 +33,10 @@
 - Added exact demo profitability-plan and base/stress cash-flow-scenario records to the shared snapshot.
 - Added Vitest coverage for duplicate demo loading and currency separation. 8 Phase 2 tests pass alongside lint and production build.
 - `npm run test`, `npm run lint`, and `npm run build` pass. Browser confirmation and restore interactions still require manual team review.
+
+## Phase 3 — Sales, Inventory, Customers and Invoices
+
+- Added product/customer search and editing, multi-product orders, linked customer order/invoice counts and order detail summaries.
+- Added manual invoice tax, issued/overdue/cancelled status controls and improved print/PDF output with payment and non-official-invoice disclaimers.
+- Added traceable stock adjustments for new or edited product quantities and protected stock lifecycle transitions with source-keyed movements.
+- Added 11 Phase 3 automated tests. Combined Vitest suite now contains 19 passing checks; browser print and responsive review remain manual.

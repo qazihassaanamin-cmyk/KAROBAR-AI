@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Box, Boxes, CreditCard, Edit3, Plus, Printer, Search, Trash2, UserPlus, X } from 'lucide-react'
 import { getAllBusinessData } from '../services/database'
-import type { Customer, Invoice, Order, Product, SharedBusinessData } from '../types/data'
+import type { Customer, Invoice, Product, SharedBusinessData } from '../types/data'
 import {
   changeOrderStatus,
   createInvoiceFromOrder,
@@ -12,6 +12,7 @@ import {
   saveCustomer,
   saveProduct,
   updateInvoiceStatus,
+  updateInvoiceTax,
 } from '../services/salesRepository'
 
 const minorToRupees = (amountMinor: number) => (amountMinor / 100).toLocaleString('en-PK', { maximumFractionDigits: 2 })
@@ -22,6 +23,7 @@ export default function SalesInventoryPage() {
   const [tab, setTab] = useState<'products' | 'customers' | 'orders' | 'invoices'>('products')
   const [status, setStatus] = useState('')
   const [customerSearch, setCustomerSearch] = useState('')
+  const [productSearch, setProductSearch] = useState('')
   const [showProductForm, setShowProductForm] = useState(false)
   const [editingProduct, setEditingProduct] = useState<Product | null>(null)
   const [showCustomerForm, setShowCustomerForm] = useState(false)
@@ -33,7 +35,13 @@ export default function SalesInventoryPage() {
     catch (error) { setStatus(error instanceof Error ? error.message : 'Saved records could not be read.') }
   }
 
-  useEffect(() => { void refresh() }, [])
+  useEffect(() => {
+    let active = true
+    void getAllBusinessData()
+      .then((savedData) => { if (active) setData(savedData) })
+      .catch((error) => { if (active) setStatus(error instanceof Error ? error.message : 'Saved records could not be read.') })
+    return () => { active = false }
+  }, [])
 
   const run = async (action: () => Promise<unknown>, success: string) => {
     try { await action(); await refresh(); setStatus(success) }
@@ -43,6 +51,7 @@ export default function SalesInventoryPage() {
   if (!data) return <div className="page-content module-content"><p>Loading saved business records…</p></div>
 
   const filteredCustomers = data.customers.filter((customer) => `${customer.displayName} ${customer.phone ?? ''} ${customer.email ?? ''}`.toLowerCase().includes(customerSearch.toLowerCase()))
+  const filteredProducts = data.products.filter((product) => `${product.name} ${product.sku}`.toLowerCase().includes(productSearch.toLowerCase()))
 
   return (
     <div className="page-content sales-page">
@@ -67,13 +76,14 @@ export default function SalesInventoryPage() {
       {tab === 'products' && (
         <section className="sales-section">
           <div className="sales-section-header"><div><span className="section-kicker">CATALOGUE & STOCK</span><h2>Products</h2></div><button className="button-primary" type="button" onClick={() => { setEditingProduct(null); setShowProductForm(true) }}><Plus size={15} />Add product</button></div>
+          <label className="search-field"><Search size={15} /><input value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="Search product name or SKU" /></label>
           {showProductForm && <ProductForm product={editingProduct} onCancel={() => setShowProductForm(false)} onSave={(product) => void run(async () => {
             await saveProduct(product)
             setShowProductForm(false)
           }, 'Product saved.')} />}
           <div className="responsive-table">
             <table><thead><tr><th>Product</th><th>SKU</th><th>Selling price</th><th>Variable cost</th><th>Physical</th><th>Reserved</th><th>Status</th><th><span className="visually-hidden">Actions</span></th></tr></thead>
-              <tbody>{data.products.map((product) => (
+              <tbody>{filteredProducts.map((product) => (
                 <tr key={product.id}><td><strong>{product.name}</strong></td><td>{product.sku}</td><td>PKR {minorToRupees(product.sellingPriceMinor)}</td><td>PKR {minorToRupees(product.totalVariableCostMinor)}</td><td>{product.physicalStock}</td><td>{product.reservedStock}</td><td><span className={product.physicalStock <= product.reorderLevel ? 'stock-status low' : 'stock-status'}>{product.physicalStock <= product.reorderLevel ? 'Low stock' : 'In stock'}</span></td><td><div className="table-actions"><button type="button" aria-label={`Edit ${product.name}`} onClick={() => { setEditingProduct(product); setShowProductForm(true) }}><Edit3 size={14} /></button><button type="button" aria-label={`Record return for ${product.name}`} onClick={() => { const kind = window.prompt(`Return type for ${product.name}: enter SELLABLE or DAMAGED`); if (!kind) return; const value = window.prompt(`Returned quantity for ${product.name}`); if (!value) return; const normalizedKind = kind.trim().toUpperCase(); if (normalizedKind === 'DAMAGED') void run(() => recordStockReturn(product.id, Number(value), 'damaged_return'), 'Damaged return recorded; stock was not increased.'); else if (normalizedKind === 'SELLABLE') void run(() => recordStockReturn(product.id, Number(value), 'sellable_return'), 'Sellable return recorded and physical stock restored.'); else setStatus('Enter SELLABLE or DAMAGED.') }}><Box size={14} /></button><button type="button" aria-label={`Delete ${product.name}`} onClick={() => { if (window.confirm(`Delete ${product.name}?`)) void run(() => deleteProduct(product.id), 'Product deleted.') }}><Trash2 size={14} /></button></div></td></tr>
               ))}</tbody>
             </table>
@@ -89,9 +99,10 @@ export default function SalesInventoryPage() {
             await saveCustomer(customer)
             setShowCustomerForm(false)
           }, 'Customer saved.')} />}
-          <div className="responsive-table"><table><thead><tr><th>Customer</th><th>Phone</th><th>Email</th><th>Orders</th><th><span className="visually-hidden">Actions</span></th></tr></thead><tbody>{filteredCustomers.map((customer) => {
-            const orderCount = data.orders.filter((order) => order.customerId === customer.id).length
-            return <tr key={customer.id}><td><strong>{customer.displayName}</strong></td><td>{customer.phone || '—'}</td><td>{customer.email || '—'}</td><td>{orderCount}</td><td><button className="text-button" type="button" onClick={() => { setEditingCustomer(customer); setShowCustomerForm(true) }}><Edit3 size={14} />Edit</button></td></tr>
+          <div className="responsive-table"><table><thead><tr><th>Customer</th><th>Phone</th><th>Email</th><th>Orders</th><th>Invoices</th><th><span className="visually-hidden">Actions</span></th></tr></thead><tbody>{filteredCustomers.map((customer) => {
+            const customerOrders = data.orders.filter((order) => order.customerId === customer.id)
+            const invoiceCount = data.invoices.filter((invoice) => customerOrders.some((order) => order.id === invoice.orderId)).length
+            return <tr key={customer.id}><td><strong>{customer.displayName}</strong></td><td>{customer.phone || '—'}</td><td>{customer.email || '—'}</td><td>{customerOrders.length}</td><td>{invoiceCount}</td><td><button className="text-button" type="button" onClick={() => { setEditingCustomer(customer); setShowCustomerForm(true) }}><Edit3 size={14} />Edit</button></td></tr>
           })}</tbody></table></div>
         </section>
       )}
@@ -104,7 +115,7 @@ export default function SalesInventoryPage() {
             setShowOrderForm(false)
           }, 'Order saved.')} />}
           <div className="responsive-table"><table><thead><tr><th>Order</th><th>Customer</th><th>Date</th><th>Total</th><th>Status</th><th><span className="visually-hidden">Actions</span></th></tr></thead><tbody>{data.orders.map((order) => (
-            <tr key={order.id}><td><strong>{order.id}</strong></td><td>{data.customers.find((customer) => customer.id === order.customerId)?.displayName || 'Not selected'}</td><td>{order.orderDate}</td><td>PKR {minorToRupees(order.grossTotalMinor)}</td><td><span className="order-status">{order.status}</span></td><td><div className="status-actions">{order.status === 'draft' && <button type="button" onClick={() => void run(() => changeOrderStatus(order.id, 'confirmed'), 'Stock reserved for order.')}>Confirm</button>}{order.status === 'confirmed' && <><button type="button" onClick={() => void run(() => changeOrderStatus(order.id, 'dispatched'), 'Order dispatched and physical stock reduced once.')}>Dispatch</button><button type="button" onClick={() => void run(() => changeOrderStatus(order.id, 'cancelled'), 'Reservation released.')}>Cancel</button></>}</div></td></tr>
+            <tr key={order.id}><td><button className="text-button" type="button" onClick={() => { const items = data.orderItems.filter((item) => item.orderId === order.id); const summary = items.map((item) => { const product = data.products.find((entry) => entry.id === item.productId); return `${item.quantity} × ${product?.name ?? 'Product'} (${minorToRupees(item.lineTotalMinor)} PKR)` }).join('\n'); window.alert(`Order ${order.id}\n${summary}\nDiscount: PKR ${minorToRupees(order.discountMinor)}\nShipping: PKR ${minorToRupees(order.shippingMinor)}\nTotal: PKR ${minorToRupees(order.grossTotalMinor)}`) }}>{order.id}</button></td><td>{data.customers.find((customer) => customer.id === order.customerId)?.displayName || 'Not selected'}</td><td>{order.orderDate}</td><td>PKR {minorToRupees(order.grossTotalMinor)}</td><td><span className="order-status">{order.status}</span></td><td><div className="status-actions">{order.status === 'draft' && <button type="button" onClick={() => void run(() => changeOrderStatus(order.id, 'confirmed'), 'Stock reserved for order.')}>Confirm</button>}{order.status === 'confirmed' && <><button type="button" onClick={() => void run(() => changeOrderStatus(order.id, 'dispatched'), 'Order dispatched and physical stock reduced once.')}>Dispatch</button><button type="button" onClick={() => void run(() => changeOrderStatus(order.id, 'cancelled'), 'Reservation released.')}>Cancel</button></>}</div></td></tr>
           ))}</tbody></table></div>
         </section>
       )}
@@ -114,7 +125,7 @@ export default function SalesInventoryPage() {
           <div className="sales-section-header"><div><span className="section-kicker">INVOICES & PAYMENTS</span><h2>Invoices</h2></div><span className="section-aside">Creating an invoice never creates payment</span></div>
           <div className="invoice-create-row"><label><span>Generate invoice from order</span><select id="invoice-order" defaultValue=""><option value="" disabled>Select order</option>{data.orders.filter((order) => !data.invoices.some((invoice) => invoice.orderId === order.id)).map((order) => <option value={order.id} key={order.id}>{order.id} · PKR {minorToRupees(order.grossTotalMinor)}</option>)}</select></label><button className="button-primary" type="button" onClick={() => { const select = document.querySelector<HTMLSelectElement>('#invoice-order'); if (select?.value) void run(() => createInvoiceFromOrder(select.value, true), 'Draft invoice created.') }}>Create draft</button></div>
           <div className="responsive-table"><table><thead><tr><th>Invoice</th><th>Order</th><th>Total</th><th>Paid</th><th>Balance</th><th>Status</th><th><span className="visually-hidden">Actions</span></th></tr></thead><tbody>{data.invoices.map((invoice) => (
-            <tr key={invoice.id}><td><strong>{invoice.invoiceNumber}</strong></td><td>{invoice.orderId || '—'}</td><td>PKR {minorToRupees(invoice.totalMinor)}</td><td>PKR {minorToRupees(invoice.paidMinor)}</td><td>PKR {minorToRupees(invoice.totalMinor - invoice.paidMinor)}</td><td><span className="order-status">{invoice.status}</span></td><td><div className="status-actions"><button type="button" onClick={() => printInvoice(invoice, data)}> <Printer size={13} />Print</button>{invoice.status !== 'paid' && invoice.status !== 'cancelled' && <button type="button" onClick={() => { const value = window.prompt('Payment received in PKR'); if (value) void run(() => recordInvoicePayment(invoice.id, rupeesInputToMinor(value)), 'Payment recorded against invoice.') }}>Payment</button>}<button type="button" onClick={() => void run(() => updateInvoiceStatus(invoice.id, invoice.status === 'cancelled' ? 'issued' : 'cancelled'), 'Invoice status updated.')}>{invoice.status === 'cancelled' ? 'Restore' : 'Cancel'}</button></div></td></tr>
+            <tr key={invoice.id}><td><strong>{invoice.invoiceNumber}</strong></td><td>{invoice.orderId || '—'}</td><td>PKR {minorToRupees(invoice.totalMinor)}</td><td>PKR {minorToRupees(invoice.paidMinor)}</td><td>PKR {minorToRupees(invoice.totalMinor - invoice.paidMinor)}</td><td><span className="order-status">{invoice.status}</span></td><td><div className="status-actions"><button type="button" onClick={() => printInvoice(invoice, data)}><Printer size={13} />Print</button><button type="button" onClick={() => { const value = window.prompt(`Manual tax in PKR for ${invoice.invoiceNumber}. This is not legal/tax advice.`); if (value !== null) void run(() => updateInvoiceTax(invoice.id, rupeesInputToMinor(value)), 'Manual tax updated.') }}>Tax</button>{invoice.status === 'draft' && <button type="button" onClick={() => void run(() => updateInvoiceStatus(invoice.id, 'issued'), 'Invoice marked issued.')}>Issue</button>}{invoice.status !== 'paid' && invoice.status !== 'cancelled' && <><button type="button" onClick={() => void run(() => updateInvoiceStatus(invoice.id, 'overdue'), 'Invoice marked overdue.')}>Overdue</button><button type="button" onClick={() => { const value = window.prompt('Payment received in PKR'); if (value) void run(() => recordInvoicePayment(invoice.id, rupeesInputToMinor(value)), 'Payment recorded against invoice.') }}>Payment</button></>}<button type="button" onClick={() => void run(() => updateInvoiceStatus(invoice.id, invoice.status === 'cancelled' ? 'issued' : 'cancelled'), 'Invoice status updated.')}>{invoice.status === 'cancelled' ? 'Restore' : 'Cancel'}</button></div></td></tr>
           ))}</tbody></table></div>
         </section>
       )}
@@ -174,7 +185,7 @@ function printInvoice(invoice: Invoice, data: SharedBusinessData) {
   const lines = data.invoiceLines.filter((line) => line.invoiceId === invoice.id)
   const printWindow = window.open('', '_blank', 'width=800,height=700')
   if (!printWindow) return
-  printWindow.document.write(`<html><head><title>${invoice.invoiceNumber}</title><style>body{font-family:Arial,sans-serif;color:#17241f;padding:36px}h1{font-size:28px}table{width:100%;border-collapse:collapse;margin-top:24px}th,td{border-bottom:1px solid #ddd;padding:10px;text-align:left}tfoot td{font-weight:bold}.status{margin-top:20px}</style></head><body><h1>${business?.name ?? 'KAROBAR IQ'}</h1><p>Pakistan · Fictional demonstration business</p><h2>Invoice ${invoice.invoiceNumber}</h2><p>Customer: ${customer?.displayName ?? 'Not specified'}<br>Issue date: ${invoice.issueDate}<br>Status: ${invoice.status}</p><table><thead><tr><th>Description</th><th>Qty</th><th>Unit</th><th>Total</th></tr></thead><tbody>${lines.map((line) => `<tr><td>${line.description}</td><td>${line.quantity}</td><td>PKR ${(line.unitPriceMinor / 100).toFixed(2)}</td><td>PKR ${(line.lineTotalMinor / 100).toFixed(2)}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="3">Invoice total</td><td>PKR ${(invoice.totalMinor / 100).toFixed(2)}</td></tr><tr><td colspan="3">Paid</td><td>PKR ${(invoice.paidMinor / 100).toFixed(2)}</td></tr></tfoot></table><p class="status">Invoice status: ${invoice.status}. An issued or printed invoice is not proof of payment.</p></body></html>`)
+  printWindow.document.write(`<html><head><title>${invoice.invoiceNumber}</title><style>body{font-family:Arial,sans-serif;color:#17241f;padding:36px}h1{font-size:28px}table{width:100%;border-collapse:collapse;margin-top:24px}th,td{border-bottom:1px solid #ddd;padding:10px;text-align:left}tfoot td{font-weight:bold}.status{margin-top:20px}</style></head><body><h1>${business?.name ?? 'KAROBAR IQ'}</h1><p>Pakistan · Fictional demonstration business</p><h2>Invoice ${invoice.invoiceNumber}</h2><p>Customer: ${customer?.displayName ?? 'Not specified'}${customer?.phone ? `<br>Phone: ${customer.phone}` : ''}${customer?.email ? `<br>Email: ${customer.email}` : ''}<br>Issue date: ${invoice.issueDate}<br>Status: ${invoice.status}</p><table><thead><tr><th>Description</th><th>Qty</th><th>Unit</th><th>Total</th></tr></thead><tbody>${lines.map((line) => `<tr><td>${line.description}</td><td>${line.quantity}</td><td>PKR ${(line.unitPriceMinor / 100).toFixed(2)}</td><td>PKR ${(line.lineTotalMinor / 100).toFixed(2)}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="3">Shipping</td><td>PKR ${(invoice.shippingMinor / 100).toFixed(2)}</td></tr><tr><td colspan="3">Manually entered tax</td><td>PKR ${(invoice.manualTaxMinor / 100).toFixed(2)}</td></tr><tr><td colspan="3">Invoice total</td><td>PKR ${(invoice.totalMinor / 100).toFixed(2)}</td></tr><tr><td colspan="3">Paid</td><td>PKR ${(invoice.paidMinor / 100).toFixed(2)}</td></tr><tr><td colspan="3">Balance</td><td>PKR ${((invoice.totalMinor - invoice.paidMinor) / 100).toFixed(2)}</td></tr></tfoot></table><p class="status">Invoice status: ${invoice.status}. This is a manually created invoice record, not official tax documentation. It is not proof of payment.</p></body></html>`)
   printWindow.document.close()
   printWindow.focus()
   printWindow.print()

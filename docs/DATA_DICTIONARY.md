@@ -71,3 +71,15 @@ The data layer uses integer minor units: PKR paisa and USD cents. `SharedBusines
 - **ImportBatch**: future file import provenance and status.
 - **ReconciliationIssue**: separate courier-to-order and bank-to-courier findings to prevent double counting.
 - **ProfitabilityPlan / CashFlowScenario**: shared exact-demo planning snapshots for the later Profitability Lab and Cash Flow Radar modules. These keep fixed costs, weighted mix, target profit, base closing cash and stress closing cash in the common snapshot rather than in module-private values.
+
+## Phase 3 implementation
+
+Products and customers are mutable shared records. Orders contain a customer reference, discount, shipping, gross total and separate order items. Creating a confirmed order reserves stock and creates reservation movements. Dispatch creates one dispatch movement and reduces physical stock; re-dispatching the same order does not reduce stock again. Cancellation before dispatch creates a release movement. A sellable return adds physical stock; a damaged return creates an evidence movement only.
+
+Invoices are separate records linked to an order. Unique invoice numbers are generated from the saved invoice sequence. Each invoice line references the order product and preserves description, quantity, price and discounts. `paidMinor` is updated only by manual payment evidence or an explicit full-payment operation. Issued, printed or draft invoices do not prove payment.
+
+## Phase 3 stock and invoice semantics
+
+Manual product creation and physical-stock edits create `StockMovement` records of kind `adjustment`. Confirmed orders create reservation movements; dispatch creates a source-keyed dispatch movement and reduces physical stock once; cancellation creates a release movement for pre-dispatch reservations; sellable returns create sellable-return movements and increase stock; damaged returns create damaged-return movements and do not increase stock.
+
+`Invoice.manualTaxMinor` is a manually entered PKR amount. It updates the invoice total but does not establish tax or legal compliance. Invoice printing is a browser print/PDF output and is explicitly not proof of payment or official tax documentation.

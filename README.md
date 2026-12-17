@@ -8,15 +8,15 @@ The first demonstration is **Ahsan Clothing Store**, a fictional Pakistani onlin
 
 ## Important limitations
 
-This is not a bank, payment gateway, real courier/bank integration, lending or loan-approval platform, official credit-rating agency, tax-filing system, official ePRC issuer, or replacement for an accountant. The hackathon workflow is manual/spreadsheet-based. The current Phase 1 preview does not implement financial calculations, imports, persistence, or integrations. Future local browser storage will not automatically sync between devices.
+This is not a bank, payment gateway, real courier/bank integration, lending or loan-approval platform, official credit-rating agency, tax-filing system, official ePRC issuer, or replacement for an accountant. The hackathon workflow is manual/spreadsheet-based. Phase 2 shared IndexedDB data and Phase 3 sales/inventory workflows are implemented locally; later financial modules, imports, AI and integrations remain planned. Browser storage does not synchronize between devices.
 
 ## Tech stack
 
 Currently installed: React, TypeScript, Vite, Tailwind CSS, React Router, Lucide React, IndexedDB through `idb`, Zod, and Vitest. Planned for later phases: SheetJS Community Edition, PapaParse, and Recharts. GitHub collaboration and Vercel deployment remain project processes. Dependencies are introduced only when needed. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Current Phase 2 interface
+## Current Phase 3 interface
 
-The app has the Dashboard and all six module routes. The Dashboard now loads and saves Ahsan Clothing Store data in IndexedDB, supports confirmed demo reset, export, and validated backup restore. Module routes remain planned and do not perform calculations or integrations. Refreshing preserves browser-local records.
+The Dashboard and Sales & Inventory route are active. Products, customers, orders and invoices can be created and edited in the browser and saved to the shared IndexedDB data model. Stock reservation, dispatch, cancellation release, sellable returns and damaged returns follow source-keyed stock movements. Invoice creation does not change stock or mark an invoice paid; payments are recorded separately. Browser print/save as PDF uses the invoice print window.
 
 ## Setup
 
@@ -37,7 +37,7 @@ npm run build
 npm run test
 ```
 
-Vitest includes 8 Phase 2 checks for demo values, settlement stages, currencies, IndexedDB reload, backup round trips, corrupted backups and duplicate demo loading. Browser refresh, confirmation, restore and responsive interactions still require manual review. Follow [docs/TEST_PLAN.md](docs/TEST_PLAN.md) for phase-specific manual and automated acceptance.
+Vitest includes 19 automated checks across Phase 2 and Phase 3. Browser refresh, confirmation, restore, printing and responsive interactions still require manual review. Follow [docs/TEST_PLAN.md](docs/TEST_PLAN.md) for phase-specific manual and automated acceptance.
 
 ## Team collaboration
 

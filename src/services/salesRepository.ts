@@ -1,5 +1,5 @@
 import { getAllBusinessData, replaceAllBusinessData } from './database'
-import type { Customer, Invoice, Order, OrderItem, Product, SharedBusinessData, StockMovement } from '../types/data'
+import type { Customer, Invoice, Order, OrderItem, Product, SharedBusinessData } from '../types/data'
 import { calculateLineTotal, calculateOrderSubtotal, calculateInvoiceStatus, canDeleteProduct } from '../domain/sales'
 
 const createId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`
@@ -28,8 +28,29 @@ export async function saveProduct(product: Omit<Product, 'id' | 'updatedAt' | 't
     if (saved.sku.trim() === '' || saved.name.trim() === '') throw new Error('Product name and SKU are required.')
     if (data.products.some((item) => item.id !== saved.id && item.sku.toLowerCase() === saved.sku.toLowerCase())) throw new Error('That SKU is already used.')
 
+    if (existing) {
+      const stockDifference = saved.physicalStock - existing.physicalStock
+      if (stockDifference !== 0) {
+        data.stockMovements.push({
+          id: createId('stock-adjustment'), productId: saved.id, quantity: Math.abs(stockDifference),
+          kind: 'adjustment', sourceKey: `product:${saved.id}:stock-edit:${saved.updatedAt}`,
+          occurredAt: now(), provenance: 'manual',
+          note: stockDifference > 0 ? `Physical stock adjusted upward by ${stockDifference}.` : `Physical stock adjusted downward by ${Math.abs(stockDifference)}.`,
+        })
+      }
+    }
+
     if (existing) data.products = data.products.map((item) => item.id === existing.id ? saved : item)
-    else data.products.push(saved)
+    else {
+      data.products.push(saved)
+      if (saved.physicalStock > 0) {
+        data.stockMovements.push({
+          id: createId('stock-adjustment'), productId: saved.id, quantity: saved.physicalStock,
+          kind: 'adjustment', sourceKey: `product:${saved.id}:opening-stock`, occurredAt: now(),
+          provenance: 'manual', note: 'Initial physical stock entered when the product was created.',
+        })
+      }
+    }
   })
   return saved!
 }
@@ -308,6 +329,21 @@ export async function updateInvoiceStatus(invoiceId: string, status: Invoice['st
       })
     }
     if (status === 'cancelled') invoice.status = 'cancelled'
+    saved = invoice
+  })
+  return saved!
+}
+
+export async function updateInvoiceTax(invoiceId: string, manualTaxMinor: number): Promise<Invoice> {
+  let saved: Invoice
+  await mutate((data) => {
+    if (!Number.isInteger(manualTaxMinor) || manualTaxMinor < 0) throw new Error('Tax must be a valid non-negative PKR minor-unit amount.')
+    const invoice = data.invoices.find((item) => item.id === invoiceId)
+    if (!invoice) throw new Error('Invoice not found.')
+    if (invoice.status === 'paid' || invoice.status === 'cancelled') throw new Error('Tax cannot be changed after payment or cancellation.')
+    const previousTaxMinor = invoice.manualTaxMinor
+    invoice.manualTaxMinor = manualTaxMinor
+    invoice.totalMinor = invoice.totalMinor - previousTaxMinor + manualTaxMinor
     saved = invoice
   })
   return saved!

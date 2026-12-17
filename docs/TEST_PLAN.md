@@ -69,3 +69,11 @@ With provider absent, core flows still work. Verify the prompt context contains 
 ## Phase 2 automated coverage
 
 Vitest currently checks exact product and stock seed values, the 14,750 / 14,250 / 14,000 settlement stages, the 500 and 250 separate findings, 100,000 / 80,250 / 68,250 cash snapshots, 130,000 fixed costs and weighted profitability values, PKR/USD currency separation, IndexedDB reload, backup round trip, corrupt/unsupported backup rejection, and repeated demo loading without duplicates.
+
+## Phase 3 sales tests
+
+Vitest checks one-time confirmed/dispatched stock movement, reservation release on cancellation, sellable versus damaged returns, draft invoice stock/payment separation, partial/full payment records, and safe product deletion. Browser review should also test product/customer forms, order line totals, status changes, invoice print output, low-stock labels and all responsive widths.
+
+## Phase 3 automated coverage
+
+Vitest currently checks product creation/editing and stock adjustment, customer creation/editing, multi-product order totals, invoice draft/payment separation, manual tax, partial/full payments, one-time dispatch, cancellation reservation release, sellable/damaged returns, safe linked-product deletion, and the three demo stock balances. Browser manual tests remain required for product/customer forms, invoice print/PDF, status controls, mobile tables and empty/error states.

@@ -201,7 +201,7 @@ function Dashboard() {
           <h1>Good business decisions start with a clear picture.</h1>
           <p className="page-description">A single local business record now supports demo loading, saving, backup and restore.</p>
         </div>
-        <span className="preview-badge"><span />Phase 2 data foundation</span>
+        <span className="preview-badge"><span />Phase 3 sales foundation</span>
       </div>
 
       <section className="welcome-panel" aria-labelledby="welcome-title">
@@ -325,13 +325,13 @@ function ApplicationShell() {
         <nav className="side-nav" aria-label="Workspaces">
           {navigation.map(({ path, label, icon: Icon }) => (
             <NavLink className={({ isActive }) => `nav-link${isActive ? ' nav-link-active' : ''}`} to={path} onClick={closeMobileNav} key={path} end={path === '/'}>
-              <Icon size={17} strokeWidth={1.8} /><span>{label}</span>{path !== '/' && <span className="nav-planned-dot" aria-label="Planned" />}
+              <Icon size={17} strokeWidth={1.8} /><span>{label}</span>{path !== '/' && path !== '/sales-inventory' && <span className="nav-planned-dot" aria-label="Planned" />}
             </NavLink>
           ))}
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="phase-chip"><span className="phase-chip-dot" />PHASE 02 <span>IN PROGRESS</span></div>
+          <div className="phase-chip"><span className="phase-chip-dot" />PHASE 03 <span>IN PROGRESS</span></div>
           <p>Build one step at a time.<br />Test and approve together.</p>
           <a className="repo-link" href="https://github.com/qazihassaanamin-cmyk/KAROBAR-AI" target="_blank" rel="noreferrer">Project repository <ArrowUpRight size={13} /></a>
         </div>
@@ -352,7 +352,7 @@ function ApplicationShell() {
           <Route path="*" element={<PageNotFound />} />
         </Routes>
 
-        <footer className="page-footer"><span>KAROBAR IQ <span className="footer-separator">·</span> Phase 2 data foundation</span><span>Understand your business. Control your money. Predict your future.</span></footer>
+        <footer className="page-footer"><span>KAROBAR IQ <span className="footer-separator">·</span> Phase 3 sales foundation</span><span>Understand your business. Control your money. Predict your future.</span></footer>
       </main>
     </div>
   )

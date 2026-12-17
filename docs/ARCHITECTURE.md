@@ -52,3 +52,13 @@ The browser database is named `karobar-iq`, with schema version 1. A separate In
 IndexedDB records persist across page refreshes and browser sessions on the same browser/profile, but do not synchronize across devices. The backup format is versioned. An export must include all store names and one business profile. A restore replaces all stores only after validation and confirmation.
 
 Every IndexedDB read is validated against the shared snapshot Zod schema before React receives it. Missing stores, invalid currency fields or malformed keyed records show an error and do not trigger silent deletion or replacement.
+
+## Phase 3 implementation
+
+`src/features/SalesInventoryPage.tsx` provides the product, customer, order and invoice UI. `src/services/salesRepository.ts` is the reusable mutation service; it reads and replaces the shared snapshot through the existing data service and never keeps a separate sales-only database. `src/domain/sales.ts` provides shared totals and safe-delete helpers.
+
+Stock changes use idempotent `sourceKey` values. Confirmed orders reserve quantities; dispatch first releases the matching reservation and reduces physical stock exactly once; pre-dispatch cancellation releases reservations; sellable returns restore physical stock; damaged returns create evidence without restoring sellable stock. Invoice generation copies order lines but does not alter stock or payment status. Payment records are separate customer payment evidence.
+
+## Phase 3 sales architecture
+
+`src/services/salesRepository.ts` is the only Phase 3 mutation layer for products, customers, orders, stock movements, invoices and payments. The UI reads shared IndexedDB snapshots and calls repository operations; it does not directly mutate or maintain separate sales copies. Source-keyed stock movements make reservation, dispatch and cancellation idempotent. Invoice creation creates invoice/line records only and never changes stock or paid amount. Manual payments append `PaymentRecord` entries and update invoice paid/status totals; issuing a paid status from the UI without payment creates an explicit payment record for the remaining balance.
