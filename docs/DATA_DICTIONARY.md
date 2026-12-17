@@ -47,3 +47,27 @@ Fictional record: invoice USD 1,000; fee USD 25; net USD 975; bank PKR 270,000; 
 ## Status and currency semantics
 
 Order, invoice and settlement statuses are distinct. Invoice states include draft, issued, unpaid, partly paid, paid, overdue, cancelled. An invoice status never substitutes for bank/courier evidence. Cash flow certainty is explicit. Never sum USD with PKR without an explicit rate.
+
+## Phase 2 implementation
+
+The shared data is stored in IndexedDB database `karobar-iq`, schema version 2. One object store exists for each shared entity set: `businessProfiles`, `customers`, `products`, `productCostHistory`, `stockMovements`, `orders`, `orderItems`, `invoices`, `invoiceLines`, `paymentRecords`, `courierSettlementLines`, `settlementBatches`, `bankTransactions`, `bankAllocations`, `expenses`, `financialObligations`, `exportInvoices`, `fxPayouts`, `prcRecords`, `evidenceDocuments`, `importBatches`, and `reconciliationIssues`. Records use `id` as their key and are replaced together through a single read/write transaction.
+
+The data layer uses integer minor units: PKR paisa and USD cents. `SharedBusinessData` is the only backup snapshot shape; modules should read these stores rather than create private copies. A JSON backup contains `format: karobar-iq-backup`, `version: 2`, a creation timestamp, business name, and the complete shared data snapshot.
+
+## Phase 2 entity names
+
+- **BusinessProfile**: one named business, base currency and snapshot context.
+- **Customer**: customer identity; demo uses one fictional aggregate for COD demonstrations.
+- **Product / ProductCostHistory**: current product economics and dated cost provenance.
+- **StockMovement**: reservations, dispatches, releases, returns and adjustments with idempotent source keys.
+- **Order / OrderItem**: order totals and product-level quantities linked to shared products.
+- **Invoice / InvoiceLine**: later invoice structure; an invoice never proves receipt or changes stock independently.
+- **PaymentRecord**: explicit payer, method, date and amount evidence.
+- **CourierSettlementLine / SettlementBatch**: order or batch courier reporting stage.
+- **BankTransaction / BankAllocation**: actual credits and many-to-many allocations.
+- **Expense / FinancialObligation**: dated fixed costs and cash-flow obligations.
+- **ExportInvoice / FXPayout**: foreign invoice and eventual PKR credit records.
+- **PRCRecord / EvidenceDocument**: register placeholders and supporting evidence; no official status is assumed.
+- **ImportBatch**: future file import provenance and status.
+- **ReconciliationIssue**: separate courier-to-order and bank-to-courier findings to prevent double counting.
+- **ProfitabilityPlan / CashFlowScenario**: shared exact-demo planning snapshots for the later Profitability Lab and Cash Flow Radar modules. These keep fixed costs, weighted mix, target profit, base closing cash and stress closing cash in the common snapshot rather than in module-private values.

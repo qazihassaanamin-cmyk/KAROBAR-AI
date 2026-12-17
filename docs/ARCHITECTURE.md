@@ -42,3 +42,13 @@ A provider adapter may be added behind a service boundary. It receives only the 
 ## Quality boundaries
 
 Feature UI does not own calculations. Services handle persistence and parsing; domain functions handle financial rules. UI labels provenance and uncertainty. All buttons and forms must have meaningful behavior; deferred modules must be clearly marked rather than represented as working features.
+
+## Implemented Phase 2 data architecture
+
+The browser database is named `karobar-iq`, with schema version 1. A separate IndexedDB object store exists for each shared entity set in DATA_DICTIONARY.md. `src/types/data.ts` defines TypeScript record shapes and `src/data/demoData.ts` creates the fixed Ahsan Clothing Store snapshot. `src/services/database.ts` owns database opening, store creation, transaction-based full replacement, and reads; UI code does not open IndexedDB directly.
+
+`replaceAllBusinessData` clears and re-seeds all stores in one read/write transaction. Load Demo and Reset Demo therefore replace the shared snapshot consistently rather than retaining duplicate module-specific records. `src/services/backup.ts` validates JSON backups with Zod, exports the full shared snapshot, and restores it after explicit user confirmation.
+
+IndexedDB records persist across page refreshes and browser sessions on the same browser/profile, but do not synchronize across devices. The backup format is versioned. An export must include all store names and one business profile. A restore replaces all stores only after validation and confirmation.
+
+Every IndexedDB read is validated against the shared snapshot Zod schema before React receives it. Missing stores, invalid currency fields or malformed keyed records show an error and do not trigger silent deletion or replacement.

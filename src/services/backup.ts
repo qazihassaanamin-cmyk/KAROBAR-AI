@@ -1,0 +1,112 @@
+import { z } from 'zod'
+import type { SharedBusinessData } from '../types/data'
+
+export const BACKUP_FORMAT = 'karobar-iq-backup'
+export const BACKUP_VERSION = 2
+
+const recordArray = z.array(z.object({ id: z.string().min(1) }).passthrough())
+
+const currencyRecordArray = z.array(z.object({
+  id: z.string().min(1),
+  currency: z.enum(['PKR', 'USD']).optional(),
+  invoiceCurrency: z.enum(['USD']).optional(),
+  netPayoutCurrency: z.enum(['USD']).optional(),
+  bankCreditCurrency: z.enum(['PKR']).optional(),
+}).passthrough())
+
+export const sharedDataSchema = z.object({
+  businessProfiles: z.array(z.object({ id: z.string().min(1), baseCurrency: z.literal('PKR') }).passthrough()),
+  customers: recordArray,
+  products: currencyRecordArray,
+  productCostHistory: currencyRecordArray,
+  stockMovements: recordArray,
+  orders: currencyRecordArray,
+  orderItems: recordArray,
+  invoices: currencyRecordArray,
+  invoiceLines: recordArray,
+  paymentRecords: currencyRecordArray,
+  courierSettlementLines: currencyRecordArray,
+  settlementBatches: currencyRecordArray,
+  bankTransactions: currencyRecordArray,
+  bankAllocations: currencyRecordArray,
+  expenses: currencyRecordArray,
+  financialObligations: currencyRecordArray,
+  exportInvoices: currencyRecordArray,
+  fxPayouts: currencyRecordArray,
+  prcRecords: recordArray,
+  evidenceDocuments: recordArray,
+  importBatches: recordArray,
+  reconciliationIssues: currencyRecordArray,
+  profitabilityPlans: currencyRecordArray,
+  cashFlowScenarios: currencyRecordArray,
+}).strict()
+
+export const backupSchema = z.object({
+  format: z.literal(BACKUP_FORMAT),
+  version: z.literal(BACKUP_VERSION),
+  createdAt: z.string().datetime(),
+  businessName: z.string().min(1),
+  data: sharedDataSchema,
+})
+
+export type BackupFile = z.infer<typeof backupSchema>
+
+export function createBackupFile(data: SharedBusinessData): BackupFile {
+  const business = data.businessProfiles[0]
+  return {
+    format: BACKUP_FORMAT,
+    version: BACKUP_VERSION,
+    createdAt: new Date().toISOString(),
+    businessName: business?.name ?? 'Unknown Business',
+    data: data as unknown as BackupFile['data'],
+  }
+}
+
+export function parseBackupFile(text: string): SharedBusinessData {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    throw new Error('This file is not valid JSON.')
+  }
+
+  const result = backupSchema.safeParse(parsed)
+  if (!result.success) {
+    throw new Error('This file is not a valid KAROBAR IQ backup. Check the file format and version.')
+  }
+
+  const profiles = result.data.data.businessProfiles
+  if (profiles.length !== 1) {
+    throw new Error('A KAROBAR IQ backup must contain exactly one business profile.')
+  }
+
+  return validateSharedBusinessData(result.data.data)
+}
+
+export function downloadBackup(data: SharedBusinessData): void {
+  const backup = createBackupFile(data)
+  const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  const date = new Date().toISOString().slice(0, 10)
+  link.href = url
+  link.download = `karobar-iq-backup-${date}.json`
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}
+
+export function validateSharedBusinessData(data: unknown): SharedBusinessData {
+  const result = sharedDataSchema.safeParse(data)
+  if (!result.success) {
+    throw new Error('Saved KAROBAR IQ data is missing required stores or contains unsupported corrupted records.')
+  }
+
+  const profileCount = result.data.businessProfiles.length
+  if (profileCount > 1) {
+    throw new Error('Saved KAROBAR IQ data contains more than one business profile.')
+  }
+
+  return result.data as unknown as SharedBusinessData
+}

@@ -20,3 +20,16 @@
 - `npm run lint` passed after removing one unused import reported on the first run.
 - `npm run build` passed.
 - Desktop/mobile visual review and teammate approval are still pending; Phase 2 has not started.
+
+## Phase 2 — Shared data system
+
+- Added a TypeScript shared entity model for all planned records and the fixed Ahsan Clothing Store snapshot.
+- Added IndexedDB database `karobar-iq` with a separate object store for every shared entity set.
+- Added Load Demo, confirmed Reset Demo, Export Data, and validated Restore Backup controls to the Dashboard.
+- Saved records persist across refresh in the same browser profile. Browser-local storage does not synchronize across devices.
+- Added Zod-validated, versioned JSON backup export and restore support.
+- Added Vitest tests for exact products/stock, settlement stages, IndexedDB reload, and backup round trip.
+- Strengthened: shared snapshot validation now rejects missing stores, invalid currencies, unsupported backups and partial/corrupted records before data is replaced.
+- Added exact demo profitability-plan and base/stress cash-flow-scenario records to the shared snapshot.
+- Added Vitest coverage for duplicate demo loading and currency separation. 8 Phase 2 tests pass alongside lint and production build.
+- `npm run test`, `npm run lint`, and `npm run build` pass. Browser confirmation and restore interactions still require manual team review.

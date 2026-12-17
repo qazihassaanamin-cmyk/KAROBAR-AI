@@ -12,11 +12,11 @@ This is not a bank, payment gateway, real courier/bank integration, lending or l
 
 ## Tech stack
 
-Currently installed: React, TypeScript, Vite, Tailwind CSS, React Router, and Lucide React. Planned for later phases: IndexedDB, SheetJS Community Edition, PapaParse, Zod, Recharts, Vitest, GitHub collaboration, and Vercel deployment. Dependencies are introduced only when needed. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Currently installed: React, TypeScript, Vite, Tailwind CSS, React Router, Lucide React, IndexedDB through `idb`, Zod, and Vitest. Planned for later phases: SheetJS Community Edition, PapaParse, and Recharts. GitHub collaboration and Vercel deployment remain project processes. Dependencies are introduced only when needed. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Current Phase 1 interface
+## Current Phase 2 interface
 
-The app has a Dashboard route and routes for Settlement Detective, Cash Flow Radar, Karobar Score, FXTRACE, Profitability Lab, and Sales & Inventory. The Dashboard shows an honest empty state; module pages describe intended scope and phase only. Navigation is responsive. No calculations, financial figures, persistence, import, AI, or bank/courier integrations are implemented.
+The app has the Dashboard and all six module routes. The Dashboard now loads and saves Ahsan Clothing Store data in IndexedDB, supports confirmed demo reset, export, and validated backup restore. Module routes remain planned and do not perform calculations or integrations. Refreshing preserves browser-local records.
 
 ## Setup
 
@@ -34,9 +34,10 @@ Open the exact local address printed by Vite (normally `http://localhost:5173`).
 ```sh
 npm run lint
 npm run build
+npm run test
 ```
 
-Automated test scripts will be added when test infrastructure is introduced. Do not claim tests passed unless they were run. Follow [docs/TEST_PLAN.md](docs/TEST_PLAN.md) for phase-specific manual and automated acceptance.
+Vitest includes 8 Phase 2 checks for demo values, settlement stages, currencies, IndexedDB reload, backup round trips, corrupted backups and duplicate demo loading. Browser refresh, confirmation, restore and responsive interactions still require manual review. Follow [docs/TEST_PLAN.md](docs/TEST_PLAN.md) for phase-specific manual and automated acceptance.
 
 ## Team collaboration
 

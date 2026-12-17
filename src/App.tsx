@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BrowserRouter, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import {
   ArrowDownLeft,
@@ -7,16 +7,25 @@ import {
   Boxes,
   ChartNoAxesCombined,
   CircleHelp,
+  Download,
   FlaskConical,
   Gauge,
   GitCompareArrows,
   LayoutDashboard,
   Menu,
+  RotateCcw,
+  Upload,
   WalletCards,
   X,
+  CheckCircle2,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import './App.css'
+import { createDemoBusinessData } from './data/demoData'
+import { getAllBusinessData, isBusinessDataEmpty, replaceAllBusinessData } from './services/database'
+import { downloadBackup, parseBackupFile } from './services/backup'
+import type { SharedBusinessData } from './types/data'
+import SalesInventoryPage from './features/SalesInventoryPage'
 
 type ModulePage = {
   path: string
@@ -91,31 +100,150 @@ const navigation = [
 ]
 
 function Dashboard() {
+  const [businessData, setBusinessData] = useState<SharedBusinessData | null>(null)
+  const [status, setStatus] = useState('')
+  const [loading, setLoading] = useState(true)
+  const restoreInputRef = useRef<HTMLInputElement>(null)
+
+  const refreshBusinessData = async () => {
+    setLoading(true)
+    try {
+      setBusinessData(await getAllBusinessData())
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'The browser database could not be opened.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    let active = true
+    void getAllBusinessData()
+      .then((data) => {
+        if (active) setBusinessData(data)
+      })
+      .catch((error) => {
+        if (active) setStatus(error instanceof Error ? error.message : 'The browser database could not be opened.')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const loadDemo = async () => {
+    const hasBusiness = !(await isBusinessDataEmpty())
+    if (hasBusiness && !window.confirm('Replace the current saved business with the fixed Ahsan Clothing Store demo?')) return
+
+    try {
+      await replaceAllBusinessData(createDemoBusinessData())
+      await refreshBusinessData()
+      setStatus('Ahsan Clothing Store demo loaded and saved in this browser.')
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'The demo could not be loaded.')
+    }
+  }
+
+  const resetDemo = async () => {
+    if (!window.confirm('Reset all saved business data and restore the original Ahsan Clothing Store demo?')) return
+
+    try {
+      await replaceAllBusinessData(createDemoBusinessData())
+      await refreshBusinessData()
+      setStatus('Demo reset completed. The original fictional records are restored.')
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'The demo could not be reset.')
+    }
+  }
+
+  const exportData = async () => {
+    try {
+      const data = await getAllBusinessData()
+      if (!data.businessProfiles.length) {
+        throw new Error('Load or restore a business before exporting data.')
+      }
+      downloadBackup(data)
+      setStatus('A usable JSON backup file was created.')
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'The backup could not be created.')
+    }
+  }
+
+  const restoreData = async (file: File) => {
+    if (!window.confirm('Replace the currently saved business with this backup file?')) {
+      if (restoreInputRef.current) restoreInputRef.current.value = ''
+      return
+    }
+
+    try {
+      const data = parseBackupFile(await file.text())
+      await replaceAllBusinessData(data)
+      await refreshBusinessData()
+      setStatus(`Backup restored: ${file.name}`)
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'The backup could not be restored.')
+    } finally {
+      if (restoreInputRef.current) restoreInputRef.current.value = ''
+    }
+  }
+
+  const business = businessData?.businessProfiles[0]
+  const hasBusiness = Boolean(business)
+
   return (
     <div className="page-content dashboard-content">
       <div className="page-heading">
         <div>
           <div className="eyebrow"><span className="eyebrow-line" />BUSINESS OVERVIEW</div>
           <h1>Good business decisions start with a clear picture.</h1>
-          <p className="page-description">KAROBAR IQ is being built to bring everyday business records into one connected workspace.</p>
+          <p className="page-description">A single local business record now supports demo loading, saving, backup and restore.</p>
         </div>
-        <span className="preview-badge"><span />Phase 1 preview</span>
+        <span className="preview-badge"><span />Phase 2 data foundation</span>
       </div>
 
       <section className="welcome-panel" aria-labelledby="welcome-title">
-        <div className="welcome-icon"><WalletCards size={21} strokeWidth={1.7} /></div>
+        <div className="welcome-icon">{hasBusiness ? <CheckCircle2 size={21} strokeWidth={1.7} /> : <WalletCards size={21} strokeWidth={1.7} />}</div>
         <div className="welcome-copy">
-          <span className="section-kicker">YOUR WORKSPACE IS TAKING SHAPE</span>
-          <h2 id="welcome-title">No business records yet</h2>
-          <p>This foundation preview does not load or store financial records. In a later phase, this space will summarize information entered for your business.</p>
-          <div className="demo-disclaimer"><CircleHelp size={15} /><span>Ahsan Clothing Store is the planned fictional demonstration business. No figures are shown here.</span></div>
+          <span className="section-kicker">SHARED LOCAL DATA</span>
+          <h2 id="welcome-title">{loading ? 'Checking saved records…' : hasBusiness ? business?.name : 'No business records yet'}</h2>
+          <p>{hasBusiness ? 'This business and its related records are saved in IndexedDB on this browser. Refreshing or reopening the app will preserve them.' : 'Load the fixed fictional demo to create Ahsan Clothing Store and its shared sample records.'}</p>
+          {hasBusiness && businessData && (
+            <div className="data-count-row" aria-label="Saved record counts">
+              <span><strong>{businessData.products.length}</strong> products</span>
+              <span><strong>{businessData.customers.length}</strong> customers</span>
+              <span><strong>{businessData.orders.length}</strong> orders</span>
+              <span><strong>{businessData.bankTransactions.length}</strong> bank records</span>
+            </div>
+          )}
+          <div className="demo-disclaimer"><CircleHelp size={15} /><span>All loaded demonstration records are fictional. KAROBAR IQ does not connect to a real bank or courier.</span></div>
         </div>
+      </section>
+
+      <section className="data-actions" aria-labelledby="data-actions-title">
+        <div className="section-title-row">
+          <div><span className="section-kicker">DATA CONTROLS</span><h2 id="data-actions-title">Save or manage this business</h2></div>
+          <span className="section-aside">Browser-local storage</span>
+        </div>
+        <div className="action-grid">
+          <button className="data-action primary-data-action" type="button" onClick={() => void loadDemo()}><span className="data-action-icon"><WalletCards size={17} /></span><span><strong>Load Demo Business</strong><small>Create the fixed Ahsan Clothing Store records</small></span></button>
+          <button className="data-action" type="button" onClick={() => void resetDemo()} disabled={!hasBusiness}><span className="data-action-icon"><RotateCcw size={17} /></span><span><strong>Reset Demo</strong><small>Restore the original demonstration data</small></span></button>
+          <button className="data-action" type="button" onClick={() => void exportData()} disabled={!hasBusiness}><span className="data-action-icon"><Download size={17} /></span><span><strong>Export Data</strong><small>Download a usable JSON backup file</small></span></button>
+          <button className="data-action" type="button" onClick={() => restoreInputRef.current?.click()}><span className="data-action-icon"><Upload size={17} /></span><span><strong>Restore Backup</strong><small>Validate and replace with a saved backup</small></span></button>
+          <input ref={restoreInputRef} className="visually-hidden" type="file" accept="application/json,.json" onChange={(event) => {
+            const file = event.target.files?.[0]
+            if (file) void restoreData(file)
+          }} />
+        </div>
+        {status && <div className="data-status" role="status"><CheckCircle2 size={15} /><span>{status}</span></div>}
       </section>
 
       <section className="module-section" aria-labelledby="modules-heading">
         <div className="section-title-row">
           <div><span className="section-kicker">THE KAROBAR IQ TOOLKIT</span><h2 id="modules-heading">A connected set of business tools</h2></div>
-          <span className="section-aside">Planned modules · not active yet</span>
+          <span className="section-aside">Later modules share this data</span>
         </div>
         <div className="module-grid">
           {modules.map((module) => {
@@ -133,7 +261,7 @@ function Dashboard() {
 
       <section className="trust-note" aria-label="Product boundaries">
         <span className="trust-icon"><ArrowDownLeft size={16} /></span>
-        <p><strong>Designed to explain, not pretend.</strong> KAROBAR IQ is not a bank or a live banking/courier connection. Estimates and imported records will be labelled clearly when those features are built.</p>
+        <p><strong>Saved on this device only.</strong> IndexedDB does not synchronise across computers or browsers. Export a backup before changing devices or clearing browser data.</p>
       </section>
     </div>
   )
@@ -203,7 +331,7 @@ function ApplicationShell() {
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="phase-chip"><span className="phase-chip-dot" />PHASE 01 <span>IN PROGRESS</span></div>
+          <div className="phase-chip"><span className="phase-chip-dot" />PHASE 02 <span>IN PROGRESS</span></div>
           <p>Build one step at a time.<br />Test and approve together.</p>
           <a className="repo-link" href="https://github.com/qazihassaanamin-cmyk/KAROBAR-AI" target="_blank" rel="noreferrer">Project repository <ArrowUpRight size={13} /></a>
         </div>
@@ -220,11 +348,11 @@ function ApplicationShell() {
 
         <Routes>
           <Route path="/" element={<Dashboard />} />
-          {modules.map((module) => <Route path={module.path} element={<PlannedModule module={module} />} key={module.path} />)}
+          {modules.map((module) => <Route path={module.path} element={module.path === '/sales-inventory' ? <SalesInventoryPage /> : <PlannedModule module={module} />} key={module.path} />)}
           <Route path="*" element={<PageNotFound />} />
         </Routes>
 
-        <footer className="page-footer"><span>KAROBAR IQ <span className="footer-separator">·</span> Phase 1 foundation</span><span>Understand your business. Control your money. Predict your future.</span></footer>
+        <footer className="page-footer"><span>KAROBAR IQ <span className="footer-separator">·</span> Phase 2 data foundation</span><span>Understand your business. Control your money. Predict your future.</span></footer>
       </main>
     </div>
   )

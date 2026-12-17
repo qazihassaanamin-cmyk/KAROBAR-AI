@@ -54,3 +54,18 @@ Test invoice totals (lines, discount, shipping, manual tax), statuses and partia
 ## AI (optional)
 
 With provider absent, core flows still work. Verify the prompt context contains only minimal summaries, no private/customer raw data. Model cannot mutate records; unsupported questions return uncertainty, not fabricated facts.
+
+## Phase 2 shared data tests
+
+- Load Demo creates Ahsan Clothing Store exactly once and saves all shared stores in IndexedDB.
+- Refresh/reopen the app loads the same saved business and record counts.
+- Reset Demo asks for confirmation and restores the fixed seed rather than retaining edited records.
+- Load Demo asks before replacing a non-empty saved business.
+- Restore asks for confirmation and rejects malformed JSON, unsupported backup format/version, missing store arrays, or backups without exactly one business profile.
+- Export downloads a JSON file that parses as a valid backup and restores the complete shared snapshot.
+- Storage failure shows a readable status rather than a fake success.
+- Automated Vitest checks verify the exact three products, post-dispatch stock, courier 14,250, bank 14,000, issues 500/250, IndexedDB reload, and backup round trip.
+
+## Phase 2 automated coverage
+
+Vitest currently checks exact product and stock seed values, the 14,750 / 14,250 / 14,000 settlement stages, the 500 and 250 separate findings, 100,000 / 80,250 / 68,250 cash snapshots, 130,000 fixed costs and weighted profitability values, PKR/USD currency separation, IndexedDB reload, backup round trip, corrupt/unsupported backup rejection, and repeated demo loading without duplicates.

@@ -5,7 +5,7 @@
 | Phase | Goal | Minimum acceptance | Status |
 |---|---|---|---|
 | 1. Foundation, docs, first preview | Permanent project guide and responsive initial site shell | Required docs present; app runs; build/lint pass; preview reviewed; no future features misrepresented | Implemented; lint/build pass; responsive browser review and team approval pending |
-| 2. Shared data and demo | Typed shared model, fixed demo seed, local persistence, load/reset/export | Repeatable seed; IndexedDB behavior verified; backup/export and confirmed reset; storage limitations explained | Not started |
+| 2. Shared data and demo | Typed shared model, fixed demo seed, local persistence, load/reset/export | Repeatable seed; IndexedDB behavior verified; backup/export and confirmed reset; storage limitations explained | Implemented; 8 automated tests pass; browser interaction and team approval pending |
 | 3. Sales, inventory, customers, invoices | CRUD and controlled stock lifecycle | Orders/invoices, statuses, calculations, stock reservation/dispatch/returns tested; print preview checked | Not started |
 | 4. Imports and Settlement Detective | CSV/XLSX preview/import and three-stage reconciliation | Validated imports; allocations; exact PKR 14,750 / 14,250 / 14,000 stages; 500 + 250 = 750 without double count | Not started |
 | 5. Cash Flow Radar | 30-day daily cash forecast and scenarios | Base close 80,250; stress close 68,250; delayed balance trajectory and actual/expected labels verified | Not started |
