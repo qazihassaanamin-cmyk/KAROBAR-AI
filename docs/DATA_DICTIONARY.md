@@ -1,0 +1,49 @@
+# Data Dictionary
+
+All demo records are fictional. Amounts are integer minor units internally where practical and always have a currency. The UI can display whole PKR rupees for the supplied demo.
+
+## Shared entities
+
+- **Business**: `id`, `name`, `countryCode`, `baseCurrency`, `businessType`, `dataProvenance`, `createdAt`, `updatedAt`.
+- **Product**: `id`, `sku`, `name`, `currency`, `sellingPrice`, `purchaseCost`, `packagingCost`, `deliveryCost`, `otherVariableCost`, `totalVariableCost`, `openingStock`, `physicalStock`, `reservedStock`, `reorderLevel`, `active`. Total variable cost is the sum of listed variable costs.
+- **Customer**: `id`, `displayName`, optional contact fields, `createdAt`; protect private contact data and never send it to AI.
+- **Order**: `id`, `customerId?`, `orderDate`, `status`, `paymentMethod`, `currency`, `items[]`, `discount`, `shipping`, `grossTotal`, `expectedCourierFee`, `expectedNetSettlement`, `provenance`. Items include `productId`, `quantity`, `unitPrice`, `discount`.
+- **Invoice**: `id`, `orderId?`, `invoiceNumber`, `issueDate`, `dueDate?`, `status`, `currency`, `lines[]`, `discount`, `shipping`, `manualTax?`, `total`, `paidAmount`. An invoice does not establish payment or independently change stock.
+- **StockMovement**: `id`, `productId`, `quantity`, `kind` (reservation, dispatch, release, sellable return, damaged return, adjustment), `orderId?`, `occurredAt`, `note?`. Must be idempotent by source event to prevent double reductions.
+- **CourierSettlementLine**: `id`, `courierName`, `orderId?`, `batchReference?`, `reportedNet`, `currency`, `settlementDate?`, `status`, `sourceImportId?`.
+- **BankTransaction**: `id`, `bankReference`, `postedAt`, `amount`, `currency`, `direction`, `sourceImportId?`.
+- **SettlementAllocation**: `id`, `bankTransactionId`, `settlementLineId?`, `orderId?`, `allocatedAmount`, `currency`, `createdAt`; allocations can be many-to-many, must not exceed source amounts without explicit exception handling.
+- **CashFlowItem**: `id`, `date`, `description`, `amount`, `currency`, `direction`, `certainty` (actual, expected, planned, scenario), `sourceId?`, `scenarioId?`.
+- **Expense**: `id`, `date`, `category`, `amount`, `currency`, `recurrence?`, `status`, `provenance`.
+- **FXRecord**: invoice currency/amount, provider, fee/currency, net payout/currency, bank credit/currency, benchmark rate/currency pair/date/source, reference numbers, payment dates, optional ePRC register entry and provenance.
+- **Provenance**: `demo`, `manual`, `imported`, `calculated`, `estimated`, `projected`; retain source and timestamps where applicable.
+
+## Ahsan Clothing Store seed values
+
+Business: Pakistan, PKR, online COD clothing; fictional demonstration data. Fixed expenses monthly: rent 40,000; salaries 60,000; utilities 15,000; other 15,000; total 130,000 PKR.
+
+| Product | SKU | Price | Purchase | Packaging | Delivery | Other | Total variable | Opening stock |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Black Shirt | SH-BLK | 2,500 | 1,200 | 100 | 150 | 50 | 1,500 | 100 |
+| Blue Trousers | TR-BLU | 3,500 | 1,600 | 100 | 200 | 100 | 2,000 | 60 |
+| Black Jacket | JK-BLK | 6,000 | 3,000 | 150 | 250 | 100 | 3,500 | 20 |
+
+All values in this seed table are PKR. Dispatched orders: O-101 two shirts, gross 5,000, fee 250, expected net 4,750; O-102 two trousers, gross 7,000, fee 250, expected net 6,750; O-103 one trouser, gross 3,500, fee 250, expected net 3,250. Total quantity 5, gross 15,500, fees 750, expected net 14,750. Post-dispatch physical stock is 98 shirts, 57 trousers, 20 jackets.
+
+Courier reported net: O-101 4,750; O-102 6,250 (unexplained additional deduction 500; flag as an issue); O-103 3,250; total 14,250. Bank credits: B-01 11,000 allocates O-101 and O-102 reported net; B-02 3,000 allocates 3,000 of O-103 reported net. Bank total 14,000. Difference stages: expected minus courier-reported = 500; courier-reported minus bank received = 250; expected minus bank = 750. Never add the same outstanding amount twice.
+
+## Cash flow seed (snapshot 17 Dec 2026)
+
+Opening cash PKR 100,000. Inflows: 20 Dec, remaining O-103 settlement, 250; 22 Dec, other receivable, 30,000. Outflows: 19 Dec supplier payment 20,000; 25 Dec salaries 15,000; 28 Dec utilities 5,000; 1 Jan 2027 rent 10,000. Base closing cash PKR 80,250. Historical bank credits are already included in opening cash and must not recur as inflows. Do not project disputed courier deduction as guaranteed income. Stress scenario delays the 250 inflow to 3 Jan 2027 and adds a 12,000 expense on 22 Dec; 30-day closing is PKR 68,250.
+
+## Profitability calculations
+
+Sales mix: shirts contribution 1,000 at 50%; trousers 1,500 at 30%; jackets 2,500 at 20%. Weighted selling price 3,500; weighted variable cost 2,050; weighted contribution 1,450; contribution margin ratio 1,450 / 3,500 ≈ 41.43%. Fixed monthly costs 130,000. Break-even = 130,000 / 1,450 ≈ 89.66 equivalent units, ceil 90; exact mix 45/27/18 yields revenue 315,000, contribution 130,500, operating profit 500. Target profit 100,000: (130,000+100,000)/1,450 ≈ 158.62 (159 theoretical); exact mix factor requires 160 units (80/48/32), revenue 560,000, contribution 232,000, operating profit 102,000. State theoretical equivalent units are not fractional physical products.
+
+## FXTRACE seed
+
+Fictional record: invoice USD 1,000; fee USD 25; net USD 975; bank PKR 270,000; benchmark PKR 280/USD; realized rate 270,000/975 ≈ 276.92 PKR/USD; benchmark value 273,000 PKR; illustrative difference 3,000 PKR. This is not a guaranteed loss or official rate. Any ePRC reference is explicitly a fictional placeholder.
+
+## Status and currency semantics
+
+Order, invoice and settlement statuses are distinct. Invoice states include draft, issued, unpaid, partly paid, paid, overdue, cancelled. An invoice status never substitutes for bank/courier evidence. Cash flow certainty is explicit. Never sum USD with PKR without an explicit rate.

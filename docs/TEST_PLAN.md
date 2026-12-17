@@ -1,0 +1,56 @@
+# Test Plan
+
+## Phase gate
+
+At each phase, run relevant automated checks and manually inspect the browser. Both teammates approve before the next phase. Report created/changed items, working behavior, commands/checks run, build status, unresolved issues, and exact browser actions to verify.
+
+## Foundation and UI
+
+- `npm run build` and `npm run lint` pass.
+- Start `npm run dev`; verify the page loads and hot reload continues.
+- Check 320, 360, 390, 430, 768, 1024, and 1440px widths for overflow, clipping, unusable controls, and contrast.
+- Verify keyboard navigation and visible focus.
+- Phase 1 must not claim storage, calculations, imports, integration, or functional module completion.
+
+## Deterministic business rules (planned)
+
+### Seed and stock
+- Demo load/reset is repeatable and has explicit confirmation for destructive reset.
+- Three initial products, orders, settlement rows, credits and expenses exactly match DATA_DICTIONARY.md.
+- Dispatch orders once: stock ends 98 shirts, 57 trousers, 20 jackets. Invoice linkage must not reduce stock again.
+- Reserve on confirmed order; cancellation before dispatch releases reservation; sellable return restores only after receipt/inspection; damaged return does not add sellable stock.
+
+### Settlement reconciliation
+- Expected 14,750; courier reports 14,250; bank credits total 14,000.
+- Flag unexplained O-102 extra deduction 500.
+- Show bank outstanding 250 separately and total expected-to-bank difference 750, without double counting.
+- Support many-to-many/manual allocations; B-01 11,000 covers O-101 and O-102 reported settlement; B-02 3,000 partially covers O-103. Detect duplicate imports and unmatched records.
+
+### Cash flow
+- Snapshot 17 Dec 2026; opening 100,000; base close 80,250 using only future dated records.
+- Do not add historical B-01/B-02 a second time or disputed 500 as guaranteed inflow.
+- Stress case moves 250 from Dec 20 to Jan 3 and adds 12,000 expense Dec 22; show daily balance change and close 68,250 in the 30-day horizon.
+- Distinguish actual opening cash from expected future movement.
+
+### Profitability
+- Weighted price 3,500; weighted variable cost 2,050; weighted contribution 1,450; margin ≈41.43%.
+- Fixed monthly costs 130,000; break-even ≈89.66 equivalent / ceil 90; 45/27/18 mix produces revenue 315,000 and operating profit 500.
+- Target profit 100,000: 159 theoretical equivalent units; exact mix uses 160 whole items and yields profit 102,000.
+- Validate zero/negative inputs, mix totals, rounding and divide-by-zero safely.
+
+### Score and FX
+- Score requires at least three valid components and renormalizes only available weights; unavailable components are not treated as zeros.
+- FX: USD 1,000 − 25 = USD 975; PKR 270,000 / 975 ≈ 276.92; benchmark PKR 273,000; comparison PKR 3,000 and properly caveated.
+- No ePRC is represented as officially issued.
+
+## Import tests (Phase 4)
+
+Valid CSV/XLSX mapping, missing/extra headers, malformed dates/numbers, currency mismatch, duplicate rows, empty files, large files, preview/cancel, and no persistence until confirmation. Validate safe behavior with malformed input and preserve source provenance.
+
+## Invoices and records
+
+Test invoice totals (lines, discount, shipping, manual tax), statuses and partial payments. Invoice does not prove receipt. Print preview includes key information and fits common paper sizes. Test accessible field labels, validation messages, empty/error states, keyboard operation and responsive layouts.
+
+## AI (optional)
+
+With provider absent, core flows still work. Verify the prompt context contains only minimal summaries, no private/customer raw data. Model cannot mutate records; unsupported questions return uncertainty, not fabricated facts.

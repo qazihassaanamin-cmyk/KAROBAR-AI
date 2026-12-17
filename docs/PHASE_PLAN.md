@@ -1,0 +1,28 @@
+# Phase Plan
+
+**Rule:** Sequential work only. Current phase must be tested and approved by both teammates before the next begins. No jumping ahead.
+
+| Phase | Goal | Minimum acceptance | Status |
+|---|---|---|---|
+| 1. Foundation, docs, first preview | Permanent project guide and responsive initial site shell | Required docs present; app runs; build/lint pass; preview reviewed; no future features misrepresented | Implemented; lint/build pass; responsive browser review and team approval pending |
+| 2. Shared data and demo | Typed shared model, fixed demo seed, local persistence, load/reset/export | Repeatable seed; IndexedDB behavior verified; backup/export and confirmed reset; storage limitations explained | Not started |
+| 3. Sales, inventory, customers, invoices | CRUD and controlled stock lifecycle | Orders/invoices, statuses, calculations, stock reservation/dispatch/returns tested; print preview checked | Not started |
+| 4. Imports and Settlement Detective | CSV/XLSX preview/import and three-stage reconciliation | Validated imports; allocations; exact PKR 14,750 / 14,250 / 14,000 stages; 500 + 250 = 750 without double count | Not started |
+| 5. Cash Flow Radar | 30-day daily cash forecast and scenarios | Base close 80,250; stress close 68,250; delayed balance trajectory and actual/expected labels verified | Not started |
+| 6. Profitability Lab | Product contribution, mix, break-even and target | Weighted figures and exact integer mix examples match product spec | Not started |
+| 7. Karobar Score | Explainable readiness index with missing-data policy | Valid rules; at least three components; available-weight renormalization; not positioned as credit score | Not started |
+| 8. FXTRACE | Foreign invoices, fees, payout and benchmark comparison | USD/PKR calculation verified; caveat and fictional ePRC placeholder clear | Not started |
+| 9. Command Centre and optional Copilot | Unified overview; optional safe explanation layer | Shared data only; verified values; privacy constraints; app works with AI unavailable | Not started |
+| 10. Full testing, polish, deployment | Regression, accessibility/responsive review, Vercel deploy | All test plan items reviewed; production build; deployment limitations and URL documented | Not started |
+
+## Phase workflow
+
+1. Inspect the repository; ask Kilo for a phase-specific plan before coding.
+2. Person A (Driver) reviews/approves the plan. Person B (Checker) checks requirements.
+3. Implement only current phase; keep dev preview running.
+4. Test calculations, controls, responsive widths and relevant automated checks.
+5. Fix issues and retest. Both teammates explicitly approve or reject.
+6. Update relevant docs and CHANGELOG; commit and push only approved work.
+7. The other teammate fetches/pulls before becoming the next Driver. Never have two agents edit the shared project simultaneously; never force-push.
+
+See [KILO_CODE_WORKFLOW.md](KILO_CODE_WORKFLOW.md) for the reusable plan-first instruction and copy-ready prompt for each phase.

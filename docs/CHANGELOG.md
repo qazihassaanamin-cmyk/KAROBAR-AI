@@ -1,0 +1,22 @@
+# Changelog
+
+## Phase 1 — Foundation (awaiting approval)
+
+- Replaced starter-product documentation with KAROBAR IQ product and implementation guidance.
+- Added permanent product, architecture, data, design, research, AI, testing, import, and phase-plan documentation.
+- Added a plan-first Kilo Code workflow and copy-ready prompts for all ten gated phases.
+- Added the initial responsive product preview shell.
+- No financial module, import, AI provider, or persistence feature is claimed as implemented.
+- `npm run lint` passed.
+- `npm run build` passed.
+- Vite preview is available at the local dev URL; the browser review and teammate approval remain outstanding.
+
+## Phase 1 — Routed application shell
+
+- Added a responsive sidebar with routes for Dashboard and all six requested modules.
+- Dashboard uses an honest empty state; module pages describe intended scope and target phase and state that they are not active. No financial figures, calculations, storage, imports, AI, or integrations were added.
+- Added Tailwind CSS, React Router, and Lucide React to the existing React/Vite/TypeScript project.
+- Preserved existing project files and extended the current Vite plugin list with Tailwind.
+- `npm run lint` passed after removing one unused import reported on the first run.
+- `npm run build` passed.
+- Desktop/mobile visual review and teammate approval are still pending; Phase 2 has not started.
