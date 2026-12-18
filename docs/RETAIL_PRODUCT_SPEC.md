@@ -1,6 +1,6 @@
 # KAROBAR IQ — Retail Product Specification
 
-**Status:** Product target and current implementation boundaries are tracked in `docs/ROADMAP.md`.
+**Status:** Target specification. The source-verified implementation snapshot and remaining gaps are summarized below; this document is not a claim that every target capability is shipped.
 **Primary context:** Pakistani retail shop with an in-store counter (POS), WhatsApp/Instagram/website/marketplace orders, Cash on Delivery (COD) couriers, local & foreign suppliers, and optional export receipts.
 **Data privacy rule:** New customer workspaces start empty. Any worked example (*Nisa Apparel & Lifestyle* for retail acceptance tests, or *Ahsan Clothing Store* for legacy finance seed tests) is opt-in or test-only and never auto-loaded.
 
@@ -19,30 +19,30 @@
 
 ## 2. Repository Audit Summary (Current vs. Target)
 
-### Implemented and reusable (preserve)
-- **Storage & Backup (`src/services/database.ts`, `backup.ts`):** Shared IndexedDB snapshot (44 stores) with Zod schema validation and JSON backup/restore.
-- **Orders & Stock Lifecycle (`src/domain/sales.ts`, `salesRepository.ts`):** Idempotent `sourceKey` stock movements (reserve, dispatch, release, sellable return, damaged return, adjustment) and order→invoice separation.
-- **Parent Catalogue & Purchasing (`src/domain/catalogue.ts`, `catalogueMigration.ts`, `purchasing.ts`; `catalogueRepository.ts`, `purchaseRepository.ts`):** Legacy one-SKU migration, parent products and SKU variants, per-location balances, purchase orders, partial receipts, damaged-stock quarantine, moving weighted-average cost, landed-cost allocation, supplier bills/payments and purchase returns.
-- **Settlement Detective (`src/domain/matching.ts`, `settlement.ts`, `courierFees.ts`, `settlementRepository.ts`, `importService.ts`):** CSV/XLSX/XLS import with formula/macro rejection, deterministic order→courier→bank matching, manual allocations, audit log, and effective-dated courier rate cards.
-- **Khata & Aging (`src/domain/khata.ts`, `recurring.ts`, `khataRepository.ts`):** Customer/supplier ledgers, partial payment allocations, due-date aging buckets, adjustments/reversals, and recurring obligation generation.
-- **Cash Flow Radar (`src/domain/cashFlow.ts`):** 30-day daily forecast, minimum cash buffer, runway metrics, and non-destructive what-if scenarios.
-- **Document Verification (`src/domain/documentVerification.ts`, `documentRepository.ts`):** JPG/JPEG/PNG/WebP/PDF binary blob storage, SHA-256 duplicate detection, human-confirmed statuses (`verified`, `needs_review`, `flagged`), and verified expense posting.
-- **Profitability Lab & Karobar Score (`src/domain/profitability.ts`, `skuProfitability.ts`, `readinessScore.ts`):** Weighted contribution/break-even mix, SKU landed-cost economics, and explainable 5-pillar Business Readiness Index.
-- **FXTRACE (`src/domain/fxtrace.ts`, `fxRepository.ts`):** USD/EUR/GBP/AED export invoices, fee-vs-spread separation, partial/pooled payouts, manual ePRC register.
-- **Exports (`src/services/exportService.ts`, `ExportsPage.tsx`):** Filtered CSV/XLSX exports with spreadsheet formula-injection neutralization.
-- **Groq Copilot (`server/copilot-core.mjs`, `server/copilot.mjs`, `api/copilot.js`):** Server-only `GROQ_API_KEY` + `GROQ_MODEL`, origin allowlist, rate limiting, and field-level health check.
+### Implemented foundations (preserve; not all are end-to-end complete)
+- **Storage & Backup (`src/services/database.ts`, `backup.ts`):** Shared IndexedDB snapshot, schema version 7, Zod validation, JSON backup/restore, empty workspace creation, and opt-in sample data. Single-business and device-local.
+- **Orders & Stock Lifecycle (`src/domain/sales.ts`, `salesRepository.ts`):** Shared order/invoice separation and source-keyed stock lifecycle operations. POS adds sale posting and sale-return records, but drawer accounting and complete original-sale refund/exchange workflows remain incomplete.
+- **Parent Catalogue & Purchasing (`catalogue.ts`, `catalogueMigration.ts`, `purchasing.ts`, repositories):** Legacy migration, parent products, SKU variants, locations, balances, POs, partial receipts, quarantine, moving weighted-average cost, landed-cost allocation, bills/payments and purchase returns. Bulk catalogue operations and cycle-count/transfer/approval flows are not present; purchasing inputs are PKR-only.
+- **Settlement Detective (`matching.ts`, `settlement.ts`, `courierFees.ts`, repositories/import):** CSV/XLSX/XLS preview/import, deterministic matching, review candidates, manual allocations/corrections and effective-dated courier rate cards. Full Nisa acceptance figures and browser workflows have not been verified.
+- **Khata & Aging (`khata.ts`, `recurring.ts`, `khataRepository.ts`):** Customer/supplier subledgers, allocations, aging, adjustments and recurring obligation generation. Full currency-specific connected shop cash scheduling has not been demonstrated.
+- **Cash Flow Radar (`cashFlow.ts`):** 30-day daily forecast, minimum buffer, runway and non-destructive scenarios, sourced from scheduled financial obligations. Automatic replacement/connection of POS, supplier, settlement and FX events is incomplete.
+- **Document Verification (`documentVerification.ts`, `documentRepository.ts`):** Validated JPG/JPEG/PNG/WebP/PDF storage, duplicate checks and human-confirmed statuses. This is not proof of authenticity; integration into all purchase/payment entry points is incomplete.
+- **Profitability & Karobar Score (`profitability.ts`, `skuProfitability.ts`, `readinessScore.ts`):** Planning calculations, SKU unit economics and explainable five-pillar index exist. The complete transaction-backed profit bridge and versioned score history are not established.
+- **FXTRACE (`fxtrace.ts`, `fxRepository.ts`):** Incoming export invoices, fees/spread calculations, and partial/pooled payout support exist in the domain/repository. Outgoing foreign procurement/remittance linkage is missing; UI coverage for all payout structures is limited.
+- **Exports (`exportService.ts`, `ExportsPage.tsx`):** Filtered CSV/XLSX reports with formula-injection neutralization exist. Variant/channel/POS-shift/segmentation report coverage is incomplete.
+- **Groq Copilot (`server/copilot-core.mjs`, `server/copilot.mjs`, `api/copilot.js`):** Server-only configuration, health endpoint, validated bounded requests and grounded read-only single-turn Q&A. A global multi-turn assistant and action drafts are not implemented.
 
-### Outstanding target capabilities
-  - Fast POS / cash register (barcode lookup, variant selector, split tenders, cash drawer sessions, cashier attribution, inspected exchanges/refunds).
-  - Multi-channel unified order lifecycle (`pos`, `whatsapp`, `instagram`, `website`, `marketplace`, `cod`, `wholesale`, `export`).
-  - Cycle counts, stock transfers, and stock-adjustment approvals.
-  - Customer RFM segmentation and Product ABC (by revenue and contribution) / XYZ demand stability analytics.
-  - Shop Overview dashboard (replaces Command Centre) with charts, rankings, filters, and drill-throughs; full UX/CSS redesign (`index.css`, `App.css`).
-  - Multi-turn general + tool-backed AI assistant across all modules with draft previews and confirmation gates.
-  - Bulk catalogue import/mass edit; current search and labels are manual UI workflows.
-  - Outgoing foreign-supplier payment tracking and automatic linking of foreign remittances to purchases/landed costs.
+**Fresh checks (2026-12-18):** `npm test` passed (205 Vitest tests / 16 files, plus 8 Node Copilot tests); `npm run lint` passed; `npm run build` failed with 20 TypeScript errors in `src/tests/posRepository.test.ts`. Browser, responsive/accessibility, and deployed Vercel checks were not run.
 
-Workstream C's automated checks pass (`npm test`, `npm run lint`, `npm run build`). The migration is covered against version-six IndexedDB and legacy backups; browser-based create/edit/receive/print review has not yet been performed. Purchase order and landed-cost entry is PKR-only.
+### Remaining target capabilities and verification
+- Complete POS tender controls, customer selection/creation, cashier attribution, drawer expected-cash/variance, receipt persistence and original-sale-linked refunds/exchanges.
+- Complete channel-aware order lifecycle and inventory reservation/dispatch/exception UI; add cycle counts, transfers and adjustment approvals.
+- Add customer RFM and product ABC-by-revenue, ABC-by-contribution and history-gated XYZ segmentation, plus SKU-level velocity/cover and drill-throughs.
+- Finish Shop Overview location/category controls, category performance, exact SKU rankings and source-level drill-throughs; manually verify UX at required viewports.
+- Connect actual/expected cash events, supplier obligations, returns, FX and profit calculations without double counting; add outgoing foreign supplier payment tracking.
+- Add multi-turn general/business AI, typed deterministic tools, contextual access and validated user-approved draft actions.
+- Add bulk catalogue import/mass edit and broaden export coverage.
+- Verify the full Nisa Apparel acceptance fixture, browser flows and deployed Vercel behavior before calling the product release-ready.
 
 ---
 

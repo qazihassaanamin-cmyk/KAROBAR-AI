@@ -1,10 +1,16 @@
 # KAROBAR IQ — Shop Data Model & Migration Plan
 
-**Database:** IndexedDB `karobar-iq` (schema version `7`, 44 object stores in `src/services/database.ts`).
+**Database:** IndexedDB `karobar-iq` (schema version `7`; see `STORE_NAMES` in `src/services/database.ts` for the authoritative current store list).
 **Validation:** Zod schemas in `src/services/backup.ts` (`BACKUP_FORMAT = 'karobar-iq-backup'`).
 **Money & Currency:** Integer minor units (`*Minor`, e.g., PKR paisa, USD/EUR/GBP/AED cents) with explicit currency codes. Never sum across currencies without an explicit user-recorded conversion rate.
 
 ---
+
+## Source-verified implementation boundary (2026-12-18)
+
+The persisted entities listed below describe the current local, single-business snapshot. A typed or planned entity is not evidence that its UI workflow or cross-module posting is complete. There are no persisted `StockCount`/`StockTransfer` workflows, customer/product segment snapshots, outgoing import-FX records, unified `AuditEvent` store, cloud workspace/member model, or conversation-thread records. POS session attribution uses the current cash-drawer/session model; do not infer staff management or full shift accounting from the types alone. Purchase values and landed-cost entry are currently PKR-only.
+
+Current automated validation: `npm test` passed (205 Vitest tests plus 8 Node Copilot tests) and `npm run lint` passed on 2026-12-18. `npm run build` failed with 20 TypeScript errors in `src/tests/posRepository.test.ts`; browser and deployed checks remain unverified. See `docs/ROADMAP.md` for the current audit status.
 
 ## 1. Persisted Entities (Implemented in `src/types/data.ts`)
 

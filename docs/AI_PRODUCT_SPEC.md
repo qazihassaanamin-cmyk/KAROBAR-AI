@@ -3,6 +3,8 @@
 **Current implementation:** `server/copilot-core.mjs`, `server/copilot.mjs`, `api/copilot.js`, `src/services/copilot.ts`, `src/domain/commandCentre.ts`, `src/features/CommandCentre.tsx`.  
 **Provider:** Groq (`https://api.groq.com/openai/v1/chat/completions`), configured strictly via server-only environment variables (`GROQ_API_KEY`, `GROQ_MODEL`, `COPILOT_ALLOWED_ORIGINS`). Never expose credentials in `VITE_*` variables.
 
+**Verified boundary (2026-12-18):** Current functionality is a bounded, read-only, single-turn endpoint for four topic summaries and grounded fact-based Q&A. It is not yet the general + workspace-aware multi-turn assistant described by this target. `npm test` passed 205 Vitest tests and 8 Node Copilot tests; `npm run lint` passed. The TypeScript production build currently fails in POS repository tests; no deployed Groq/Vercel check was performed.
+
 ---
 
 ## 1. Current Baseline vs. Target Gap
@@ -12,7 +14,7 @@
   - Legacy 4-topic summaries (`settlement`, `cashflow`, `profitability`, `readiness`).
   - Grounded single-turn Q&A (`mode: 'ask'` with `{ question, topic, facts[], sources[] }`).
 - **Privacy & Safety:** Origin allow-list, 16 KB body limit, 20 requests / 10 min rate limit, 20 s timeout, sanitised error mapping with `requestId`, zero raw file/PII transmission, read-only system prompt.
-- **Known discrepancy in current `commandCentre.ts`:** Line 340 still injects a stale fact saying Receipt Verification is not implemented, even though `ReceiptVerificationPage.tsx` and `documentRepository.ts` exist.
+- **Known source discrepancy (code fix deferred):** The workspace-facts builder still contains stale wording that says receipt verification is not implemented, despite the document page and repository existing. Do not treat that sentence as actual module status; correcting application code was outside this documentation-only workstream.
 
 ### What Workstream H must add
 1. **Two modes in one unified assistant ("Ask KAROBAR"):**

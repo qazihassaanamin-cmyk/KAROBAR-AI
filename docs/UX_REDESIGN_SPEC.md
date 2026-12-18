@@ -1,15 +1,14 @@
 # KAROBAR IQ — UX Redesign Specification
 
-**Purpose:** Replace the inherited starter CSS (`src/index.css`, `src/App.css`) with a calm, legible, shop-first retail-finance interface while preserving every working route and domain calculation.
+**Purpose:** Define and verify a calm, legible, shop-first retail-finance interface while preserving every working route and domain calculation. The current source already includes substantial design-system and shell work; this is not a claim that all UX acceptance checks pass.
 
 ---
 
-## 1. Visual Defects Found in Current Source
+## 1. Baseline defects and current implementation status
 
-Inspected in `src/index.css` and `src/App.css`:
-- `src/index.css` retains Vite starter rules: `#root { width: 1126px; margin: 0 auto; text-align: center; }`, `h1 { font-size: 56px; }`, purple `--accent: #aa3bff`, and an unstyled `@media (prefers-color-scheme: dark)` override that creates half-dark contrast conflicts.
-- `src/App.css` constrains `.page-content` to `1060px` and uses tiny `7px–11px` font sizes for operational table cells, form labels, KPI subtext, and navigation links (`nav-link` is `11px`, `section-kicker` is `8px`, `profit-input-grid label` is `8px`).
-- The home screen is framed as "Command Centre" with 4 summary cards and text lists, lacking period/channel/location filters, visual trends, top-product rankings (units vs. revenue vs. contribution), and operational drill-throughs.
+Source inspection of `src/index.css`, `src/App.css`, `src/App.tsx` and `src/features/CommandCentre.tsx` confirms that the former Vite starter frame/purple theme has been replaced by a full-width light design system, readable base typography, reduced-motion/focus styles, persistent desktop navigation, responsive shell rules, and a Shop Overview with date/channel/product filters, KPI comparisons, trend chart, separate product rankings and operational summaries.
+
+Remaining UX gaps: no location/category filters or category performance on the overview; not every summary has an exact record drill-through; POS customer and tender interactions have incomplete controls; and the full control/button inventory has not been manually reviewed. Browser testing at the required widths (320–1440 px), keyboard/accessibility checks and print preview remain **unverified**. Do not retain the old Vite CSS defects below as current findings unless a fresh source check confirms them.
 
 ---
 
@@ -62,4 +61,4 @@ Replaces the "Command Centre" naming while keeping workspace onboarding, sample 
 
 - **Tables:** Sticky headers on scroll, aligned numeric/currency columns, search/filter/sort controls, clear empty/no-results states, mobile-friendly horizontal scroll or stacked cards (`320px–430px`).
 - **Forms & Drawers:** Logical field grouping, inline validation preserving user input, explicit save/cancel feedback, drawers/detail panels for complex records instead of oversized modals, and confirmation prompts for financially consequential or destructive actions.
-- **Accessibility & Viewports:** WCAG 2.2 AA target (visible `:focus-visible`, ≥44px touch targets on mobile, `aria-label` on icon buttons, non-color status badges, `prefers-reduced-motion`). Tested at **320, 360, 390, 430, 768, 1024, 1280, and 1440 px**.
+- **Accessibility & Viewports:** WCAG 2.2 AA target (visible `:focus-visible`, ≥44px touch targets on mobile, `aria-label` on icon buttons, non-color status badges, `prefers-reduced-motion`). Required manual acceptance widths are **320, 360, 390, 430, 768, 1024, 1280, and 1440 px**; they have not yet been verified in a browser.

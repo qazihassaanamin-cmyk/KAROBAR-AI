@@ -2,6 +2,8 @@
 
 Every business event has **one source of truth**. Derived views (Shop Overview, Khata, Profitability Lab, Cash Flow Radar, Karobar Score, Exports) compute from those authoritative records without creating duplicate financial entries.
 
+> **Implementation boundary (2026-12-18):** The flows below document intended rules and selected implemented paths; they do not certify every path as end-to-end working. Purchase receiving/costing, settlement matching, Khata calculations, document review, incoming FX calculations and cash-flow scenarios have reusable domain/repository coverage. Automatic cross-module event propagation, full POS refunds/exchanges, outgoing supplier FX, and the complete Nisa Apparel fixture are not verified or are not implemented. See the status matrix in `docs/ROADMAP.md`.
+
 ---
 
 ## 1. Purchase-to-Stock & Landed Cost Flow
