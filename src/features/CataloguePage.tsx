@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Barcode, MapPin, PackagePlus, Printer, Search, Tag } from 'lucide-react'
-import { buildBarcodeLabelHtml, findDuplicateBarcodes, generateVariantMatrixCombinations } from '../domain/catalogue'
+import { Barcode, FileSpreadsheet, MapPin, PackagePlus, Pencil, Printer, Search, Tag } from 'lucide-react'
+import { buildBarcodeLabelHtml, findDuplicateBarcodes, findDuplicateSkus, generateVariantMatrixCombinations } from '../domain/catalogue'
+import { parseImportFile, normalizeHeader } from '../services/importService'
 import { BUSINESS_DATA_UPDATED_EVENT, getAllBusinessData } from '../services/database'
-import { adjustStockBalance, saveLocation, saveProductFamily, updateProductVariant } from '../services/catalogueRepository'
+import { adjustStockBalance, bulkUpdateProductVariants, saveLocation, saveProductFamily, updateParentProductMetadata, updateProductVariant } from '../services/catalogueRepository'
 import type { ProductVariant, SharedBusinessData, VariantAttributes } from '../types/data'
-import type { ProductVariantDraft } from '../services/catalogueRepository'
+import type { BulkVariantUpdate, ProductVariantDraft } from '../services/catalogueRepository'
 
 const minorToRupees = (value: number) => (value / 100).toLocaleString('en-PK', { maximumFractionDigits: 2 })
 const rupeesInputToMinor = (value: string) => Math.round((Number(value) || 0) * 100)
@@ -18,8 +19,11 @@ export default function CataloguePage() {
   const [selectedProductId, setSelectedProductId] = useState('')
   const [selectedVariantId, setSelectedVariantId] = useState('')
   const [showFamilyForm, setShowFamilyForm] = useState(false)
+  const [showParentEditor, setShowParentEditor] = useState(false)
   const [showVariantForm, setShowVariantForm] = useState(false)
   const [showLocationForm, setShowLocationForm] = useState(false)
+  const [bulkUpdates, setBulkUpdates] = useState<BulkVariantUpdate[] | null>(null)
+  const [barcodeQuery, setBarcodeQuery] = useState('')
 
   const refresh = async (): Promise<boolean> => {
     try {
@@ -63,6 +67,7 @@ export default function CataloguePage() {
   const familyVariants = variants.filter((variant) => variant.productId === selectedProductId)
   const selectedVariant = familyVariants.find((variant) => variant.id === selectedVariantId) ?? familyVariants[0]
   const duplicateBarcodes = findDuplicateBarcodes(variants)
+  const duplicateSkus = findDuplicateSkus(variants)
   const filteredProducts = (data?.products ?? []).filter((product) => {
     const text = `${product.name} ${product.sku} ${product.category ?? ''} ${product.brand ?? ''} ${(product.tags ?? []).join(' ')}`.toLowerCase()
     const variantText = variants.filter((variant) => variant.productId === product.id)
@@ -88,6 +93,77 @@ export default function CataloguePage() {
     labelWindow.document.close()
   }
 
+  const lookupBarcode = async () => {
+    try {
+      const matches = await import('../services/catalogueRepository').then(({ lookupVariantByBarcode }) => lookupVariantByBarcode(barcodeQuery))
+      if (matches.length === 0) {
+        setStatus('No variant matches that barcode.')
+      } else if (matches.length > 1) {
+        setStatus(`Barcode is duplicated across ${matches.map((variant) => variant.sku).join(', ')}. Resolve the duplicate before scanning.`)
+      } else {
+        setSelectedProductId(matches[0].productId)
+        setSelectedVariantId(matches[0].id)
+        setSearch('')
+        setStatus(`Found ${matches[0].sku} · ${matches[0].displayName}.`)
+      }
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'Barcode lookup failed.')
+    }
+  }
+
+  const parseBulkFile = async (file: File) => {
+    try {
+      const parsed = await parseImportFile(file)
+      if (parsed.format !== 'csv') throw new Error('Bulk catalogue edits currently accept CSV files.')
+      const rows = parsed.worksheets.CSV ?? []
+      if (!rows.length) throw new Error('CSV has headers but no variant update rows.')
+      const updates = rows.map((row, index): BulkVariantUpdate => {
+        const values = new Map(Object.entries(row).map(([key, value]) => [normalizeHeader(key), String(value ?? '').trim()]))
+        const sku = values.get('sku') ?? ''
+        if (!sku) throw new Error(`Row ${index + 2}: SKU is required.`)
+        const amount = (header: string) => {
+          const value = values.get(header)
+          if (!value) return undefined
+          const numeric = Number(value.replace(/,/g, ''))
+          if (!Number.isFinite(numeric) || numeric < 0) throw new Error(`Row ${index + 2}: ${header} must be a non-negative number.`)
+          return Math.round(numeric * 100)
+        }
+        const whole = (header: string) => {
+          const value = values.get(header)
+          if (!value) return undefined
+          const numeric = Number(value)
+          if (!Number.isInteger(numeric) || numeric < 0) throw new Error(`Row ${index + 2}: ${header} must be a non-negative whole number.`)
+          return numeric
+        }
+        return {
+          sku,
+          barcode: values.get('barcode') || undefined,
+          sellingPriceMinor: amount('selling_price_pkr'),
+          purchaseCostMinor: amount('purchase_cost_pkr'),
+          packagingCostMinor: amount('packaging_cost_pkr'),
+          deliveryCostMinor: amount('delivery_cost_pkr'),
+          otherVariableCostMinor: amount('other_variable_cost_pkr'),
+          reorderLevel: whole('reorder_level'),
+        }
+      })
+      setBulkUpdates(updates)
+      setStatus(`${updates.length} variant row(s) ready. Review the CSV before applying updates.`)
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'The catalogue CSV could not be read.')
+      setBulkUpdates(null)
+    }
+  }
+
+  const downloadBulkTemplate = () => {
+    const csv = 'sku,selling_price_pkr,purchase_cost_pkr,packaging_cost_pkr,delivery_cost_pkr,other_variable_cost_pkr,reorder_level,barcode\r\n'
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'karobar-iq-variant-bulk-edit-template.csv'
+    link.click()
+    URL.revokeObjectURL(url)
+  }
+
   if (!data) return <div className="page-content module-content"><p>Loading product catalogue…</p></div>
 
   return (
@@ -109,6 +185,7 @@ export default function CataloguePage() {
           <span>{duplicateBarcodes.length} duplicate barcode value(s) detected. Review the affected SKUs below.</span>
         </div>
       )}
+      {duplicateSkus.length > 0 && <div className="data-status sales-status" role="alert"><Tag size={15} /><span>{duplicateSkus.length} duplicate SKU value(s) found in existing records: {duplicateSkus.map((issue) => issue.sku).join(', ')}. Correct these before further edits.</span></div>}
 
       <section className="sales-section">
         <div className="sales-section-header">
@@ -120,6 +197,14 @@ export default function CataloguePage() {
           onCancel={() => setShowFamilyForm(false)}
           onSave={(draft) => void run(() => saveProductFamily(draft), 'Product family and variants saved.').then((saved) => { if (saved) setShowFamilyForm(false) })}
         />}
+        <div className="catalogue-toolbar">
+          <label className="search-field"><Search size={15} /><input value={barcodeQuery} onChange={(event) => setBarcodeQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void lookupBarcode() } }} placeholder="Scan or enter exact barcode" /></label>
+          <button className="secondary-button" type="button" onClick={() => void lookupBarcode()} disabled={!barcodeQuery.trim()}><Barcode size={15} />Find barcode</button>
+          <label className="secondary-button catalogue-file-button"><FileSpreadsheet size={15} />Import bulk edits<input className="visually-hidden" type="file" accept=".csv,text/csv" onChange={(event) => { const file = event.target.files?.[0]; if (file) void parseBulkFile(file); event.currentTarget.value = '' }} /></label>
+          <button className="text-button" type="button" onClick={downloadBulkTemplate}>Download CSV template</button>
+          {bulkUpdates && <button className="button-primary" type="button" onClick={() => void run(() => bulkUpdateProductVariants(bulkUpdates), `${bulkUpdates.length} variant(s) updated.`).then((saved) => { if (saved) setBulkUpdates(null) })}>Apply {bulkUpdates.length} updates</button>}
+        </div>
+        <p className="section-aside">CSV columns: sku, selling_price_pkr, purchase_cost_pkr, packaging_cost_pkr, delivery_cost_pkr, other_variable_cost_pkr, reorder_level, barcode. Blank values are left unchanged.</p>
         <label className="search-field"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search parent name, SKU, barcode, category or brand" /></label>
         <div className="responsive-table">
           <table>
@@ -145,9 +230,11 @@ export default function CataloguePage() {
             <div className="form-actions">
               <button className="secondary-button" type="button" onClick={() => printLabels(familyVariants)} disabled={!familyVariants.length}><Printer size={15} />Print labels</button>
               <button className="secondary-button" type="button" onClick={() => setShowLocationForm((show) => !show)}><MapPin size={15} />{showLocationForm ? 'Close locations' : 'Locations'}</button>
+              <button className="secondary-button" type="button" onClick={() => setShowParentEditor((show) => !show)}><Pencil size={15} />{showParentEditor ? 'Close details' : 'Edit parent'}</button>
               <button className="button-primary" type="button" onClick={() => setShowVariantForm((show) => !show)}><Tag size={15} />{showVariantForm ? 'Close variant form' : 'Add variant'}</button>
             </div>
           </div>
+          {showParentEditor && <ParentMetadataForm key={selectedProduct.id} product={selectedProduct} suppliers={data.suppliers} onCancel={() => setShowParentEditor(false)} onSave={(draft) => void run(() => updateParentProductMetadata({ ...draft, productId: selectedProduct.id }), 'Parent product details saved.').then((saved) => { if (saved) setShowParentEditor(false) })} />}
           {showLocationForm && <LocationForm onCancel={() => setShowLocationForm(false)} onSave={(draft) => void run(() => saveLocation(draft), 'Stock location saved.').then((saved) => { if (saved) setShowLocationForm(false) })} />}
           {showVariantForm && <SingleVariantForm
             parentName={selectedProduct.name}
@@ -284,6 +371,38 @@ function ProductFamilyForm({ suppliers, onCancel, onSave }: {
       <span>{tooMany ? 'Matrix is limited to 200 variants per save.' : `${combinations.length} variant(s) will be created. Example SKUs: ${skuPreview.join(', ') || '—'}`}</span>
     </div>
     <div className="form-actions"><button className="secondary-button" type="button" onClick={onCancel}>Cancel</button><button className="button-primary" type="submit" disabled={tooMany || !combinations.length}>Create parent and variants</button></div>
+  </form>
+}
+
+function ParentMetadataForm({ product, suppliers, onCancel, onSave }: {
+  product: SharedBusinessData['products'][number]
+  suppliers: SharedBusinessData['suppliers']
+  onCancel: () => void
+  onSave: (draft: { name: string; description?: string; category?: string; brand?: string; defaultSupplierId?: string; season?: string; tags: string[]; imageUrls: string[] }) => void
+}) {
+  const [name, setName] = useState(product.name)
+  const [description, setDescription] = useState(product.description ?? '')
+  const [category, setCategory] = useState(product.category ?? '')
+  const [brand, setBrand] = useState(product.brand ?? '')
+  const [defaultSupplierId, setDefaultSupplierId] = useState(product.defaultSupplierId ?? '')
+  const [season, setSeason] = useState(product.season ?? '')
+  const [tags, setTags] = useState((product.tags ?? []).join(', '))
+  const [images, setImages] = useState((product.imageUrls ?? []).join('\n'))
+  return <form className="editor-panel" onSubmit={(event) => {
+    event.preventDefault()
+    onSave({ name, description, category, brand, defaultSupplierId: defaultSupplierId || undefined, season, tags: splitValues(tags), imageUrls: images.split(/\r?\n/).map((url) => url.trim()).filter(Boolean) })
+  }}>
+    <div className="form-grid">
+      <label>Parent name<input required value={name} onChange={(event) => setName(event.target.value)} /></label>
+      <label>Category<input value={category} onChange={(event) => setCategory(event.target.value)} /></label>
+      <label>Brand<input value={brand} onChange={(event) => setBrand(event.target.value)} /></label>
+      <label>Default supplier<select value={defaultSupplierId} onChange={(event) => setDefaultSupplierId(event.target.value)}><option value="">Not set</option>{suppliers.map((supplier) => <option value={supplier.id} key={supplier.id}>{supplier.name}</option>)}</select></label>
+      <label>Season<input value={season} onChange={(event) => setSeason(event.target.value)} /></label>
+      <label>Tags (comma separated)<input value={tags} onChange={(event) => setTags(event.target.value)} /></label>
+      <label>Description<textarea rows={2} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
+      <label>Image URLs (one per line)<textarea rows={2} value={images} onChange={(event) => setImages(event.target.value)} /></label>
+    </div>
+    <div className="form-actions"><button className="secondary-button" type="button" onClick={onCancel}>Cancel</button><button className="button-primary" type="submit">Save parent details</button></div>
   </form>
 }
 

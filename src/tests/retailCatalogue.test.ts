@@ -2,13 +2,13 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { deleteDB, openDB } from 'idb'
 import { allocateLandedCosts, derivePurchaseOrderStatus, validateGoodsReceiptInput } from '../domain/purchasing'
-import { findDuplicateBarcodes, generateVariantMatrixCombinations } from '../domain/catalogue'
+import { findDuplicateBarcodes, findDuplicateSkus, generateVariantMatrixCombinations } from '../domain/catalogue'
 import { createDemoBusinessData } from '../data/demoData'
 import { migrateSharedBusinessData } from '../domain/catalogueMigration'
 import { saveSupplier, saveSupplierBill } from '../services/khataRepository'
 import { createBackupFile, parseBackupFile } from '../services/backup'
 import { DATABASE_NAME, DATABASE_VERSION, getAllBusinessData, openKarobarDatabase, replaceAllBusinessData, STORE_NAMES } from '../services/database'
-import { adjustStockBalance, saveLocation, saveProductFamily, updateProductVariant } from '../services/catalogueRepository'
+import { adjustStockBalance, bulkUpdateProductVariants, saveLocation, saveProductFamily, updateParentProductMetadata, updateProductVariant } from '../services/catalogueRepository'
 import { allocateReceiptLandedCost, receivePurchaseOrder, recordPurchaseReturn, savePurchaseOrder } from '../services/purchaseRepository'
 import { supplierBillOutstanding } from '../domain/khata'
 
@@ -23,6 +23,7 @@ const NEW_STORES = new Set([
   'landedCostAllocations',
   'purchaseReturns',
 ])
+const PRE_CATALOGUE_DATABASE_VERSION = 6
 const money = (rupees: number) => rupees * 100
 
 beforeEach(async () => {
@@ -120,7 +121,7 @@ describe('safe catalogue migration', () => {
       lineTotalMinor: legacy.products[0].sellingPriceMinor,
     })
     const legacyStoreNames = STORE_NAMES.filter((name) => !NEW_STORES.has(name))
-    const oldDb = await openDB(DATABASE_NAME, DATABASE_VERSION - 1, {
+    const oldDb = await openDB(DATABASE_NAME, PRE_CATALOGUE_DATABASE_VERSION, {
       upgrade(database) {
         for (const name of legacyStoreNames) database.createObjectStore(name, { keyPath: 'id' })
       },
@@ -138,12 +139,43 @@ describe('safe catalogue migration', () => {
     expect(migrated.orderItems.find((item) => item.id === legacy.orderItems[0].id)?.variantId).toBe(`variant-${legacy.products[0].id}`)
     expect(migrated.invoiceLines.find((line) => line.id === 'legacy-invoice-line')?.variantId).toBe(`variant-${legacy.products[0].id}`)
     expect(migrated.stockBalances?.every((balance) => balance.locationId === migrated.locations?.[0].id)).toBe(true)
+    const backupDb = await openDB(DATABASE_NAME, DATABASE_VERSION)
+    const backup = await backupDb.get('migrationBackups', `schema-v${PRE_CATALOGUE_DATABASE_VERSION}-to-v${DATABASE_VERSION}`)
+    expect(backup?.stores.products?.map((record: unknown) => (record as { id: string }).id).sort()).toEqual(legacy.products.map((record) => record.id).sort())
+    expect(backup?.stores.orderItems?.map((record: unknown) => (record as { id: string }).id).sort()).toEqual(legacy.orderItems.map((record) => record.id).sort())
+    expect(backup?.stores.productVariants).toBeUndefined()
+    backupDb.close()
+  })
+
+  it('backs up a version-seven catalogue before upgrading without replacing existing catalogue records', async () => {
+    const legacy = createDemoBusinessData()
+    const seeded = migrateSharedBusinessData(legacy).data
+    const oldDb = await openDB(DATABASE_NAME, 7, {
+      upgrade(database) {
+        for (const name of STORE_NAMES) {
+          database.createObjectStore(name, { keyPath: 'id' })
+        }
+      },
+    })
+    const records = seeded as unknown as Record<string, unknown[]>
+    for (const name of STORE_NAMES) {
+      for (const record of records[name] ?? []) await oldDb.put(name, record)
+    }
+    oldDb.close()
+
+    const upgraded = await openKarobarDatabase()
+    const backup = await upgraded.get('migrationBackups', `schema-v7-to-v${DATABASE_VERSION}`)
+    expect(backup?.stores.products?.map((record) => (record as { id: string }).id).sort()).toEqual(seeded.products.map((record) => record.id).sort())
+    expect(backup?.stores.productVariants?.map((record) => (record as { id: string }).id).sort()).toEqual(seeded.productVariants?.map((record) => record.id).sort())
+    expect((await upgraded.getAll('products')).map((record) => (record as { id: string }).id).sort()).toEqual(seeded.products.map((record) => record.id).sort())
+    expect((await upgraded.getAll('productVariants')).map((record) => (record as { id: string }).id).sort()).toEqual(seeded.productVariants?.map((record) => record.id).sort())
+    upgraded.close()
   })
 
   it('aborts a failed schema migration without deleting the old database records', async () => {
     const legacy = createDemoBusinessData()
     const legacyStoreNames = STORE_NAMES.filter((name) => !NEW_STORES.has(name))
-    const oldDb = await openDB(DATABASE_NAME, DATABASE_VERSION - 1, {
+    const oldDb = await openDB(DATABASE_NAME, PRE_CATALOGUE_DATABASE_VERSION, {
       upgrade(database) {
         for (const name of legacyStoreNames) database.createObjectStore(name, { keyPath: 'id' })
       },
@@ -155,8 +187,8 @@ describe('safe catalogue migration', () => {
     oldDb.close()
 
     await expect(openKarobarDatabase()).rejects.toThrow()
-    const stillOld = await openDB(DATABASE_NAME, DATABASE_VERSION - 1)
-    expect(stillOld.version).toBe(DATABASE_VERSION - 1)
+    const stillOld = await openDB(DATABASE_NAME, PRE_CATALOGUE_DATABASE_VERSION)
+    expect(stillOld.version).toBe(PRE_CATALOGUE_DATABASE_VERSION)
     expect((await stillOld.getAll('businessProfiles'))[0]).toMatchObject({ baseCurrency: 'USD' })
     expect(stillOld.objectStoreNames.contains('productVariants')).toBe(false)
     stillOld.close()
@@ -193,6 +225,61 @@ describe('variant catalogue and inventory', () => {
       otherVariableCostMinor: variants[1].otherVariableCostMinor,
       reorderLevel: variants[1].reorderLevel,
     })).rejects.toThrow('already assigned')
+  })
+
+  it('reports legacy duplicate SKUs and bulk edits existing variants without creating records', async () => {
+    const { variants } = await createRetailFixture()
+    const duplicated = variants.map((variant) => ({ ...variant, sku: 'DUPLICATE' }))
+    expect(findDuplicateSkus(duplicated)).toEqual([
+      expect.objectContaining({ sku: 'DUPLICATE', variantIds: duplicated.map((variant) => variant.id) }),
+    ])
+
+    const historyBefore = (await getAllBusinessData()).productCostHistory.length
+    await expect(bulkUpdateProductVariants([
+      { sku: variants[0].sku, purchaseCostMinor: money(900) },
+      { sku: 'MISSING-SKU', reorderLevel: 4 },
+    ])).rejects.toThrow('was not found')
+    expect((await getAllBusinessData()).productVariants?.find((variant) => variant.id === variants[0].id)?.purchaseCostMinor).toBe(money(800))
+
+    expect(await bulkUpdateProductVariants([
+      { sku: variants[0].sku.toLowerCase(), sellingPriceMinor: money(2700), purchaseCostMinor: money(900), reorderLevel: 3 },
+    ])).toBe(1)
+    const data = await getAllBusinessData()
+    expect(data.productVariants?.find((variant) => variant.id === variants[0].id)).toMatchObject({
+      sellingPriceMinor: money(2700), purchaseCostMinor: money(900), reorderLevel: 3,
+    })
+    expect(data.productCostHistory).toHaveLength(historyBefore + 1)
+
+    const legacyData = await getAllBusinessData()
+    legacyData.productVariants = legacyData.productVariants?.map((variant) =>
+      duplicated.some((item) => item.id === variant.id) ? { ...variant, sku: 'DUPLICATE' } : variant,
+    )
+    await replaceAllBusinessData(legacyData)
+    await expect(bulkUpdateProductVariants([{ sku: 'DUPLICATE', sellingPriceMinor: money(3000) }]))
+      .rejects.toThrow('matches multiple existing variants')
+  })
+
+  it('edits parent metadata without changing variant IDs or location stock', async () => {
+    const { family, variants } = await createRetailFixture()
+    const before = await getAllBusinessData()
+    await updateParentProductMetadata({
+      productId: family.id,
+      name: 'Updated Hoodie',
+      description: 'Updated parent description',
+      category: 'Outerwear',
+      brand: 'Updated Brand',
+      season: 'Winter',
+      tags: ['featured'],
+      imageUrls: ['https://example.test/updated.png'],
+    })
+    const after = await getAllBusinessData()
+    expect(after.products.find((product) => product.id === family.id)).toMatchObject({
+      name: 'Updated Hoodie', category: 'Outerwear', brand: 'Updated Brand', season: 'Winter', tags: ['featured'],
+    })
+    expect(after.productVariants?.filter((variant) => variant.productId === family.id).map((variant) => variant.id).sort())
+      .toEqual(variants.map((variant) => variant.id).sort())
+    expect(after.stockBalances?.filter((balance) => variants.some((variant) => variant.id === balance.variantId)))
+      .toEqual(before.stockBalances?.filter((balance) => variants.some((variant) => variant.id === balance.variantId)))
   })
 
   it('tracks stock by location and keeps the parent summary synchronized', async () => {

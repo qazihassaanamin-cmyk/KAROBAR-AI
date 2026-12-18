@@ -29,6 +29,30 @@ export function assertUniqueSku(
   }
 }
 
+export interface DuplicateSkuIssue {
+  sku: string
+  variantIds: string[]
+  productIds: string[]
+}
+
+export function findDuplicateSkus(variants: ProductVariant[]): DuplicateSkuIssue[] {
+  const bySku = new Map<string, ProductVariant[]>()
+  for (const variant of variants) {
+    const sku = normalizeSku(variant.sku)
+    if (!sku) continue
+    const list = bySku.get(sku) ?? []
+    list.push(variant)
+    bySku.set(sku, list)
+  }
+  return Array.from(bySku.entries())
+    .filter(([, list]) => list.length > 1)
+    .map(([sku, list]) => ({
+      sku,
+      variantIds: list.map((variant) => variant.id),
+      productIds: list.map((variant) => variant.productId),
+    }))
+}
+
 export interface DuplicateBarcodeIssue {
   barcode: string
   variantIds: string[]

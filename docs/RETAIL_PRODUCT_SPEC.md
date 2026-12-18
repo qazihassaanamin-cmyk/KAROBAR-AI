@@ -20,9 +20,9 @@
 ## 2. Repository Audit Summary (Current vs. Target)
 
 ### Implemented foundations (preserve; not all are end-to-end complete)
-- **Storage & Backup (`src/services/database.ts`, `backup.ts`):** Shared IndexedDB snapshot, schema version 7, Zod validation, JSON backup/restore, empty workspace creation, and opt-in sample data. Single-business and device-local.
+- **Storage & Backup (`src/services/database.ts`, `backup.ts`):** Shared IndexedDB snapshot, schema version 8, Zod validation, JSON backup/restore, and an atomic internal pre-upgrade snapshot for every existing database upgrade. Empty workspace creation and opt-in sample data remain supported. Single-business and device-local.
 - **Orders & Stock Lifecycle (`src/domain/sales.ts`, `salesRepository.ts`):** Shared order/invoice separation and source-keyed stock lifecycle operations. POS adds sale posting and sale-return records, but drawer accounting and complete original-sale refund/exchange workflows remain incomplete.
-- **Parent Catalogue & Purchasing (`catalogue.ts`, `catalogueMigration.ts`, `purchasing.ts`, repositories):** Legacy migration, parent products, SKU variants, locations, balances, POs, partial receipts, quarantine, moving weighted-average cost, landed-cost allocation, bills/payments and purchase returns. Bulk catalogue operations and cycle-count/transfer/approval flows are not present; purchasing inputs are PKR-only.
+- **Parent Catalogue & Purchasing (`catalogue.ts`, `catalogueMigration.ts`, `purchasing.ts`, repositories):** Legacy migration, parent products, SKU variants, locations, balances, POs, partial receipts, discrepancy/quarantine tracking, moving weighted-average cost, landed-cost allocation, bills/payments and purchase returns. Catalogue UI supports parent metadata editing, exact barcode lookup, duplicate SKU/barcode reporting, label printing, and previewed CSV bulk edits to existing variants by SKU (no bulk product creation). Cycle-count/transfer/approval flows are not present; purchasing inputs are PKR-only.
 - **Settlement Detective (`matching.ts`, `settlement.ts`, `courierFees.ts`, repositories/import):** CSV/XLSX/XLS preview/import, deterministic matching, review candidates, manual allocations/corrections and effective-dated courier rate cards. Full Nisa acceptance figures and browser workflows have not been verified.
 - **Khata & Aging (`khata.ts`, `recurring.ts`, `khataRepository.ts`):** Customer/supplier subledgers, allocations, aging, adjustments and recurring obligation generation. Full currency-specific connected shop cash scheduling has not been demonstrated.
 - **Cash Flow Radar (`cashFlow.ts`):** 30-day daily forecast, minimum buffer, runway and non-destructive scenarios, sourced from scheduled financial obligations. Automatic replacement/connection of POS, supplier, settlement and FX events is incomplete.
@@ -32,7 +32,7 @@
 - **Exports (`exportService.ts`, `ExportsPage.tsx`):** Filtered CSV/XLSX reports with formula-injection neutralization exist. Variant/channel/POS-shift/segmentation report coverage is incomplete.
 - **Groq Copilot (`server/copilot-core.mjs`, `server/copilot.mjs`, `api/copilot.js`):** Server-only configuration, health endpoint, validated bounded requests and grounded read-only single-turn Q&A. A global multi-turn assistant and action drafts are not implemented.
 
-**Fresh checks (2026-12-18):** `npm test` passed (205 Vitest tests / 16 files, plus 8 Node Copilot tests); `npm run lint` passed; `npm run build` failed with 20 TypeScript errors in `src/tests/posRepository.test.ts`. Browser, responsive/accessibility, and deployed Vercel checks were not run.
+**Checks after the retail-model changes (2026-12-18):** `npm test` passed (209 Vitest tests / 16 files, plus 8 Node Copilot tests); `npm run lint` passed; the focused retail suite passed 14 tests. `npm run build` remains blocked by 20 TypeScript errors in `src/tests/posRepository.test.ts`, not in the retail files changed here. Browser, responsive/accessibility, and deployed Vercel checks were not run.
 
 ### Remaining target capabilities and verification
 - Complete POS tender controls, customer selection/creation, cashier attribution, drawer expected-cash/variance, receipt persistence and original-sale-linked refunds/exchanges.
@@ -41,7 +41,7 @@
 - Finish Shop Overview location/category controls, category performance, exact SKU rankings and source-level drill-throughs; manually verify UX at required viewports.
 - Connect actual/expected cash events, supplier obligations, returns, FX and profit calculations without double counting; add outgoing foreign supplier payment tracking.
 - Add multi-turn general/business AI, typed deterministic tools, contextual access and validated user-approved draft actions.
-- Add bulk catalogue import/mass edit and broaden export coverage.
+- Add bulk catalogue creation/import and broaden export coverage. Existing-variant CSV mass edits are implemented; cycle-count/transfer and approval flows remain outstanding.
 - Verify the full Nisa Apparel acceptance fixture, browser flows and deployed Vercel behavior before calling the product release-ready.
 
 ---

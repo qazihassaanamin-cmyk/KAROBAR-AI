@@ -325,6 +325,40 @@ export async function saveProductFamily(input: ProductFamilyDraft): Promise<Prod
   return data.products.find((product) => product.id === productId)!
 }
 
+export async function updateParentProductMetadata(input: {
+  productId: string
+  name: string
+  description?: string
+  category?: string
+  brand?: string
+  defaultSupplierId?: string
+  season?: string
+  tags?: string[]
+  imageUrls?: string[]
+}): Promise<Product> {
+  const data = await getAllBusinessData()
+  const product = data.products.find((item) => item.id === input.productId)
+  if (!product) throw new Error('Parent product not found.')
+  const name = input.name.trim()
+  if (!name) throw new Error('Parent product name is required.')
+  if (input.defaultSupplierId && !data.suppliers.some((supplier) => supplier.id === input.defaultSupplierId)) {
+    throw new Error('Default supplier was not found.')
+  }
+  Object.assign(product, {
+    name,
+    description: input.description?.trim() || undefined,
+    category: input.category?.trim() || undefined,
+    brand: input.brand?.trim() || undefined,
+    defaultSupplierId: input.defaultSupplierId,
+    season: input.season?.trim() || undefined,
+    tags: input.tags?.map((tag) => tag.trim()).filter(Boolean) ?? [],
+    imageUrls: input.imageUrls?.map((url) => url.trim()).filter(Boolean) ?? [],
+    updatedAt: now(),
+  })
+  await replaceAllBusinessData(data)
+  return product
+}
+
 export async function updateProductVariant(
   variantId: string,
   input: Omit<ProductVariantDraft, 'id' | 'initialStock'>,
@@ -364,6 +398,70 @@ export async function updateProductVariant(
   syncParent(data, variant.productId)
   await replaceAllBusinessData(data)
   return variant
+}
+
+export interface BulkVariantUpdate {
+  sku: string
+  sellingPriceMinor?: number
+  purchaseCostMinor?: number
+  packagingCostMinor?: number
+  deliveryCostMinor?: number
+  otherVariableCostMinor?: number
+  reorderLevel?: number
+  barcode?: string
+}
+
+export async function bulkUpdateProductVariants(updates: BulkVariantUpdate[]): Promise<number> {
+  if (!updates.length) throw new Error('No variant updates were supplied.')
+  const data = await getAllBusinessData()
+  const variants = data.productVariants ?? []
+  const seenSkus = new Set<string>()
+  const resolved = updates.map((update) => {
+    const sku = normalizeSku(update.sku)
+    if (!sku) throw new Error('Every bulk update row must include a SKU.')
+    if (seenSkus.has(sku)) throw new Error(`SKU "${update.sku}" appears more than once in the import.`)
+    seenSkus.add(sku)
+    const matches = variants.filter((item) => normalizeSku(item.sku) === sku)
+    if (matches.length > 1) {
+      throw new Error(`SKU "${update.sku}" matches multiple existing variants; resolve the duplicate SKU before bulk editing.`)
+    }
+    const variant = matches[0]
+    if (!variant) throw new Error(`SKU "${update.sku}" was not found; bulk edit does not create new products.`)
+    for (const [label, value] of [
+      ['Selling price', update.sellingPriceMinor],
+      ['Purchase cost', update.purchaseCostMinor],
+      ['Packaging cost', update.packagingCostMinor],
+      ['Delivery cost', update.deliveryCostMinor],
+      ['Other variable cost', update.otherVariableCostMinor],
+      ['Reorder point', update.reorderLevel],
+    ] as const) {
+      if (value !== undefined) assertNonNegativeInteger(value, label)
+    }
+    return { update, variant }
+  })
+
+  const touchedProducts = new Set<string>()
+  for (const { update, variant } of resolved) {
+    const costsChanged = (update.purchaseCostMinor !== undefined && update.purchaseCostMinor !== variant.purchaseCostMinor) ||
+      (update.packagingCostMinor !== undefined && update.packagingCostMinor !== variant.packagingCostMinor) ||
+      (update.deliveryCostMinor !== undefined && update.deliveryCostMinor !== variant.deliveryCostMinor) ||
+      (update.otherVariableCostMinor !== undefined && update.otherVariableCostMinor !== variant.otherVariableCostMinor)
+    Object.assign(variant, {
+      ...(update.sellingPriceMinor !== undefined ? { sellingPriceMinor: update.sellingPriceMinor } : {}),
+      ...(update.purchaseCostMinor !== undefined ? { purchaseCostMinor: update.purchaseCostMinor } : {}),
+      ...(update.packagingCostMinor !== undefined ? { packagingCostMinor: update.packagingCostMinor } : {}),
+      ...(update.deliveryCostMinor !== undefined ? { deliveryCostMinor: update.deliveryCostMinor } : {}),
+      ...(update.otherVariableCostMinor !== undefined ? { otherVariableCostMinor: update.otherVariableCostMinor } : {}),
+      ...(update.reorderLevel !== undefined ? { reorderLevel: update.reorderLevel } : {}),
+      ...(update.barcode !== undefined ? { barcode: normalizeBarcode(update.barcode) } : {}),
+      updatedAt: now(),
+    })
+    if (costsChanged) data.productCostHistory.push(makeCostHistory(variant, 'Variant cost updated through bulk catalogue edit.'))
+    touchedProducts.add(variant.productId)
+  }
+  for (const productId of touchedProducts) syncParent(data, productId)
+  await replaceAllBusinessData(data)
+  return resolved.length
 }
 
 export async function adjustStockBalance(input: {

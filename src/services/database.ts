@@ -5,7 +5,7 @@ import type { SharedBusinessData } from '../types/data'
 import { validateSharedBusinessData } from './backup'
 
 export const DATABASE_NAME = 'karobar-iq'
-export const DATABASE_VERSION = 7
+export const DATABASE_VERSION = 8
 export const BUSINESS_DATA_UPDATED_EVENT = 'karobar-business-data-updated'
 
 export const STORE_NAMES = [
@@ -25,6 +25,16 @@ export const STORE_NAMES = [
 export type StoreName = (typeof STORE_NAMES)[number]
 
 interface KarobarDB extends DBSchema {
+  migrationBackups: {
+    key: string
+    value: {
+      id: string
+      fromVersion: number
+      toVersion: number
+      createdAt: string
+      stores: Record<string, unknown[]>
+    }
+  }
   businessProfiles: { key: string; value: unknown }
   customers: { key: string; value: unknown }
   products: { key: string; value: unknown }
@@ -80,13 +90,32 @@ export async function openKarobarDatabase(): Promise<IDBPDatabase<KarobarDB>> {
     return await openDB<KarobarDB>(DATABASE_NAME, DATABASE_VERSION, {
       async upgrade(database, oldVersion, _newVersion, transaction) {
         try {
+          if (oldVersion > 0 && !database.objectStoreNames.contains('migrationBackups')) {
+            database.createObjectStore('migrationBackups', { keyPath: 'id' })
+          }
+
+          if (oldVersion > 0) {
+            const stores: Record<string, unknown[]> = {}
+            for (const storeName of STORE_NAMES) {
+              if (!database.objectStoreNames.contains(storeName)) continue
+              stores[storeName] = await transaction.objectStore(storeName).getAll()
+            }
+            await transaction.objectStore('migrationBackups').put({
+              id: `schema-v${oldVersion}-to-v${DATABASE_VERSION}`,
+              fromVersion: oldVersion,
+              toVersion: DATABASE_VERSION,
+              createdAt: new Date().toISOString(),
+              stores,
+            })
+          }
+
           for (const storeName of STORE_NAMES) {
             if (!database.objectStoreNames.contains(storeName)) {
               database.createObjectStore(storeName, { keyPath: 'id' })
             }
           }
 
-          if (oldVersion > 0 && oldVersion < 7) {
+          if (oldVersion > 0 && oldVersion < DATABASE_VERSION) {
             const snapshot: Record<string, unknown[]> = {}
             for (const storeName of STORE_NAMES) {
               snapshot[storeName] = await transaction.objectStore(storeName).getAll()

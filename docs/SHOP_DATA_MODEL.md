@@ -1,6 +1,6 @@
 # KAROBAR IQ — Shop Data Model & Migration Plan
 
-**Database:** IndexedDB `karobar-iq` (schema version `7`; see `STORE_NAMES` in `src/services/database.ts` for the authoritative current store list).
+**Database:** IndexedDB `karobar-iq` (schema version `8`; see `STORE_NAMES` in `src/services/database.ts` for the authoritative business-store list. The internal `migrationBackups` store is intentionally excluded from business snapshot replacement and JSON exports.)
 **Validation:** Zod schemas in `src/services/backup.ts` (`BACKUP_FORMAT = 'karobar-iq-backup'`).
 **Money & Currency:** Integer minor units (`*Minor`, e.g., PKR paisa, USD/EUR/GBP/AED cents) with explicit currency codes. Never sum across currencies without an explicit user-recorded conversion rate.
 
@@ -10,7 +10,7 @@
 
 The persisted entities listed below describe the current local, single-business snapshot. A typed or planned entity is not evidence that its UI workflow or cross-module posting is complete. There are no persisted `StockCount`/`StockTransfer` workflows, customer/product segment snapshots, outgoing import-FX records, unified `AuditEvent` store, cloud workspace/member model, or conversation-thread records. POS session attribution uses the current cash-drawer/session model; do not infer staff management or full shift accounting from the types alone. Purchase values and landed-cost entry are currently PKR-only.
 
-Current automated validation: `npm test` passed (205 Vitest tests plus 8 Node Copilot tests) and `npm run lint` passed on 2026-12-18. `npm run build` failed with 20 TypeScript errors in `src/tests/posRepository.test.ts`; browser and deployed checks remain unverified. See `docs/ROADMAP.md` for the current audit status.
+Current automated validation after the retail-model changes: `npm test` passed (209 Vitest tests plus 8 Node Copilot tests) and `npm run lint` passed on 2026-12-18. `npm run build` remains blocked by 20 TypeScript errors in `src/tests/posRepository.test.ts` (outside the files changed for this retail task); browser and deployed checks remain unverified. See `docs/ROADMAP.md` for the broader audit status.
 
 ## 1. Persisted Entities (Implemented in `src/types/data.ts`)
 
@@ -69,8 +69,10 @@ Currently persisted in `SharedBusinessData`:
 
 ## 3. Implemented IndexedDB Migration (Workstream C)
 
-- `DATABASE_VERSION` is `7`; backup format remains version `2` and accepts the new Workstream C arrays as optional fields for backward compatibility.
-- Upgrades from pre-version-7 databases create the new stores inside the IndexedDB version-change transaction, read and validate the legacy snapshot, then run the idempotent catalogue migration before writing the variant/location records.
+- `DATABASE_VERSION` is `8`; JSON backup format remains version `2` and accepts Workstream C arrays as optional fields for backward compatibility.
+- When upgrading any existing database, the version-change transaction first captures all existing business stores in the internal `migrationBackups` store under a source/target schema-version key. The snapshot contains records as they existed before schema changes and is committed atomically with the upgrade. A failed upgrade aborts the transaction, so neither the backup nor partial schema/data changes are committed; the original database version and records remain available for retry or recovery.
+- Upgrades from pre-version-8 databases create any missing stores inside that same transaction, read and validate the snapshot, then run the idempotent catalogue migration before writing variant/location and historical-link records. Schema v7 upgrades are backed up before migration validation runs.
 - Each legacy product retains its original ID and historical fields. The migration adds a deterministic default variant and location balance, preserves stock/cost values, and backfills existing order items, invoice lines, stock movements and cost history with variant references.
-- If validation or migration fails, the transaction is explicitly aborted; the previous database version and records remain intact. Migration rollback and legacy-backup normalization are covered by `src/tests/retailCatalogue.test.ts`.
-- Current purchasing and landed-cost inputs are PKR-only. Foreign supplier remittance, automatic FX-to-purchase links, cycle counts/transfers, and bulk catalogue import/mass edit remain future work; supported foreign currencies in the general backup schema do not imply those purchasing workflows exist.
+- SKU uniqueness is enforced case-insensitively on new and edited variants. Existing duplicate SKUs are reported for manual correction rather than silently rewritten; ambiguous SKUs cannot be targeted by bulk edits. Barcodes remain separate optional identifiers and duplicate barcode values are reported. CSV bulk edit updates existing variants only; parent metadata editing, exact barcode lookup, and printable SKU labels are also available in the catalogue UI.
+- Migration rollback, v6/v7 backup preservation, legacy history-link preservation, bulk-edit validation, and legacy-backup normalization are covered by `src/tests/retailCatalogue.test.ts`.
+- Current purchasing and landed-cost inputs are PKR-only. Foreign supplier remittance, automatic FX-to-purchase links, cycle counts/transfers and approval flows remain future work; supported foreign currencies in the general backup schema do not imply those purchasing workflows exist.
