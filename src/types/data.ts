@@ -205,6 +205,8 @@ export interface Order {
   customerId?: string
   channel: OrderChannel
   staffId?: string
+  idempotencyKey?: string
+  notes?: string
   orderDate: string
   status: OrderStatus
   paymentMethod: OrderPaymentMethod
@@ -235,6 +237,7 @@ export interface OrderTender {
   method: TenderMethod
   amountMinor: number
   reference?: string
+  cashDrawerSessionId?: string
   createdAt: string
 }
 
@@ -246,6 +249,7 @@ export interface CashDrawerSession {
   openingCashMinor: number
   closingCashMinor?: number
   expectedCashMinor?: number
+  varianceMinor?: number
   status: 'open' | 'closed'
 }
 
@@ -261,6 +265,10 @@ export interface SaleReturn {
   inspectionResult: 'sellable' | 'damaged'
   refundAmountMinor: number
   exchangeOrderId?: string
+  idempotencyKey?: string
+  staffId?: string
+  refundMethod?: TenderMethod
+  cashDrawerSessionId?: string
   createdAt: string
 }
 
@@ -316,6 +324,7 @@ export interface PaymentRecord {
   currency: CurrencyCode
   method: 'bank_credit' | 'cash' | 'courier_settlement' | 'manual'
   sourceKey?: string
+  cashDrawerSessionId?: string
   /** Optional party link for Khata ledgers. */
   customerId?: string
   supplierId?: string

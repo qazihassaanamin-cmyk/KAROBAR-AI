@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Banknote, CreditCard, Search, ShoppingCart, Wallet, X, CheckCircle2, AlertCircle, Smartphone, Building2, Clock, RefreshCcw, Printer } from 'lucide-react'
 import { getAllBusinessData } from '../services/database'
-import { searchProducts, postSaleAtomic, openCashDrawerSession, closeCashDrawerSession } from '../services/posRepository'
+import { searchProducts, postSaleAtomic, openCashDrawerSession, closeCashDrawerSession, getOpenCashDrawerSession } from '../services/posRepository'
+import { saveCustomer } from '../services/salesRepository'
 import type { SharedBusinessData, TenderMethod } from '../types/data'
+import { rupeesToMinor } from '../domain/sales'
 import { tenderMethodLabel } from '../domain/pos'
 
 const minorToRupees = (amountMinor: number) => (amountMinor / 100).toLocaleString('en-PK', { maximumFractionDigits: 2 })
@@ -32,6 +34,8 @@ export default function POSPage() {
     locationId?: string
   }>>([])
   const [searching, setSearching] = useState(false)
+  const [categoryFilter, setCategoryFilter] = useState('')
+  const [posting, setPosting] = useState(false)
 
   const [cart, setCart] = useState<Array<{
     productId: string
@@ -59,19 +63,24 @@ export default function POSPage() {
   const [cashDrawerAmount, setCashDrawerAmount] = useState('')
   const [closingAmount, setClosingAmount] = useState('')
 
-  const [receiptModal, setReceiptModal] = useState<{ open: boolean; orderId?: string; totalMinor?: number; changeDueMinor?: number }>({ open: false })
+  const [receiptModal, setReceiptModal] = useState<{ open: boolean; orderId?: string; invoiceNumber?: string; totalMinor?: number; subtotalMinor?: number; discountMinor?: number; changeDueMinor?: number; items?: typeof cart; tenders?: typeof tenders; cashier?: string; customerName?: string; date?: string }>({ open: false })
+  const idempotencyKeyRef = useRef<string | null>(null)
 
   const searchInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     let active = true
-    void getAllBusinessData()
-      .then((savedData) => { if (active) setData(savedData) })
+    void Promise.all([getAllBusinessData(), getOpenCashDrawerSession()])
+      .then(([savedData, session]) => {
+        if (!active) return
+        setData(savedData)
+        if (session) setCashDrawer({ open: true, sessionId: session.id, openingCashMinor: session.openingCashMinor })
+      })
       .catch(() => { if (active) setStatus('Saved records could not be read.'); setStatusKind('error') })
     return () => { active = false }
   }, [])
 
-  const subtotalMinor = useMemo(() => cart.reduce((sum, item) => sum + item.unitPriceMinor * item.quantity - item.discountMinor, 0), [cart])
+  const subtotalMinor = useMemo(() => cart.reduce((sum, item) => sum + item.unitPriceMinor * item.quantity, 0), [cart])
   const discountMinor = useMemo(() => cart.reduce((sum, item) => sum + item.discountMinor, 0), [cart])
   const orderTotalMinor = useMemo(() => Math.max(0, subtotalMinor - discountMinor), [subtotalMinor, discountMinor])
   const totalTendered = useMemo(() => tenders.reduce((sum, t) => sum + t.amountMinor, 0), [tenders])
@@ -224,6 +233,11 @@ export default function POSPage() {
     }
 
     try {
+      setPosting(true)
+      idempotencyKeyRef.current ??= crypto.randomUUID()
+      const receiptItems = cart.map((item) => ({ ...item }))
+      const receiptTenders = tenders.map((tender) => ({ ...tender }))
+      const receiptSubtotalMinor = cart.reduce((sum, item) => sum + item.unitPriceMinor * item.quantity, 0)
       const result = await postSaleAtomic({
         customerId,
         channel: 'pos',
@@ -240,9 +254,12 @@ export default function POSPage() {
         shippingMinor: 0,
         tenders: tenders.map((t) => ({ method: t.method, amountMinor: t.amountMinor, reference: t.reference })),
         notes,
+        idempotencyKey: idempotencyKeyRef.current,
+        cashDrawerSessionId: cashDrawer.sessionId,
       })
 
-      setReceiptModal({ open: true, orderId: result.order.id, totalMinor: result.order.grossTotalMinor, changeDueMinor: result.order.changeDueMinor })
+      setReceiptModal({ open: true, orderId: result.order.id, invoiceNumber: result.invoiceId ? data?.invoices.find((invoice) => invoice.id === result.invoiceId)?.invoiceNumber : undefined, totalMinor: result.order.grossTotalMinor, subtotalMinor: receiptSubtotalMinor, discountMinor, changeDueMinor: result.order.changeDueMinor, items: receiptItems, tenders: receiptTenders, cashier: 'cashier-1', customerName: customerName || 'Walk-in customer', date: result.order.orderDate })
+      idempotencyKeyRef.current = null
       setCart([])
       setTenders([])
       setCustomerId(undefined)
@@ -251,11 +268,15 @@ export default function POSPage() {
       setStatus(`Sale posted: ${result.order.id}. Invoice ${result.invoiceId}.`); setStatusKind('success')
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'Sale could not be posted.'); setStatusKind('error')
+    } finally {
+      setPosting(false)
     }
-  }, [cart, customerId, tenders, tenderShortfall, changeDue, discountMinor, notes])
+  }, [cart, customerId, tenders, tenderShortfall, changeDue, discountMinor, notes, cashDrawer.sessionId, customerName, data])
 
   const hasOpenDrawer = Boolean(cashDrawer.open)
-  const canCheckout = cart.length > 0 && tenderShortfall === 0 && (changeDue === 0 || tenders.some((t) => t.method === 'cash'))
+  const categories = [...new Set((data?.products ?? []).map((product) => product.category).filter((category): category is string => Boolean(category)))].sort()
+  const shortcutProducts = (data?.products ?? []).filter((product) => !categoryFilter || product.category === categoryFilter).slice(0, 6)
+  const canCheckout = cart.length > 0 && !posting && tenderShortfall === 0 && (changeDue === 0 || tenders.some((t) => t.method === 'cash'))
 
   if (!data) {
     return <div className="page-content module-content"><p>Loading saved business records…</p></div>
@@ -276,9 +297,12 @@ export default function POSPage() {
             {hasOpenDrawer ? (
               <div className="drawer-open"><CheckCircle2 size={13} strokeWidth={1.8} /><span>Drawer open · {cashDrawer.openingCashMinor !== undefined ? `PKR ${minorToRupees(cashDrawer.openingCashMinor)}` : ''}</span></div>
             ) : (
-              <button className="drawer-closed" type="button" onClick={openDrawer}>
-                <Wallet size={13} strokeWidth={1.8} />Open cash drawer
-              </button>
+              <div className="drawer-open-controls">
+                <label>Opening cash (PKR minor units)<input aria-label="Opening cash amount in minor units" type="number" min="0" step="1" value={cashDrawerAmount} onChange={(event) => setCashDrawerAmount(event.target.value)} placeholder="0" /></label>
+                <button className="drawer-closed" type="button" onClick={openDrawer}>
+                  <Wallet size={13} strokeWidth={1.8} />Open cash drawer
+                </button>
+              </div>
             )}
           </div>
         </div>
@@ -306,9 +330,13 @@ export default function POSPage() {
           </div>
 
           <div className="category-shortcuts">
-            <span className="shortcut-label">Quick add</span>
+            <span className="shortcut-label">Categories · quick add</span>
+            <div className="shortcut-grid category-filter-grid">
+              <button type="button" className={!categoryFilter ? 'category-filter active' : 'category-filter'} onClick={() => setCategoryFilter('')}>All</button>
+              {categories.map((category) => <button type="button" key={category} className={categoryFilter === category ? 'category-filter active' : 'category-filter'} onClick={() => setCategoryFilter(category)}>{category}</button>)}
+            </div>
             <div className="shortcut-grid">
-              {data.products.slice(0, 6).map((product) => {
+              {shortcutProducts.map((product) => {
                 const variants = (data.productVariants ?? []).filter((variant) => variant.productId === product.id)
                 const variant = variants.length === 1 ? variants[0] : undefined
                 const available = variant ? Math.max(0, (data.stockBalances ?? []).filter((b) => b.variantId === variant.id).reduce((sum, b) => sum + b.onHand - b.reserved, 0)) : Math.max(0, product.physicalStock - product.reservedStock)
@@ -386,6 +414,11 @@ export default function POSPage() {
                   {item.variantName !== 'Default' && <div className="cart-item-variant">{item.variantName}</div>}
                   <div className="cart-item-sku">{item.sku}</div>
                   <label className="cart-item-qty-label">Qty<input type="number" min="1" step="1" value={item.quantity} onChange={(event) => updateQuantity(index, Number(event.target.value))} /></label>
+                  <label className="cart-item-qty-label">Discount (PKR)<input type="number" min="0" step="0.01" value={item.discountMinor / 100} onChange={(event) => {
+                    const discount = rupeesToMinor(Number(event.target.value) || 0)
+                    const cap = item.unitPriceMinor * item.quantity
+                    setCart((current) => current.map((entry, i) => i === index ? { ...entry, discountMinor: Math.max(0, Math.min(cap, discount)) } : entry))
+                  }} /></label>
                 </div>
                 <div className="cart-item-price">
                   <span>PKR {minorToRupees(item.unitPriceMinor * item.quantity - item.discountMinor)}</span>
@@ -406,8 +439,22 @@ export default function POSPage() {
 
           {cart.length > 0 && (
             <div className="customer-section">
-              <label>Customer <button type="button" className="customer-add" onClick={() => { setCustomerName(''); }}><span style={{ marginRight: 6 }}>+</span>Add</button></label>
-              <div className="customer-display">{customerName || 'Walk-in customer'}</div>
+              <label htmlFor="pos-customer">Customer</label>
+              <div className="customer-select-row">
+                <select id="pos-customer" value={customerId ?? ''} onChange={(event) => { const customer = data.customers.find((item) => item.id === event.target.value); setCustomerId(customer?.id); setCustomerName(customer?.displayName ?? '') }}>
+                  <option value="">Walk-in customer</option>
+                  {data.customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.displayName}{customer.phone ? ` · ${customer.phone}` : ''}</option>)}
+                </select>
+                <button type="button" className="customer-add" onClick={async () => {
+                  const name = window.prompt('New customer name')?.trim()
+                  if (!name) return
+                  try {
+                    const customer = await saveCustomer({ displayName: name })
+                    setCustomerId(customer.id); setCustomerName(customer.displayName)
+                    setData((current) => current ? { ...current, customers: [...current.customers, customer] } : current)
+                  } catch (error) { setStatus(error instanceof Error ? error.message : 'Customer could not be saved.'); setStatusKind('error') }
+                }}><span style={{ marginRight: 6 }}>+</span>Add</button>
+              </div>
             </div>
           )}
 
@@ -465,6 +512,16 @@ export default function POSPage() {
                 <button type="button" className="button-outline" onClick={() => setEditingTenderIndex(null)}>Cancel</button>
               </div>
             )}
+            <div className="tender-quick-add">
+              {TENDER_METHODS.map((method) => (
+                <button key={method} type="button" className="button-outline" onClick={() => {
+                  const remaining = Math.max(0, orderTotalMinor - totalTendered)
+                  if (remaining <= 0) { setStatus('The order is already fully tendered. Remove or edit a tender first.'); setStatusKind('error'); return }
+                  if (tenders.some((item) => item.method === method && method !== 'cash' && method !== 'card' && method !== 'mobile_wallet')) { setStatus(`Only one ${tenderMethodLabel(method)} tender is allowed.`); setStatusKind('info'); return }
+                  setTenders((current) => [...current, { method, amountMinor: remaining, reference: '' }])
+                }}>+ {tenderMethodLabel(method)}</button>
+              ))}
+            </div>
             <div className="tender-list">
               {tenders.map((tender, index) => (
                 <div key={index} className="tender-entry">
@@ -486,7 +543,7 @@ export default function POSPage() {
           <div className="pos-footer-actions">
             <button type="button" className="button-outline" disabled={!cart.length} onClick={clearCart}><RefreshCcw size={14} strokeWidth={1.8} />Clear</button>
             <button type="button" className="button-primary" disabled={!canCheckout} onClick={postSale}>
-              <Printer size={14} strokeWidth={1.8} />Post sale & print receipt
+              <Printer size={14} strokeWidth={1.8} />{posting ? 'Posting…' : 'Post sale & preview receipt'}
             </button>
           </div>
 
@@ -508,27 +565,29 @@ export default function POSPage() {
               <div className="receipt-head"><strong>KAROBAR IQ</strong><div>Point of Sale Receipt</div></div>
               <div className="receipt-meta">
                 <div><span>Order:</span><span>{receiptModal.orderId}</span></div>
-                <div><span>Date:</span><span>{new Date().toISOString().slice(0, 10)}</span></div>
-                <div><span>Cashier:</span><span>cashier-1</span></div>
+                {receiptModal.invoiceNumber && <div><span>Invoice:</span><span>{receiptModal.invoiceNumber}</span></div>}
+                <div><span>Date:</span><span>{receiptModal.date}</span></div>
+                <div><span>Cashier:</span><span>{receiptModal.cashier}</span></div>
+                <div><span>Customer:</span><span>{receiptModal.customerName}</span></div>
               </div>
               <table className="receipt-table">
                 <thead><tr><th>Item</th><th>Qty</th><th>Unit</th><th>Total</th></tr></thead>
                 <tbody>
-                  {cart.map((item) => (
+                  {(receiptModal.items ?? []).map((item) => (
                     <tr key={CartItemKey(item)}><td>{item.variantName !== 'Default' ? `${item.productName} · ${item.variantName}` : item.productName}</td><td>{item.quantity}</td><td>PKR {minorToRupees(item.unitPriceMinor)}</td><td>PKR {minorToRupees(item.unitPriceMinor * item.quantity - item.discountMinor)}</td></tr>
                   ))}
                 </tbody>
               </table>
               <div className="receipt-totals">
-                <div><span>Subtotal</span><span>PKR {minorToRupees(subtotalMinor)}</span></div>
-                <div><span>Discount</span><span>- PKR {minorToRupees(discountMinor)}</span></div>
-                <div className="receipt-total"><span>Total</span><span>PKR {minorToRupees(orderTotalMinor)}</span></div>
-                <div><span>Tendered</span><span>PKR {minorToRupees(totalTendered)}</span></div>
-                <div><span>Change</span><span>PKR {minorToRupees(changeDue)}</span></div>
+                <div><span>Subtotal</span><span>PKR {minorToRupees(receiptModal.subtotalMinor ?? 0)}</span></div>
+                <div><span>Discount</span><span>- PKR {minorToRupees(receiptModal.discountMinor ?? 0)}</span></div>
+                <div className="receipt-total"><span>Total</span><span>PKR {minorToRupees(receiptModal.totalMinor ?? 0)}</span></div>
+                <div><span>Tendered</span><span>PKR {minorToRupees(receiptModal.totalMinor ?? 0)}</span></div>
+                <div><span>Change</span><span>PKR {minorToRupees(receiptModal.changeDueMinor ?? 0)}</span></div>
               </div>
               <div className="receipt-foot">
-                {tenders.map((t) => (
-                  <div key={`${t.method}-${t.amountMinor}`} className="receipt-tender"><span>{tenderMethodLabel(t.method)}</span><span>PKR {minorToRupees(t.amountMinor)}</span></div>
+                {(receiptModal.tenders ?? []).map((t, index) => (
+                  <div key={`${t.method}-${index}`} className="receipt-tender"><span>{tenderMethodLabel(t.method)}</span><span>PKR {minorToRupees(t.amountMinor)}</span></div>
                 ))}
                 <div className="receipt-note">Thank you for your purchase. This receipt is not official tax documentation.</div>
               </div>

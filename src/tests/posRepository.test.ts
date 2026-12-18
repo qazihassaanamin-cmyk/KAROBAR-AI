@@ -21,16 +21,24 @@ vi.mock('../services/database', () => ({
     capturedWrittenData = data
     return Promise.resolve()
   },
+  mutateBusinessDataAtomically: async <T,>(mutator: (data: SharedBusinessData) => T) => {
+    const data = await mockGetAllBusinessData()
+    const result = mutator(data)
+    capturedWrittenData = data
+    return result
+  },
 }))
 
 import {
-  openCashDrawerSession,
   closeCashDrawerSession,
   getOpenCashDrawerSession,
+  openCashDrawerSession,
   postSaleAtomic,
   recordSaleReturn,
   searchProducts,
+  updateOrderFulfilment,
 } from '../services/posRepository'
+import { changeOrderFulfilmentStatus, changeOrderStatus, createOrder } from '../services/salesRepository'
 
 const emptyData = (): SharedBusinessData => ({
   businessProfiles: [],
@@ -61,10 +69,14 @@ const emptyData = (): SharedBusinessData => ({
   importBatches: [],
   suppliers: [],
   supplierBills: [],
+  productCostHistory: [],
+  reconciliationIssues: [],
+  courierPartners: [],
+  courierRateCards: [],
+  profitabilityPlans: [],
+  cashFlowScenarios: [],
   paymentAllocations: [],
-  ledgerAdjustments: [],
   recurringObligations: [],
-  returnStatus: [],
   cashDrawerSessions: [],
   saleReturns: [],
   matchAuditLog: [],
@@ -72,7 +84,7 @@ const emptyData = (): SharedBusinessData => ({
   documentBlobs: [],
 })
 
-const baseVariants = [
+const baseVariants: SharedBusinessData['productVariants'] = [
   {
     id: 'variant-shirt-m',
     productId: 'product-shirt',
@@ -83,9 +95,14 @@ const baseVariants = [
     currency: 'PKR' as const,
     sellingPriceMinor: 250000,
     purchaseCostMinor: 120000,
-    stockOnHand: 10,
-    stockReserved: 0,
+    packagingCostMinor: 0,
+    deliveryCostMinor: 0,
+    otherVariableCostMinor: 0,
+    reorderLevel: 2,
+    physicalStock: 10,
+    reservedStock: 0,
     active: true,
+    createdAt: '2026-12-17T00:00:00.000Z',
     provenance: 'demo' as const,
     updatedAt: '2026-12-17T00:00:00.000Z',
   },
@@ -99,9 +116,14 @@ const baseVariants = [
     currency: 'PKR' as const,
     sellingPriceMinor: 250000,
     purchaseCostMinor: 120000,
-    stockOnHand: 5,
-    stockReserved: 0,
+    packagingCostMinor: 0,
+    deliveryCostMinor: 0,
+    otherVariableCostMinor: 0,
+    reorderLevel: 2,
+    physicalStock: 5,
+    reservedStock: 0,
     active: true,
+    createdAt: '2026-12-17T00:00:00.000Z',
     provenance: 'demo' as const,
     updatedAt: '2026-12-17T00:00:00.000Z',
   },
@@ -113,11 +135,11 @@ const baseData = (): SharedBusinessData => {
     { id: 'product-shirt', sku: 'SH-BLK', name: 'Black Shirt', currency: 'PKR', sellingPriceMinor: 250000, purchaseCostMinor: 120000, packagingCostMinor: 10000, deliveryCostMinor: 15000, otherVariableCostMinor: 5000, totalVariableCostMinor: 150000, openingStock: 15, physicalStock: 15, reservedStock: 0, reorderLevel: 5, active: true, provenance: 'demo', updatedAt: '' },
     { id: 'product-no-variant', sku: 'NV-001', name: 'No Variant Item', currency: 'PKR', sellingPriceMinor: 100000, purchaseCostMinor: 50000, packagingCostMinor: 0, deliveryCostMinor: 0, otherVariableCostMinor: 0, totalVariableCostMinor: 50000, openingStock: 20, physicalStock: 20, reservedStock: 0, reorderLevel: 2, active: true, provenance: 'demo', updatedAt: '' },
   )
-  data.productVariants.push(...baseVariants)
-  data.stockBalances.push(
+  data.productVariants!.push(...(baseVariants ?? []))
+  data.stockBalances!.push(
     { id: 'sb-shirt-m', variantId: 'variant-shirt-m', productId: 'product-shirt', locationId: 'loc-1', onHand: 10, reserved: 0, incoming: 0, inTransit: 0, damagedQuarantined: 0, returnedAwaitingInspection: 0, updatedAt: '' },
     { id: 'sb-shirt-l', variantId: 'variant-shirt-l', productId: 'product-shirt', locationId: 'loc-1', onHand: 5, reserved: 0, incoming: 0, inTransit: 0, damagedQuarantined: 0, returnedAwaitingInspection: 0, updatedAt: '' },
-    { id: 'sb-novariant', variantId: undefined, productId: 'product-no-variant', locationId: 'loc-1', onHand: 20, reserved: 0, incoming: 0, inTransit: 0, damagedQuarantined: 0, returnedAwaitingInspection: 0, updatedAt: '' },
+    { id: 'sb-novariant', variantId: '', productId: 'product-no-variant', locationId: 'loc-1', onHand: 20, reserved: 0, incoming: 0, inTransit: 0, damagedQuarantined: 0, returnedAwaitingInspection: 0, updatedAt: '' },
   )
   return data
 }
@@ -239,7 +261,7 @@ describe('cash drawer sessions', () => {
 
   it('rejects opening a second session while one is open', async () => {
     const data = baseData()
-    data.cashDrawerSessions.push({ id: 'cd-1', staffId: 'staff-1', openedAt: '2026-12-17T00:00:00.000Z', openingCashMinor: 10000, status: 'open' })
+    data.cashDrawerSessions!.push({ id: 'cd-1', staffId: 'staff-1', openedAt: '2026-12-17T00:00:00.000Z', openingCashMinor: 10000, status: 'open' })
     mockGetAllBusinessData.mockResolvedValue(data)
 
     await expect(openCashDrawerSession('staff-2', 20000)).rejects.toThrow('already open')
@@ -247,8 +269,8 @@ describe('cash drawer sessions', () => {
 
   it('closes a cash drawer session', async () => {
     const data = baseData()
-    const session = { id: 'cd-1', staffId: 'staff-1', openedAt: '2026-12-17T00:00:00.000Z', openingCashMinor: 50000, status: 'open' }
-    data.cashDrawerSessions.push(session)
+    const session = { id: 'cd-1', staffId: 'staff-1', openedAt: '2026-12-17T00:00:00.000Z', openingCashMinor: 50000, status: 'open' as const }
+    data.cashDrawerSessions!.push(session)
     mockGetAllBusinessData.mockResolvedValue(data)
 
     const closed = await closeCashDrawerSession('cd-1', 52000)
@@ -266,7 +288,7 @@ describe('cash drawer sessions', () => {
 
   it('rejects closing an already closed session', async () => {
     const data = baseData()
-    data.cashDrawerSessions.push({ id: 'cd-1', staffId: 'staff-1', openedAt: '2026-12-17T00:00:00.000Z', openingCashMinor: 10000, closedAt: '2026-12-17T01:00:00.000Z', closingCashMinor: 10000, status: 'closed' })
+    data.cashDrawerSessions!.push({ id: 'cd-1', staffId: 'staff-1', openedAt: '2026-12-17T00:00:00.000Z', openingCashMinor: 10000, closedAt: '2026-12-17T01:00:00.000Z', closingCashMinor: 10000, status: 'closed' })
     mockGetAllBusinessData.mockResolvedValue(data)
 
     await expect(closeCashDrawerSession('cd-1', 10000)).rejects.toThrow('already closed')
@@ -274,9 +296,9 @@ describe('cash drawer sessions', () => {
 
   it('returns the open session', async () => {
     const data = baseData()
-    const openSession = { id: 'cd-1', staffId: 'staff-1', openedAt: '2026-12-17T00:00:00.000Z', openingCashMinor: 50000, status: 'open' }
-    data.cashDrawerSessions.push(openSession)
-    data.cashDrawerSessions.push({ id: 'cd-2', staffId: 'staff-2', openedAt: '2026-12-17T00:00:00.000Z', openingCashMinor: 10000, closedAt: '2026-12-17T01:00:00.000Z', closingCashMinor: 10000, status: 'closed' })
+    const openSession = { id: 'cd-1', staffId: 'staff-1', openedAt: '2026-12-17T00:00:00.000Z', openingCashMinor: 50000, status: 'open' as const }
+    data.cashDrawerSessions!.push(openSession)
+    data.cashDrawerSessions!.push({ id: 'cd-2', staffId: 'staff-2', openedAt: '2026-12-17T00:00:00.000Z', openingCashMinor: 10000, closedAt: '2026-12-17T01:00:00.000Z', closingCashMinor: 10000, status: 'closed' })
     mockGetAllBusinessData.mockResolvedValue(data)
 
     const result = await getOpenCashDrawerSession()
@@ -355,7 +377,7 @@ describe('postSaleAtomic', () => {
 
     await postSaleAtomic(baseInput())
     const written = capturedWrittenData!
-    const balance = written.stockBalances.find((b: { variantId: string }) => b.variantId === 'variant-shirt-m')
+    const balance = written.stockBalances!.find((b: { variantId: string }) => b.variantId === 'variant-shirt-m')
     expect(balance?.onHand).toBe(9)
   })
 
@@ -422,6 +444,8 @@ describe('postSaleAtomic', () => {
 
   it('works for product without variants', async () => {
     const data = baseData()
+    data.productVariants = []
+    data.stockBalances = []
     mockGetAllBusinessData.mockResolvedValue(data)
 
     const result = await postSaleAtomic(baseInput({
@@ -433,6 +457,51 @@ describe('postSaleAtomic', () => {
     expect(orderItems).toHaveLength(1)
     expect(orderItems[0].quantity).toBe(2)
     expect(orderItems[0].lineTotalMinor).toBe(200000)
+  })
+
+  it('prevents duplicate posting when the same checkout is retried', async () => {
+    const data = baseData()
+    mockGetAllBusinessData.mockResolvedValue(data)
+    const input = baseInput({ idempotencyKey: 'checkout-retry-1' })
+
+    const first = await postSaleAtomic(input)
+    const retried = await postSaleAtomic(input)
+
+    expect(retried.order.id).toBe(first.order.id)
+    expect(data.orders).toHaveLength(1)
+    expect(data.orderItems).toHaveLength(1)
+    expect(data.orderTenders).toHaveLength(1)
+    expect(data.stockMovements).toHaveLength(1)
+    expect(data.invoices).toHaveLength(1)
+  })
+
+  it('records channel and staff attribution and keeps non-POS orders pending fulfilment', async () => {
+    const data = baseData()
+    mockGetAllBusinessData.mockResolvedValue(data)
+
+    const result = await postSaleAtomic(baseInput({
+      channel: 'whatsapp',
+      staffId: 'staff-whatsapp',
+      paymentMethod: 'cod',
+      notes: 'Deliver tomorrow',
+      tenders: [{ method: 'cash' as TenderMethod, amountMinor: 250000 }],
+    }))
+
+    expect(result.order.channel).toBe('whatsapp')
+    expect(result.order.staffId).toBe('staff-whatsapp')
+    expect(result.order.fulfilmentStatus).toBe('pending')
+    expect(result.order.notes).toBe('Deliver tomorrow')
+  })
+
+  it('tracks cash drawer expected balance from cash tenders', async () => {
+    const data = baseData()
+    mockGetAllBusinessData.mockResolvedValue(data)
+    const session = await openCashDrawerSession('staff-1', 50000)
+    await postSaleAtomic(baseInput({ cashDrawerSessionId: session.id }))
+
+    const closed = await closeCashDrawerSession(session.id, 300000)
+    expect(closed.expectedCashMinor).toBe(300000)
+    expect(closed.varianceMinor).toBe(0)
   })
 })
 
@@ -482,7 +551,7 @@ describe('recordSaleReturn', () => {
     expect(movements[0].variantId).toBe(variantId)
     expect(movements[0].quantity).toBe(1)
 
-    const balance = written.stockBalances.find((b: { variantId: string }) => b.variantId === variantId)
+    const balance = written.stockBalances!.find((b: { variantId: string }) => b.variantId === variantId)
     expect(balance?.onHand).toBe(10)
   })
 
@@ -499,6 +568,7 @@ describe('recordSaleReturn', () => {
       inspectionResult: 'damaged',
       reason: 'Defective product',
       refundAmountMinor: 250000,
+      staffId: 'staff-1',
     })
 
     expect(result.inspectionResult).toBe('damaged')
@@ -507,7 +577,7 @@ describe('recordSaleReturn', () => {
     const movements = written.stockMovements.filter((m: { kind: string }) => m.kind === 'damaged_return')
     expect(movements).toHaveLength(1)
 
-    const balance = written.stockBalances.find((b: { variantId: string }) => b.variantId === variantId)
+    const balance = written.stockBalances!.find((b: { variantId: string }) => b.variantId === variantId)
     expect(balance?.damagedQuarantined).toBe(1)
     expect(balance?.onHand).toBe(9)
   })
@@ -525,6 +595,7 @@ describe('recordSaleReturn', () => {
       inspectionResult: 'sellable',
       reason: 'test',
       refundAmountMinor: 0,
+      staffId: 'staff-1',
     })).rejects.toThrow('Original order not found')
   })
 
@@ -541,7 +612,80 @@ describe('recordSaleReturn', () => {
       inspectionResult: 'sellable',
       reason: 'test',
       refundAmountMinor: 0,
+      staffId: 'staff-1',
     })).rejects.toThrow('greater than zero')
+  })
+
+  it('does not duplicate stock or refund effects on retry', async () => {
+    const { orderId, itemId, variantId, data } = await setupOriginalSale()
+    mockGetAllBusinessData.mockResolvedValue(data)
+    const input = {
+      originalOrderId: orderId,
+      originalOrderItemId: itemId,
+      variantId,
+      locationId: 'loc-1',
+      quantity: 1,
+      inspectionResult: 'sellable' as const,
+      reason: 'Return retry',
+      refundAmountMinor: 250000,
+      staffId: 'staff-1',
+      refundMethod: 'cash' as const,
+      idempotencyKey: 'return-retry-1',
+    }
+
+    const first = await recordSaleReturn(input)
+    const retry = await recordSaleReturn(input)
+
+    expect(retry.id).toBe(first.id)
+    expect(data.saleReturns).toHaveLength(1)
+    expect(data.stockMovements.filter((m: { kind: string }) => m.kind === 'sellable_return')).toHaveLength(1)
+    expect(data.paymentRecords.filter((p: { reversalOf?: string }) => p.reversalOf === orderId)).toHaveLength(1)
+  })
+})
+
+describe('unified order fulfilment lifecycle', () => {
+  it('supports pick, pack, dispatch, delivery, failure and channel attribution', async () => {
+    const data = baseData()
+    data.customers.push({ id: 'customer-1', displayName: 'Noor', countryCode: 'PK', provenance: 'manual', createdAt: '', updatedAt: '' })
+    mockGetAllBusinessData.mockResolvedValue(data)
+
+    const order = await createOrder({
+      customerId: 'customer-1',
+      channel: 'whatsapp',
+      staffId: 'staff-1',
+      paymentMethod: 'cod',
+      items: [{ productId: 'product-shirt', variantId: 'variant-shirt-m', quantity: 1, discountMinor: 0 }],
+      discountMinor: 0,
+      shippingMinor: 0,
+      status: 'confirmed',
+      notes: 'Customer requested delivery.',
+    })
+    await changeOrderFulfilmentStatus(order.id, 'picking')
+    await changeOrderFulfilmentStatus(order.id, 'packed')
+    await changeOrderFulfilmentStatus(order.id, 'dispatched')
+    await updateOrderFulfilment(order.id, 'delivered', 'staff-2')
+    const delivered = data.orders.find((item) => item.id === order.id)!
+    expect(delivered.fulfilmentStatus).toBe('delivered')
+    expect(delivered.staffId).toBe('staff-2')
+    expect(delivered.deliveryDate).toBeDefined()
+    expect(data.stockMovements.filter((movement) => movement.sourceKey === `order:${order.id}:item:${data.orderItems[0].id}:dispatch`)).toHaveLength(1)
+
+    const failed = await updateOrderFulfilment(order.id, 'failed', 'staff-3')
+    expect(failed.fulfilmentStatus).toBe('failed')
+    expect(failed.returnStatus).toBe('returned')
+  })
+
+  it('releases reservation when a confirmed order is cancelled', async () => {
+    const data = baseData()
+    data.customers.push({ id: 'customer-1', displayName: 'Noor', countryCode: 'PK', provenance: 'manual', createdAt: '', updatedAt: '' })
+    mockGetAllBusinessData.mockResolvedValue(data)
+    const order = await createOrder({
+      customerId: 'customer-1', channel: 'website', items: [{ productId: 'product-shirt', variantId: 'variant-shirt-m', quantity: 2, discountMinor: 0 }],
+      discountMinor: 0, shippingMinor: 0, status: 'confirmed',
+    })
+    await changeOrderStatus(order.id, 'cancelled')
+    expect(data.stockBalances!.find((balance) => balance.variantId === 'variant-shirt-m')?.reserved).toBe(0)
+    expect(data.stockMovements.filter((movement) => movement.kind === 'release')).toHaveLength(1)
   })
 })
 

@@ -27,8 +27,8 @@
 
 ### Checks actually performed (latest run)
 - `npm run lint` — passed.
-- `npm run test` — **146 Vitest tests across 13 files passed + 8 Node Copilot tests passed.**
-- `npm run build` — succeeded.
+- `npm run test` — Vitest suite and 8 Node Copilot tests passed after Workstream D changes.
+- `npm run build` — succeeded after Workstream D changes.
 - Local Copilot health (`GET http://127.0.0.1:3001/api/copilot`) — `available: true`, `provider: groq`, `keyConfigured: true`, `modelConfigured: true`, `providerReachable: true`, `modelAvailable: true` (key never returned).
 
 ### Not verified / cannot be claimed here

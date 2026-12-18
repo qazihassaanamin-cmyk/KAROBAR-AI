@@ -5,7 +5,7 @@ import type { SharedBusinessData } from '../types/data'
 import { validateSharedBusinessData } from './backup'
 
 export const DATABASE_NAME = 'karobar-iq'
-export const DATABASE_VERSION = 8
+export const DATABASE_VERSION = 9
 export const BUSINESS_DATA_UPDATED_EVENT = 'karobar-business-data-updated'
 
 export const STORE_NAMES = [
@@ -132,6 +132,9 @@ export async function openKarobarDatabase(): Promise<IDBPDatabase<KarobarDB>> {
               'orderItems',
               'invoiceLines',
               'productCostHistory',
+              'orderTenders',
+              'cashDrawerSessions',
+              'saleReturns',
             ]
             for (const storeName of storesToSync) {
               const store = transaction.objectStore(storeName)
@@ -159,22 +162,47 @@ export async function replaceAllBusinessData(data: SharedBusinessData): Promise<
   const migrated = migrateSharedBusinessData(validated).data
   const database = await openKarobarDatabase()
   const transaction = database.transaction(STORE_NAMES as unknown as StoreName[], 'readwrite')
-
-  for (const storeName of STORE_NAMES) {
-    await transaction.objectStore(storeName).clear()
-  }
-
-  for (const storeName of STORE_NAMES) {
-    const records = (migrated[storeName] ?? []) as Array<{ id: string }>
-    for (const record of records) {
-      await transaction.objectStore(storeName).put(record)
+  try {
+    for (const storeName of STORE_NAMES) await transaction.objectStore(storeName).clear()
+    for (const storeName of STORE_NAMES) {
+      const store = transaction.objectStore(storeName)
+      for (const record of (migrated[storeName] ?? []) as Array<{ id: string }>) await store.put(record)
     }
+    await transaction.done
+  } catch (error) {
+    transaction.abort()
+    await transaction.done.catch(() => undefined)
+    database.close()
+    throw error
   }
-
-  await transaction.done
   database.close()
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new Event(BUSINESS_DATA_UPDATED_EVENT))
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(BUSINESS_DATA_UPDATED_EVENT))
+}
+
+export async function mutateBusinessDataAtomically<T>(mutator: (data: SharedBusinessData) => T): Promise<T> {
+  const database = await openKarobarDatabase()
+  const transaction = database.transaction(STORE_NAMES as unknown as StoreName[], 'readwrite')
+  try {
+    const snapshot: Record<string, unknown[]> = {}
+    for (const storeName of STORE_NAMES) snapshot[storeName] = await transaction.objectStore(storeName).getAll()
+    const data = migrateSharedBusinessData(validateSharedBusinessData(snapshot)).data
+    const result = mutator(data)
+    const migrated = migrateSharedBusinessData(validateSharedBusinessData(data)).data
+    const validated = validateSharedBusinessData(migrated)
+    for (const storeName of STORE_NAMES) {
+      const store = transaction.objectStore(storeName)
+      await store.clear()
+      for (const record of (validated[storeName] ?? []) as Array<{ id: string }>) await store.put(record)
+    }
+    await transaction.done
+    database.close()
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event(BUSINESS_DATA_UPDATED_EVENT))
+    return result
+  } catch (error) {
+    transaction.abort()
+    await transaction.done.catch(() => undefined)
+    database.close()
+    throw error
   }
 }
 

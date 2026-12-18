@@ -41,16 +41,16 @@ For implemented incoming FXTRACE calculations and limits, see the FXTRACE sectio
 
 ## 3. POS Sale (Atomic Counter Transaction)
 
-1. Cashier opens a `POSSession` with opening float.
-2. Scans barcode or searches SKU/product name → selects exact `ProductVariant` (verifies `available > 0`).
-3. Applies optional item/order discount and attaches/creates customer (or walk-in).
-4. Collects single or split tender (`cash`, `card`, `mobile_wallet`, `bank_transfer`, `store_credit`, or `credit`).
+1. Cashier opens a `CashDrawerSession` with opening cash and optional staff attribution.
+2. Scans barcode or searches SKU/product name → selects exact `ProductVariant` and verifies `available` at the active location.
+3. Applies item/order discounts and attaches a customer or quick-creates one; walk-in remains selectable.
+4. Collects one or split manual tenders (`cash`, `card`, `bank_transfer`, `mobile_wallet`, `credit`) with optional slip references. These are recorded tenders, not a payment gateway capture.
 5. **Atomic Post:**
-   - Creates `Order` (`channel: 'pos'`, `status: 'completed'`) + `OrderItem`s (`variantId`, unit cost snapshot).
-   - Creates idempotent `StockMovement`s (`kind: 'pos_sale'`, `sourceKey: pos:${orderId}:${lineId}`) reducing physical stock once.
-   - Creates `PaymentRecord` / `Tender` entries + `CashDrawerMovement` for cash tenders.
-   - Generates printable receipt / `Invoice`.
-   - If tender is `cash`, feeds actual cash; if `card`/`wallet` with deferred settlement, creates expected payout event for Cash Flow Radar; if `credit`, updates Customer Khata receivable.
+   - Creates shared `Order` (`channel: 'pos'`, `status: 'confirmed'`, `fulfilmentStatus: 'dispatched'`) + `OrderItem`s (`variantId`, SKU, line totals) and staff attribution.
+   - Creates source-keyed `StockMovement`s reducing physical stock once; retries with the same idempotency key return the original order instead of posting again.
+   - Creates `OrderTender` entries; immediate tenders create manual `PaymentRecord`s, while credit creates a customer debit note. No gateway is implied.
+   - Generates an invoice/receipt reference and lines; the receipt preview freezes its item/tender totals before the cart clears.
+   - Assigns tenders to the open drawer session so close calculates opening + cash tenders and variance against counted cash.
 
 ---
 
@@ -71,12 +71,12 @@ For implemented incoming FXTRACE calculations and limits, see the FXTRACE sectio
 
 ## 5. Customer Return, Inspection, Refund & Exchange
 
-1. User opens original POS or online sale → selects returned variant(s) and quantity.
+1. User opens the original sale and selects returned line/variant and quantity (full or partial).
 2. Inspection classifies each unit:
-   - **Sellable:** creates `sellable_return` `StockMovement` (+`onHand`), updates net sales & reverses COGS for that unit.
-   - **Damaged / Write-off:** creates `damaged_return` / `damaged_write_off` movement; **excluded** from sellable stock and recorded separately as inventory write-off loss in the Profitability bridge.
-3. Refund creates a linked `RefundRecord` / negative `PaymentRecord` (or store credit) and updates `CashDrawerMovement` if refunded in cash.
-4. Exchange issues replacement variant (`pos_sale` / dispatch movement) and settles only the net price difference.
+   - **Sellable:** creates source-keyed `sellable_return` `StockMovement` (+`onHand`) only after inspection; refreshed variant/parent balances reflect the restored sellable stock.
+   - **Damaged / Write-off:** creates `damaged_return` movement and increments `damagedQuarantined`; zero-refund damaged return is marked `written_off` and is never sellable stock.
+3. Refund/credit creates a linked ledger credit note and, when a refund method is supplied, a reversal `PaymentRecord`; cash refunds can be assigned to a drawer session. Retrying the same return key returns the original return and does not duplicate stock or payment effects.
+4. Exchange links the return to an `exchangeOrderId` in the sale-return record; issuing the replacement order remains a separate order action, with price difference handled through that order.
 
 ---
 

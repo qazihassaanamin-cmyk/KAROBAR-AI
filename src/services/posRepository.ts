@@ -3,9 +3,10 @@ import {
   isImmediateTender,
   tenderMethodLabel,
 } from '../domain/pos'
-import { calculateLineTotal } from '../domain/sales'
+import { calculateLineTotal, calculateInvoiceStatus } from '../domain/sales'
 import {
   getAllBusinessData,
+  mutateBusinessDataAtomically,
   replaceAllBusinessData,
 } from './database'
 import type {
@@ -27,10 +28,12 @@ import type {
 const createId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`
 const now = () => new Date().toISOString()
 
-async function mutate<T>(mutator: (data: SharedBusinessData) => T | Promise<T>): Promise<T> {
+async function mutate<T>(mutator: (data: SharedBusinessData) => T): Promise<T> {
+  const atomic = (mutateBusinessDataAtomically as unknown)
+  if (typeof atomic === 'function') return (atomic as (fn: (data: SharedBusinessData) => T) => Promise<T>)(mutator)
   const data = await getAllBusinessData()
-  const result = await mutator(data)
-  await replaceAllBusinessData(data)
+  const result = mutator(data)
+  if (typeof replaceAllBusinessData === 'function') await replaceAllBusinessData(data)
   return result
 }
 
@@ -114,9 +117,13 @@ export async function closeCashDrawerSession(
     const session = data.cashDrawerSessions.find((item) => item.id === sessionId)
     if (!session) throw new Error('Cash drawer session not found.')
     if (session.status === 'closed') throw new Error('Cash drawer session is already closed.')
+    const receivedCash = (data.orderTenders ?? [])
+      .filter((tender) => tender.cashDrawerSessionId === sessionId && tender.method === 'cash')
+      .reduce((sum, tender) => sum + tender.amountMinor, 0)
     session.closedAt = now()
     session.closingCashMinor = closingCashMinor
-    session.expectedCashMinor = session.openingCashMinor
+    session.expectedCashMinor = session.openingCashMinor + receivedCash
+    session.varianceMinor = closingCashMinor - session.expectedCashMinor
     session.status = 'closed'
     return session
   })
@@ -145,6 +152,8 @@ export interface PostSaleInput {
   shippingMinor: number
   tenders: Array<{ method: string; amountMinor: number; reference?: string }>
   notes?: string
+  idempotencyKey?: string
+  cashDrawerSessionId?: string
 }
 
 /**
@@ -167,6 +176,17 @@ export async function postSaleAtomic(input: PostSaleInput): Promise<{
     data.ledgerAdjustments ??= []
     data.stockMovements ??= []
 
+    if (input.idempotencyKey) {
+      const duplicate = data.orders.find((item) => item.idempotencyKey === input.idempotencyKey)
+      if (duplicate) {
+        return {
+          order: duplicate,
+          tenders: (data.orderTenders ?? []).filter((tender) => tender.orderId === duplicate.id),
+          invoiceId: (data.invoices ?? []).find((invoice) => invoice.orderId === duplicate.id)?.id,
+        }
+      }
+    }
+
     const customerId = input.customerId
     if (customerId && !data.customers.some((customer) => customer.id === customerId)) {
       throw new Error('The selected customer is not saved.')
@@ -177,7 +197,7 @@ export async function postSaleAtomic(input: PostSaleInput): Promise<{
     const staffId = input.staffId
     const paymentMethod = input.paymentMethod
     const status: OrderStatus = 'confirmed'
-    const fulfilmentStatus: FulfilmentStatus = 'dispatched'
+    const fulfilmentStatus: FulfilmentStatus = channel === 'pos' ? 'dispatched' : 'pending'
 
     const normalizedItems: OrderItem[] = []
     let subtotalMinor = 0
@@ -236,6 +256,10 @@ export async function postSaleAtomic(input: PostSaleInput): Promise<{
       reference: t.reference,
     }))
     const validated = validateTenders(tenderInputs, grossTotalMinor)
+    if (input.cashDrawerSessionId) {
+      const drawer = (data.cashDrawerSessions ?? []).find((session) => session.id === input.cashDrawerSessionId)
+      if (!drawer || drawer.status !== 'open') throw new Error('Cash drawer session is not open.')
+    }
 
     const orderId = createId('order').replace('order-', 'O-')
     const order: Order = {
@@ -255,6 +279,8 @@ export async function postSaleAtomic(input: PostSaleInput): Promise<{
       changeDueMinor: validated.changeDueMinor,
       expectedCourierFeeMinor: 0,
       expectedNetSettlementMinor: grossTotalMinor,
+      idempotencyKey: input.idempotencyKey,
+      notes: input.notes?.trim() || undefined,
       provenance: 'manual',
       createdAt: now(),
       updatedAt: now(),
@@ -273,6 +299,7 @@ export async function postSaleAtomic(input: PostSaleInput): Promise<{
         method: tender.method as TenderMethod,
         amountMinor: tender.amountMinor,
         reference: tender.reference,
+        cashDrawerSessionId: input.cashDrawerSessionId,
         createdAt: timestamp,
       }
       data.orderTenders.push(tenderRecord)
@@ -288,6 +315,7 @@ export async function postSaleAtomic(input: PostSaleInput): Promise<{
           currency: 'PKR',
           method: tender.method === 'cash' ? 'cash' : 'manual',
           sourceKey: `order:${orderId}:tender:${tenderRecord.id}`,
+          cashDrawerSessionId: input.cashDrawerSessionId,
           customerId,
           note: `POS tender: ${tenderMethodLabel(tender.method as TenderMethod)}`,
           provenance: 'manual',
@@ -308,21 +336,26 @@ export async function postSaleAtomic(input: PostSaleInput): Promise<{
       }
     }
 
-    reserveAndDispatchStock(data, order, normalizedItems)
+    if (fulfilmentStatus === 'dispatched') reserveAndDispatchStock(data, order, normalizedItems)
 
     const invoiceId = createId('invoice')
+    const invoiceNumber = `INV-${String((data.invoices ?? []).reduce((maximum, invoice) => {
+      const match = invoice.invoiceNumber.match(/(\d+)$/)
+      return Math.max(maximum, match ? Number(match[1]) : 0)
+    }, 0) + 1).padStart(4, '0')}`
+    const creditMinor = input.tenders.filter((tender) => tender.method === 'credit').reduce((sum, tender) => sum + tender.amountMinor, 0)
     data.invoices.push({
       id: invoiceId,
       orderId,
-      invoiceNumber: `INV-${String((data.invoices ?? []).length + 1).padStart(4, '0')}`,
+      invoiceNumber,
       issueDate: new Date().toISOString().slice(0, 10),
-      status: 'issued',
+      status: calculateInvoiceStatus(grossTotalMinor, validated.totalTenderedMinor - creditMinor),
       currency: 'PKR',
       discountMinor,
       shippingMinor,
       manualTaxMinor: 0,
       totalMinor: grossTotalMinor,
-      paidMinor: validated.totalTenderedMinor,
+      paidMinor: validated.totalTenderedMinor - creditMinor,
       provenance: 'manual',
     })
     for (const orderItem of normalizedItems) {
@@ -400,7 +433,11 @@ export interface RecordSaleReturnInput {
   reason: string
   inspectionResult: 'sellable' | 'damaged'
   refundAmountMinor: number
-  staffId: string
+  staffId?: string
+  idempotencyKey?: string
+  refundMethod?: TenderMethod
+  cashDrawerSessionId?: string
+  exchangeOrderId?: string
 }
 
 /**
@@ -425,6 +462,11 @@ export async function recordSaleReturn(input: RecordSaleReturnInput): Promise<Sa
     data.ledgerAdjustments ??= []
     data.paymentRecords ??= []
 
+    if (input.idempotencyKey) {
+      const duplicate = data.saleReturns.find((saleReturn) => saleReturn.idempotencyKey === input.idempotencyKey)
+      if (duplicate) return duplicate
+    }
+
     const originalOrder = data.orders.find((item) => item.id === input.originalOrderId)
     if (!originalOrder) throw new Error('Original order not found.')
     const originalItem = data.orderItems.find((item) => item.id === input.originalOrderItemId)
@@ -437,12 +479,14 @@ export async function recordSaleReturn(input: RecordSaleReturnInput): Promise<Sa
     if (input.quantity > originalItem.quantity) {
       throw new Error(`Return quantity ${input.quantity} exceeds original ordered quantity ${originalItem.quantity}.`)
     }
-
-    const alreadyReturned = (data.saleReturns ?? [])
-      .filter((ret) => ret.originalOrderItemId === input.originalOrderItemId)
-      .reduce((sum, ret) => sum + ret.quantity, 0)
+    const priorReturns = (data.saleReturns ?? []).filter((ret) => ret.originalOrderItemId === input.originalOrderItemId)
+    const alreadyReturned = priorReturns.reduce((sum, ret) => sum + ret.quantity, 0)
+    const alreadyRefunded = priorReturns.reduce((sum, ret) => sum + ret.refundAmountMinor, 0)
     if (alreadyReturned + input.quantity > originalItem.quantity) {
-      throw new Error(`Return quantity exceeds remaining unreturned quantity on original line.`)
+      throw new Error('Return quantity exceeds remaining unreturned quantity on original line.')
+    }
+    if (alreadyRefunded + input.refundAmountMinor > originalItem.lineTotalMinor) {
+      throw new Error('Refund cannot exceed the remaining original line value.')
     }
 
     const variant = data.productVariants?.find((item) => item.id === input.variantId)
@@ -466,9 +510,14 @@ export async function recordSaleReturn(input: RecordSaleReturnInput): Promise<Sa
       locationId: input.locationId,
       quantity: input.quantity,
       reason: input.reason.trim(),
-      status: input.inspectionResult === 'sellable' ? 'inspected' : 'inspected',
+      status: input.inspectionResult === 'damaged' && input.refundAmountMinor === 0 ? 'written_off' : 'inspected',
       inspectionResult: input.inspectionResult,
       refundAmountMinor: input.refundAmountMinor,
+      idempotencyKey: input.idempotencyKey,
+      staffId: input.staffId,
+      exchangeOrderId: input.exchangeOrderId,
+      cashDrawerSessionId: input.cashDrawerSessionId,
+      refundMethod: input.refundMethod,
       createdAt: now(),
     }
     data.saleReturns.push(saleReturn)
@@ -502,11 +551,34 @@ export async function recordSaleReturn(input: RecordSaleReturnInput): Promise<Sa
         provenance: 'manual',
         createdAt: now(),
       })
+      if (input.refundMethod) {
+        data.paymentRecords.push({
+          id: createId('customer-refund'),
+          payerType: 'other',
+          payerReference: input.originalOrderId,
+          paidAt: new Date().toISOString().slice(0, 10),
+          amountMinor: input.refundAmountMinor,
+          currency: 'PKR',
+          method: input.refundMethod === 'cash' ? 'cash' : 'manual',
+          sourceKey: `sale-return:${returnId}:refund`,
+          reversalOf: input.originalOrderId,
+          cashDrawerSessionId: input.cashDrawerSessionId,
+          note: `Manual refund recorded (${tenderMethodLabel(input.refundMethod)}); no payment gateway is connected.`,
+          provenance: 'manual',
+        })
+      }
     }
-
-    return { saleReturn }
+    syncVariantAndParent(data, variant)
+    if (input.exchangeOrderId) {
+      const exchangeOrder = data.orders.find((order) => order.id === input.exchangeOrderId)
+      if (!exchangeOrder) throw new Error('Exchange order not found.')
+      saleReturn.status = 'exchanged'
+    } else if (input.refundAmountMinor > 0) {
+      saleReturn.status = 'refunded'
+    }
+    return saleReturn
   })
-  return created.saleReturn
+  return created
 }
 
 export interface ProductSearchResult {
@@ -576,6 +648,29 @@ export async function updateOrderFulfilment(
     const order = data.orders.find((item) => item.id === orderId)
     if (!order) throw new Error('Order not found.')
     if (order.status === 'cancelled') throw new Error('A cancelled order cannot be updated.')
+    if (fulfilmentStatus === 'dispatched') {
+      const items = data.orderItems.filter((item) => item.orderId === orderId)
+      const affectedVariants = new Set<string>()
+      for (const item of items) {
+        const variant = item.variantId ? data.productVariants?.find((entry) => entry.id === item.variantId) : undefined
+        const dispatchKey = `order:${order.id}:item:${item.id}:dispatch`
+        if (data.stockMovements.some((movement) => movement.sourceKey === dispatchKey)) continue
+        if (variant) {
+          const location = item.locationId ? data.locations?.find((entry) => entry.id === item.locationId) : data.locations?.find((entry) => entry.isDefault) ?? data.locations?.[0]
+          if (!location) throw new Error('Order stock location no longer exists.')
+          const balance = balanceFor(data, variant, location.id)
+          if (balance.onHand - balance.reserved < item.quantity) throw new Error(`${variant.displayName} has insufficient available stock.`)
+          balance.onHand -= item.quantity
+          balance.updatedAt = now()
+          affectedVariants.add(variant.id)
+        }
+        data.stockMovements.push({ id: createId('stock-dispatch'), productId: item.productId, variantId: variant?.id, locationId: item.locationId, quantity: item.quantity, kind: 'dispatch', sourceKey: dispatchKey, occurredAt: now(), note: `Dispatched for order ${order.id}.`, provenance: 'manual' })
+      }
+      for (const variantId of affectedVariants) {
+        const variant = data.productVariants?.find((entry) => entry.id === variantId)
+        if (variant) syncVariantAndParent(data, variant)
+      }
+    }
     order.fulfilmentStatus = fulfilmentStatus
     if (staffId) order.staffId = staffId
     if (fulfilmentStatus === 'dispatched') order.dispatchDate = new Date().toISOString().slice(0, 10)
@@ -583,6 +678,8 @@ export async function updateOrderFulfilment(
     if (fulfilmentStatus === 'failed') {
       order.returnStatus = 'returned'
     }
+    if (fulfilmentStatus === 'returned') order.returnStatus = 'returned'
+    if (fulfilmentStatus === 'delivered') order.returnStatus = 'none'
     order.updatedAt = now()
     return data
   })

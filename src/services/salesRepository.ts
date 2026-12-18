@@ -225,6 +225,7 @@ export interface OrderDraft {
   channel?: OrderChannel
   staffId?: string
   paymentMethod?: OrderPaymentMethod
+  notes?: string
   items: OrderDraftItem[]
   discountMinor: number
   shippingMinor: number
@@ -291,6 +292,7 @@ export async function createOrder(input: OrderDraft): Promise<Order> {
       customerId,
       channel,
       staffId,
+      notes: input.notes?.trim() || undefined,
       orderDate: new Date().toISOString().slice(0, 10),
       status,
       paymentMethod,

@@ -54,12 +54,11 @@ Currently persisted in `SharedBusinessData`:
 - `PurchaseReturn`: links returned variant/location/quantity to a receipt or PO and may link to a supplier bill for a credit-note adjustment. A return decreases stock; it does not delete receipt history.
 
 ### 2.4 Unified Orders, POS, Tenders & Returns
-- `Order` (extended): `channel` (`'pos' | 'whatsapp' | 'instagram' | 'website' | 'marketplace' | 'cod' | 'wholesale' | 'export'`), `locationId`, `cashierId?`, `posSessionId?`, `status` (`'draft' | 'confirmed' | 'picking' | 'packed' | 'dispatched' | 'delivered' | 'completed' | 'cancelled' | 'failed_delivery' | 'returned_to_sender' | 'partially_returned' | 'on_hold'`).
+- `Order` (extended): `channel` (`'pos' | 'whatsapp' | 'instagram' | 'website' | 'marketplace' | 'cod' | 'wholesale'`), `staffId?`, `idempotencyKey?`, `notes?`, and shared fulfilment states (`pending`, `picking`, `packed`, `dispatched`, `delivered`, `failed`, `returned`, `cancelled`).
 - `OrderItem` (extended): `variantId` (with `productId` retained as parent ID), `sku`, `unitCostAtSaleMinor?`.
-- `POSSession`: `{ id, locationId, cashierName, openedAt, closedAt?, openingFloatMinor, expectedClosingMinor, countedClosingMinor?, varianceMinor?, status ('open' | 'closed') }`
-- `CashDrawerMovement`: `{ id, posSessionId, kind ('cash_in' | 'cash_out' | 'sale' | 'refund'), amountMinor, reason, occurredAt }`
-- `Tender` / `PaymentRecord` (extended): `method` (`'cash' | 'card' | 'bank_transfer' | 'mobile_wallet' | 'store_credit' | 'cod' | 'credit'`), `posSessionId?`, `orderId?`, `expectedSettlementDate?`.
-- `SaleReturn` / `ReturnLine` / `RefundRecord` / `ExchangeRecord`: links to original `orderId`, tracks inspection (`sellable` vs `damaged_quarantined` vs `write_off`), restock movement, refund tender, and replacement order/line.
+- `CashDrawerSession`: `{ id, staffId, openedAt, closedAt?, openingCashMinor, closingCashMinor?, expectedCashMinor?, varianceMinor?, status ('open' | 'closed') }`; expected cash is opening float plus cash tenders assigned to the session.
+- `OrderTender` / `PaymentRecord` (extended): `method` (`'cash' | 'card' | 'bank_transfer' | 'mobile_wallet' | 'credit'`), `reference?`, `cashDrawerSessionId?`; immediate tenders create manual payment records, while credit creates a customer debit note. No payment gateway is simulated.
+- `SaleReturn`: links to original `orderId`, `orderItemId`, variant and location; tracks inspection (`sellable` vs `damaged`), quantity, refund amount, optional `refundMethod`, `cashDrawerSessionId`, `exchangeOrderId`, `staffId`, and idempotency key. Sellable units restore sellable stock only after inspection; damaged units remain quarantined and a zero-refund damage record is marked written off.
 
 ### 2.5 Outgoing FXTRACE & Audit
 - `FxInvoice` (generalized from `ExportInvoice` or paired with `ImportFxRecord`): `direction` (`'incoming_export' | 'outgoing_import'`), links to `purchaseOrderId`, `goodsReceiptId`, `supplierBillId`, `exportOrderId`, `fxBankEvents[]`, `landedCostSummary`.
@@ -69,10 +68,11 @@ Currently persisted in `SharedBusinessData`:
 
 ## 3. Implemented IndexedDB Migration (Workstream C)
 
-- `DATABASE_VERSION` is `8`; JSON backup format remains version `2` and accepts Workstream C arrays as optional fields for backward compatibility.
+- `DATABASE_VERSION` is `9`; JSON backup format remains version `2` and accepts Workstream C/D arrays as optional fields for backward compatibility. The version-9 upgrade preserves existing stores in `migrationBackups` before syncing migrated order/invoice links and Workstream D stores (`orderTenders`, `cashDrawerSessions`, `saleReturns`).
 - When upgrading any existing database, the version-change transaction first captures all existing business stores in the internal `migrationBackups` store under a source/target schema-version key. The snapshot contains records as they existed before schema changes and is committed atomically with the upgrade. A failed upgrade aborts the transaction, so neither the backup nor partial schema/data changes are committed; the original database version and records remain available for retry or recovery.
 - Upgrades from pre-version-8 databases create any missing stores inside that same transaction, read and validate the snapshot, then run the idempotent catalogue migration before writing variant/location and historical-link records. Schema v7 upgrades are backed up before migration validation runs.
 - Each legacy product retains its original ID and historical fields. The migration adds a deterministic default variant and location balance, preserves stock/cost values, and backfills existing order items, invoice lines, stock movements and cost history with variant references.
 - SKU uniqueness is enforced case-insensitively on new and edited variants. Existing duplicate SKUs are reported for manual correction rather than silently rewritten; ambiguous SKUs cannot be targeted by bulk edits. Barcodes remain separate optional identifiers and duplicate barcode values are reported. CSV bulk edit updates existing variants only; parent metadata editing, exact barcode lookup, and printable SKU labels are also available in the catalogue UI.
-- Migration rollback, v6/v7 backup preservation, legacy history-link preservation, bulk-edit validation, and legacy-backup normalization are covered by `src/tests/retailCatalogue.test.ts`.
+- Migration rollback, v6/v7/v8 backup preservation, legacy history-link preservation, bulk-edit validation, and legacy-backup normalization are covered by `src/tests/retailCatalogue.test.ts`;
+  POS atomic retry/idempotency, channel attribution, drawer variance and return idempotency are covered by `src/tests/posRepository.test.ts`.
 - Current purchasing and landed-cost inputs are PKR-only. Foreign supplier remittance, automatic FX-to-purchase links, cycle counts/transfers and approval flows remain future work; supported foreign currencies in the general backup schema do not imply those purchasing workflows exist.

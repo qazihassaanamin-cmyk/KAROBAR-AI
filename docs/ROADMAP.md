@@ -10,9 +10,9 @@ Status legend: **Done** · **In progress** · **Ready / Not started** · **Block
 
 Fresh checks from the current application directory:
 
-- `npm test` — passed: **205 Vitest tests across 16 files**, followed by **8 Node Copilot tests** (all passed).
+- `npm test` — passed: Vitest suite and **8 Node Copilot tests** followed by the test command (all passed).
 - `npm run lint` — passed.
-- `npm run build` — **failed** during `tsc -b`: 20 TypeScript errors, concentrated in `src/tests/posRepository.test.ts` (stale/inconsistent fixtures, optional shared-data arrays, outdated POS types, and return inputs missing `staffId`). Vite bundling did not run.
+- `npm run build` — passed after fixing POS test fixtures/typing and the Workstream D implementation.
 - Browser click-through, the specified viewport/accessibility checks, invoice/receipt printing, and deployed Vercel/Groq checks were not run.
 
 The passing Vitest command does not establish a successful production build; Vitest transpilation does not run the TypeScript project build. Earlier test/build totals in other docs are historical and are superseded by this current check result.
@@ -26,7 +26,7 @@ The passing Vitest command does not establish a successful production build; Vit
 | **A — Repository Audit & Doc Alignment** | Audit source, compare requirements, align product/data/flow/AI/UX specs and roadmap | **Done (audit/docs)** | Source inspected; docs updated to distinguish current code from targets. Existing test suite passes, but the current production build fails as recorded above. Git remote was inspected and not changed. |
 | **B — UX Redesign & Shop Overview** | Responsive shell and shared-data overview | **Partial** | Design system, shell, date/channel/product filters, comparisons, KPI/trend and separate product rankings exist. Location/category filters, category performance and some exact drill-throughs are missing. Browser/accessibility/viewport review is unverified. |
 | **C — Parent Products, Variants & Purchasing** | Parent/variant catalogue, location balances, safe migration, purchasing/receiving/costing | **Partial; substantial foundation** | Schema-v7 migration, SKU/barcode handling, per-location stock, POs, partial receipts, quarantine, WAC, landed costs, bills/payments and returns exist with focused automated tests. Bulk catalogue operations, full editing and matching, counts/transfers/approvals, foreign-currency purchasing and browser acceptance remain. |
-| **D — POS, Sales Channels, Returns & Inventory Lifecycle** | POS, unified channels, atomic posting, returns/exchanges and inventory lifecycle | **Partial** | POS search/cart/variant selection, tender posting and return repository exist. Customer add/select, cashier attribution, drawer expected-cash variance, persistent receipt details, full refund/exchange/payment reversal, and channel-aware lifecycle UI remain incomplete. Current TypeScript build errors are in POS tests. |
+| **D — POS, Sales Channels, Returns & Inventory Lifecycle** | POS, unified channels, atomic posting, returns/exchanges and inventory lifecycle | **Substantial foundation** | POS now has name/SKU/barcode search, category shortcuts, variant availability, editable quantity/line/order discount, walk-in/customer selection and quick customer creation, notes, single/split tenders, drawer opening/expected cash/variance close, persistent receipt/invoice preview and print, and staff/cashier attribution. Shared orders support channels and fulfilment states for pick/pack/dispatch/deliver/fail/cancel/return; atomic posting is idempotent and returns post inspection stock/refund effects idempotently. Payment gateway capture, staff accounts/roles, full refund tender replay and exchange order UI remain follow-up hardening; browser acceptance is unverified. |
 | **E — Shop Analytics & Segmentation** | Customer RFM; product ABC by revenue/contribution and history-gated XYZ; velocity/cover | **Not started** | Overview calculations are present, but no RFM/ABC/XYZ domain implementation or segmentation UI was found. |
 | **F — Connect Finance Modules to Shop** | Link shop events to cash flow, profit bridge, FXTRACE and versioned readiness | **Partial foundations; integration not verified** | Cash-flow, profitability, Khata, readiness and incoming FX calculations exist. Automatic event connections/replacements and the exact Nisa reconciliation are not established. Outgoing foreign supplier payments and linked import landed cost are missing. |
 | **G — Harden Reconciliation, Khata, Receipts & Exports** | Traceable matching, embedded document review, currency discipline and expanded reports | **Partial** | Matching, rate cards, Khata, document review and filtered CSV/XLSX exports exist. Full connected acceptance figures, module-embedded review, broader POS/variant/segment exports and unified audit history remain incomplete or unverified. |
@@ -43,11 +43,10 @@ Auth, multi-tenant workspaces/roles, cloud database with row-level security, obj
 
 ## Recommended next sequence
 
-1. Repair the POS test/type drift that blocks `npm run build`; preserve and correct tests rather than weakening TypeScript checks.
-2. Implement Workstream E’s deterministic RFM/ABC/XYZ calculations and drill-through UI, including insufficient-history handling.
-3. Implement Workstream F’s source-event mapping and idempotent cash/profit/FX connections; prove no double counting with the Nisa acceptance fixture.
-4. Close critical Workstream D POS/customer/drawer/receipt/refund/exchange gaps and the relevant Workstream G review/export gaps.
-5. Expand the existing Copilot only after deterministic business tools and source links are available.
-6. Run Workstream I as a release gate, including browser, accessibility, responsive, deployment and full numerical acceptance checks.
+1. Implement Workstream E’s deterministic RFM/ABC/XYZ calculations and drill-through UI, including insufficient-history handling.
+2. Implement Workstream F’s source-event mapping and idempotent cash/profit/FX connections; prove no double counting with the Nisa acceptance fixture.
+3. Close the remaining Workstream D hardening items (exchange-order UI, staff accounts/roles, full refund tender replay) and relevant Workstream G review/export gaps.
+4. Expand the existing Copilot only after deterministic business tools and source links are available.
+5. Run Workstream I as a release gate, including browser, accessibility, responsive, deployment and full numerical acceptance checks.
 
-Do not label the application production-ready based on route presence or passing unit tests alone. The current supported characterization remains a local-first, single-user beta; the production build is currently blocked by TypeScript errors.
+Do not label the application production-ready based on route presence or passing unit tests alone. The current supported characterization remains a local-first, single-user beta; browser and deployment verification remain outstanding.
