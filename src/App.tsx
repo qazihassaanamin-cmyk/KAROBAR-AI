@@ -29,6 +29,7 @@ import SalesInventoryPage from './features/SalesInventoryPage'
 import SettlementDetectivePage from './features/SettlementDetectivePage'
 import CashFlowRadarPage from './features/CashFlowRadarPage'
 import ProfitabilityLabPage from './features/ProfitabilityLabPage'
+import KarobarScorePage from './features/KarobarScorePage'
 
 type ModulePage = {
   path: string
@@ -66,7 +67,7 @@ const modules: ModulePage[] = [
     icon: Gauge,
     phase: 'Phase 7',
     purpose: 'Present an explainable Business Readiness Index from available records, with missing information shown rather than treated as a zero.',
-    plannedItems: ['Documented component rules', 'Available-data scoring and explanations', 'Practical record-improvement guidance'],
+    plannedItems: ['Settlement reconciliation (25%)', 'Cash reserves (25%) and profitability (20%)', 'Receivables (15%) and record completeness (15%)'],
   },
   {
     path: '/fxtrace',
@@ -204,7 +205,7 @@ function Dashboard() {
           <h1>Good business decisions start with a clear picture.</h1>
           <p className="page-description">A single local business record now supports demo loading, saving, backup and restore.</p>
         </div>
-        <span className="preview-badge"><span />Phase 6 profitability planning</span>
+        <span className="preview-badge"><span />Phase 7 readiness index</span>
       </div>
 
       <section className="welcome-panel" aria-labelledby="welcome-title">
@@ -328,13 +329,13 @@ function ApplicationShell() {
         <nav className="side-nav" aria-label="Workspaces">
           {navigation.map(({ path, label, icon: Icon }) => (
             <NavLink className={({ isActive }) => `nav-link${isActive ? ' nav-link-active' : ''}`} to={path} onClick={closeMobileNav} key={path} end={path === '/'}>
-              <Icon size={17} strokeWidth={1.8} /><span>{label}</span>{path !== '/' && path !== '/sales-inventory' && path !== '/settlements' && path !== '/cash-flow' && path !== '/profitability' && <span className="nav-planned-dot" aria-label="Planned" />}
+              <Icon size={17} strokeWidth={1.8} /><span>{label}</span>{path !== '/' && path !== '/sales-inventory' && path !== '/settlements' && path !== '/cash-flow' && path !== '/profitability' && path !== '/karobar-score' && <span className="nav-planned-dot" aria-label="Planned" />}
             </NavLink>
           ))}
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="phase-chip"><span className="phase-chip-dot" />PHASE 06 <span>IN PROGRESS</span></div>
+          <div className="phase-chip"><span className="phase-chip-dot" />PHASE 07 <span>IN PROGRESS</span></div>
           <p>Build one step at a time.<br />Test and approve together.</p>
           <a className="repo-link" href="https://github.com/qazihassaanamin-cmyk/KAROBAR-AI" target="_blank" rel="noreferrer">Project repository <ArrowUpRight size={13} /></a>
         </div>
@@ -351,11 +352,11 @@ function ApplicationShell() {
 
         <Routes>
           <Route path="/" element={<Dashboard />} />
-          {modules.map((module) => <Route path={module.path} element={module.path === '/sales-inventory' ? <SalesInventoryPage /> : module.path === '/settlements' ? <SettlementDetectivePage /> : module.path === '/cash-flow' ? <CashFlowRadarPage /> : module.path === '/profitability' ? <ProfitabilityLabPage /> : <PlannedModule module={module} />} key={module.path} />)}
+          {modules.map((module) => <Route path={module.path} element={module.path === '/sales-inventory' ? <SalesInventoryPage /> : module.path === '/settlements' ? <SettlementDetectivePage /> : module.path === '/cash-flow' ? <CashFlowRadarPage /> : module.path === '/profitability' ? <ProfitabilityLabPage /> : module.path === '/karobar-score' ? <KarobarScorePage /> : <PlannedModule module={module} />} key={module.path} />)}
           <Route path="*" element={<PageNotFound />} />
         </Routes>
 
-        <footer className="page-footer"><span>KAROBAR IQ <span className="footer-separator">·</span> Phase 6 profitability planning</span><span>Understand your business. Control your money. Predict your future.</span></footer>
+        <footer className="page-footer"><span>KAROBAR IQ <span className="footer-separator">·</span> Phase 7 readiness index</span><span>Understand your business. Control your money. Predict your future.</span></footer>
       </main>
     </div>
   )

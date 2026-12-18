@@ -65,3 +65,11 @@
 - Ahsan defaults calculate weighted price PKR 3,500, variable cost PKR 2,050, contribution PKR 1,450, break-even 89.66 / 90 units, target 158.62 / 159 units, and PKR 102,000 illustrative operating profit at 160 planned units.
 - Added exact mix illustrations: 90 units = 45/27/18, revenue PKR 315,000, contribution PKR 130,500 and profit PKR 500; 160 units = 80/48/32, revenue PKR 560,000, contribution PKR 232,000 and profit PKR 102,000.
 - Added 10 Phase 6 automated tests. Browser interaction and responsive review remain pending; Phase 7 has not started.
+
+## Phase 7 — Karobar Score
+
+- Activated the Karobar Score route as an explainable Business Readiness Index, calculated from shared business records.
+- Implemented five weighted components: settlement reconciliation (25%), cash reserve strength (25%), profitability (20%), receivables health (15%) and financial record completeness (15%). Per-category rules and source evidence are displayed and documented.
+- Missing categories are explicitly unavailable and excluded; remaining weights renormalize proportionally. The combined index is withheld unless at least three valid categories are available. Valid measured zeroes remain distinct from missing data.
+- Added strong/developing/needs-attention states, strengths and concerns, record improvement suggestions, data caveats and explicit non-credit-score disclaimer. The score is not persisted and does not change source records.
+- Added eleven Phase 7 automated tests covering all five category calculations, weights, unavailable/missing records, renormalization, exact-three and below-minimum behavior, zero values, settlement allocation integrity and clear explanations. Browser interaction, responsive review and both teammate approvals remain pending.

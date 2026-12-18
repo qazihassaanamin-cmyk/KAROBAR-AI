@@ -47,6 +47,10 @@ At each phase, run relevant automated checks and manually inspect the browser. B
 
 ### Score and FX
 - Score requires at least three valid components and renormalizes only available weights; unavailable components are not treated as zeros.
+- Score weights are 25/25/20/15/15; test all five component rules and explanations, missing category, zero-score valid categories, applied weights summing to 100%, and no published index below three valid categories.
+- Receivables tests use outstanding invoice/obligation values, exclude settled balances, and prevent linked invoice and obligation double-counting. Empty shared data makes all unsupported components unavailable with explicit improvement guidance.
+- Confirm unavailable areas explain why they are omitted and show useful record-improvement guidance. Confirm the page says it is not an official credit score or an eligibility prediction.
+- Browser review: load the Ahsan demo, verify all five weights and visible evidence; remove one category's source records and confirm it is unavailable while remaining weights total 100%; remove enough data to leave fewer than three valid categories and confirm no index is shown; test a valid zero score; check narrow/mobile layout and keyboard access.
 - FX: USD 1,000 − 25 = USD 975; PKR 270,000 / 975 ≈ 276.92; benchmark PKR 273,000; comparison PKR 3,000 and properly caveated.
 - No ePRC is represented as officially issued.
 
