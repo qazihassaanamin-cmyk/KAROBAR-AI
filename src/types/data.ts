@@ -57,7 +57,74 @@ export interface Product {
   damagedStockLossMinor?: number
   /** Whether the deliveryCostMinor already includes courier charges (avoids double counting). */
   deliveryIncludesCourier?: boolean
+  /** Retail parent catalogue metadata (Workstream C). */
+  description?: string
+  category?: string
+  brand?: string
+  defaultSupplierId?: string
+  season?: string
+  tags?: string[]
+  imageUrls?: string[]
   provenance: RecordProvenance
+  updatedAt: string
+}
+
+export interface Location {
+  id: string
+  name: string
+  kind: 'shop' | 'warehouse' | 'stockroom'
+  isDefault: boolean
+  active: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface VariantAttributes {
+  size?: string
+  color?: string
+  style?: string
+  pack?: string
+  material?: string
+}
+
+export interface ProductVariant {
+  id: string
+  productId: string
+  displayName: string
+  attributes: VariantAttributes
+  sku: string
+  /** Optional scannable barcode/GTIN, distinct from internal SKU. */
+  barcode?: string
+  currency: 'PKR'
+  sellingPriceMinor: number
+  purchaseCostMinor: number
+  packagingCostMinor: number
+  deliveryCostMinor: number
+  otherVariableCostMinor: number
+  landedCost?: ProductLandedCost
+  costMethod?: InventoryCostMethod
+  weightGrams?: number
+  reorderLevel: number
+  preferredSupplierId?: string
+  physicalStock: number
+  reservedStock: number
+  active: boolean
+  provenance: RecordProvenance
+  createdAt: string
+  updatedAt: string
+}
+
+export interface StockBalance {
+  id: string
+  variantId: string
+  productId: string
+  locationId: string
+  onHand: number
+  reserved: number
+  incoming: number
+  inTransit: number
+  damagedQuarantined: number
+  returnedAwaitingInspection: number
   updatedAt: string
 }
 
@@ -90,36 +157,64 @@ export type OrderFeeAllocationMethod = 'by_quantity' | 'by_revenue' | 'equal' | 
 export interface ProductCostHistory {
   id: string
   productId: string
+  variantId?: string
+  goodsReceiptId?: string
   effectiveDate: string
   purchaseCostMinor: number
   packagingCostMinor: number
   deliveryCostMinor: number
   otherVariableCostMinor: number
+  landedUnitCostMinor?: number
+  landedCost?: ProductLandedCost
   currency: 'PKR'
   source: RecordProvenance
+  note?: string
 }
 
 export interface StockMovement {
   id: string
   productId: string
+  variantId?: string
+  locationId?: string
+  unitCostMinor?: number
   quantity: number
-  kind: 'reservation' | 'dispatch' | 'release' | 'sellable_return' | 'damaged_return' | 'adjustment'
+  kind:
+    | 'reservation'
+    | 'dispatch'
+    | 'release'
+    | 'sellable_return'
+    | 'damaged_return'
+    | 'adjustment'
+    | 'purchase_receipt'
+    | 'purchase_receipt_damaged'
+    | 'purchase_return'
   sourceKey: string
   occurredAt: string
   note: string
   provenance: RecordProvenance
 }
 
+export type OrderChannel = 'pos' | 'whatsapp' | 'instagram' | 'website' | 'marketplace' | 'cod' | 'wholesale'
+export type OrderStatus = 'draft' | 'confirmed' | 'cancelled'
+export type FulfilmentStatus = 'pending' | 'picking' | 'packed' | 'dispatched' | 'delivered' | 'failed' | 'returned' | 'cancelled'
+export type OrderPaymentMethod = 'cod' | 'cash' | 'card' | 'bank_transfer' | 'mobile_wallet' | 'credit' | 'mixed'
+export type TenderMethod = 'cash' | 'card' | 'bank_transfer' | 'mobile_wallet' | 'credit'
+
 export interface Order {
   id: string
   customerId?: string
+  channel: OrderChannel
+  staffId?: string
   orderDate: string
-  status: 'dispatched' | 'confirmed' | 'cancelled' | 'draft'
-  paymentMethod: 'cod'
+  status: OrderStatus
+  paymentMethod: OrderPaymentMethod
+  fulfilmentStatus: FulfilmentStatus
   currency: 'PKR'
   discountMinor: number
   shippingMinor: number
   grossTotalMinor: number
+  tenderTotalMinor: number
+  changeDueMinor: number
   expectedCourierFeeMinor: number
   expectedNetSettlementMinor: number
   /** Optional matching identifiers and dates used by the reconciliation engine. */
@@ -134,10 +229,48 @@ export interface Order {
   updatedAt: string
 }
 
+export interface OrderTender {
+  id: string
+  orderId: string
+  method: TenderMethod
+  amountMinor: number
+  reference?: string
+  createdAt: string
+}
+
+export interface CashDrawerSession {
+  id: string
+  staffId: string
+  openedAt: string
+  closedAt?: string
+  openingCashMinor: number
+  closingCashMinor?: number
+  expectedCashMinor?: number
+  status: 'open' | 'closed'
+}
+
+export interface SaleReturn {
+  id: string
+  originalOrderId: string
+  originalOrderItemId: string
+  variantId: string
+  locationId: string
+  quantity: number
+  reason: string
+  status: 'requested' | 'inspected' | 'refunded' | 'exchanged' | 'written_off'
+  inspectionResult: 'sellable' | 'damaged'
+  refundAmountMinor: number
+  exchangeOrderId?: string
+  createdAt: string
+}
+
 export interface OrderItem {
   id: string
   orderId: string
   productId: string
+  variantId?: string
+  locationId?: string
+  sku?: string
   quantity: number
   unitPriceMinor: number
   discountMinor: number
@@ -165,6 +298,8 @@ export interface InvoiceLine {
   id: string
   invoiceId: string
   productId?: string
+  variantId?: string
+  sku?: string
   description: string
   quantity: number
   unitPriceMinor: number
@@ -227,12 +362,103 @@ export interface SupplierBill {
   issueDate: string
   dueDate?: string
   amountMinor: number
-  currency: 'PKR'
+  currency: CurrencyCode
   status: 'unpaid' | 'partly_paid' | 'paid' | 'cancelled'
+  purchaseOrderId?: string
+  goodsReceiptId?: string
   note?: string
   provenance: RecordProvenance
   createdAt: string
   updatedAt: string
+}
+
+export type PurchaseOrderStatus = 'draft' | 'ordered' | 'partially_received' | 'received' | 'cancelled'
+export type LandedCostAllocationMethod = 'by_value' | 'by_quantity' | 'by_weight' | 'manual'
+export type LandedCostCategory = 'freight' | 'customs' | 'insurance' | 'handling' | 'other'
+
+export interface PurchaseOrder {
+  id: string
+  poNumber: string
+  supplierId: string
+  locationId: string
+  orderDate: string
+  expectedDate?: string
+  status: PurchaseOrderStatus
+  currency: CurrencyCode
+  expectedShippingMinor: number
+  expectedOtherCostMinor: number
+  notes?: string
+  provenance: RecordProvenance
+  createdAt: string
+  updatedAt: string
+}
+
+export interface PurchaseOrderLine {
+  id: string
+  purchaseOrderId: string
+  productId: string
+  variantId: string
+  orderedQty: number
+  receivedQty: number
+  unitCostMinor: number
+  discountMinor: number
+}
+
+export interface GoodsReceipt {
+  id: string
+  grnNumber: string
+  purchaseOrderId?: string
+  supplierId: string
+  locationId: string
+  receivedDate: string
+  status: 'confirmed'
+  note?: string
+  sourceKey: string
+  provenance: RecordProvenance
+  createdAt: string
+}
+
+export interface GoodsReceiptLine {
+  id: string
+  goodsReceiptId: string
+  purchaseOrderLineId?: string
+  productId: string
+  variantId: string
+  receivedQty: number
+  damagedQty: number
+  unitCostMinor: number
+  allocatedLandedCostMinor: number
+  landedUnitCostMinor: number
+  discrepancyNote?: string
+}
+
+export interface LandedCostAllocation {
+  id: string
+  sourceKey?: string
+  goodsReceiptId: string
+  supplierBillId?: string
+  description: string
+  category: LandedCostCategory
+  amountMinor: number
+  currency: 'PKR'
+  method: LandedCostAllocationMethod
+  createdAt: string
+}
+
+export interface PurchaseReturn {
+  id: string
+  supplierId: string
+  goodsReceiptId?: string
+  purchaseOrderId?: string
+  productId: string
+  variantId: string
+  locationId: string
+  quantity: number
+  unitCostMinor: number
+  totalCreditMinor: number
+  reason: string
+  returnDate: string
+  createdAt: string
 }
 
 /** A traceable adjustment (credit/debit note) to a party balance; never deletes history. */
@@ -712,4 +938,17 @@ export interface SharedBusinessData {
   recurringObligations: RecurringObligation[]
   profitabilityPlans: ProfitabilityPlan[]
   cashFlowScenarios: CashFlowScenario[]
+  /** Retail catalogue, stock balances, and purchasing stores (Workstream C; normalized to [] when absent). */
+  locations?: Location[]
+  productVariants?: ProductVariant[]
+  stockBalances?: StockBalance[]
+  purchaseOrders?: PurchaseOrder[]
+  purchaseOrderLines?: PurchaseOrderLine[]
+  goodsReceipts?: GoodsReceipt[]
+  goodsReceiptLines?: GoodsReceiptLine[]
+  landedCostAllocations?: LandedCostAllocation[]
+  purchaseReturns?: PurchaseReturn[]
+  orderTenders?: OrderTender[]
+  cashDrawerSessions?: CashDrawerSession[]
+  saleReturns?: SaleReturn[]
 }

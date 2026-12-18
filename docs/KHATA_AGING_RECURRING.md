@@ -6,18 +6,19 @@ A customer/supplier sub-ledger (Khata), aging reports, recurring financial oblig
 
 ## 1. How existing data is reused
 
-| Feature | Reuses | Adds |
-|---|---|---|
-| Customer Khata | `Customer`, `Invoice` (`totalMinor`, `paidMinor`, `dueDate`, `status`), `PaymentRecord` | optional `Customer.openingBalanceMinor`/`openingDueDate`, `LedgerAdjustment` |
-| Supplier Khata | `PaymentRecord` (adds `supplierId`), `PaymentAllocation` | `Supplier`, `SupplierBill`, `SupplierBill` allocations, `LedgerAdjustment` |
-| Payment allocation | `PaymentRecord` | `PaymentAllocation` (payment ↔ invoice/bill, partial allowed) |
-| Aging | `Invoice.dueDate`, `SupplierBill.dueDate`, opening due dates | derived (not stored) |
-| Recurring obligations | `FinancialObligation` (consumed by Cash Flow Radar) | `RecurringObligation` template; occurrences written as `FinancialObligation` with `recurringSourceId` + `occurrenceKey` |
-| Cash runway / buffer | `BusinessProfile.minCashBufferMinor`, `buildCashFlowForecast` | runway fields in the forecast |
+| Feature               | Reuses                                                                                  | Adds                                                                                                                    |
+| --------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Customer Khata        | `Customer`, `Invoice` (`totalMinor`, `paidMinor`, `dueDate`, `status`), `PaymentRecord` | optional `Customer.openingBalanceMinor`/`openingDueDate`, `LedgerAdjustment`                                            |
+| Supplier Khata        | `PaymentRecord` (adds `supplierId`), `PaymentAllocation`                                | `Supplier`, `SupplierBill`, `SupplierBill` allocations, `LedgerAdjustment`                                              |
+| Payment allocation    | `PaymentRecord`                                                                         | `PaymentAllocation` (payment ↔ invoice/bill, partial allowed)                                                           |
+| Aging                 | `Invoice.dueDate`, `SupplierBill.dueDate`, opening due dates                            | derived (not stored)                                                                                                    |
+| Recurring obligations | `FinancialObligation` (consumed by Cash Flow Radar)                                     | `RecurringObligation` template; occurrences written as `FinancialObligation` with `recurringSourceId` + `occurrenceKey` |
+| Cash runway / buffer  | `BusinessProfile.minCashBufferMinor`, `buildCashFlowForecast`                           | runway fields in the forecast                                                                                           |
 
 ## 2. Customer Khata (`src/domain/khata.ts`)
 
 `buildCustomerLedger(data, customerId, asOfDate)` produces a running balance from:
+
 - customer opening balance (positive = customer owes),
 - invoices (`customerId` match, excluding draft/cancelled),
 - payments linked via `customerId` or via an invoice (`PaymentRecord.sourceKey` = invoice id),
@@ -32,6 +33,7 @@ Returns opening, invoiced, paid, adjustments, outstanding and overdue amounts, p
 ## 4. Payment allocation
 
 `allocatePayment(paymentRecordId, targetType, targetId, allocatedMinor)` (in `src/services/khataRepository.ts`):
+
 - Cannot exceed the payment's unallocated balance (`paymentRemaining`).
 - Cannot exceed the target's outstanding (invoice `total − paid`, or bill amount − allocations).
 - Currency must match.
@@ -43,13 +45,13 @@ Returns opening, invoiced, paid, adjustments, outstanding and overdue amounts, p
 
 Buckets (by `dueDate` vs an `asOfDate`, default the business snapshot date):
 
-| Bucket | Overdue days |
-|---|---|
-| Not yet due | ≤ 0 |
-| 0–7 days | 1–7 |
-| 8–15 days | 8–15 |
-| 16–30 days | 16–30 |
-| 30+ days | > 30 |
+| Bucket      | Overdue days |
+| ----------- | ------------ |
+| Not yet due | ≤ 0          |
+| 0–7 days    | 1–7          |
+| 8–15 days   | 8–15         |
+| 16–30 days  | 16–30        |
+| 30+ days    | > 30         |
 
 `buildReceivablesAging` / `buildPayablesAging` return per-bucket count, amount and inspectable rows (invoice/bill id, label, due date, outstanding, overdue days). Opening balances appear as their own rows and are bucketed by their opening due date.
 

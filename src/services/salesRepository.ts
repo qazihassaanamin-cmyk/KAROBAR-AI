@@ -1,6 +1,7 @@
 import { getAllBusinessData, replaceAllBusinessData } from './database'
-import type { BusinessProfile, Customer, Invoice, Order, OrderItem, Product, SharedBusinessData } from '../types/data'
+import type { BusinessProfile, Customer, FulfilmentStatus, Invoice, Location, Order, OrderChannel, OrderPaymentMethod, OrderStatus, OrderItem, Product, ProductVariant, SharedBusinessData, StockBalance } from '../types/data'
 import { calculateLineTotal, calculateOrderSubtotal, calculateInvoiceStatus, canDeleteProduct } from '../domain/sales'
+import { syncParentProductFromVariants } from '../domain/catalogue'
 
 const createId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`
 const now = () => new Date().toISOString()
@@ -10,6 +11,42 @@ async function mutate(mutator: (data: SharedBusinessData) => void | Promise<void
   await mutator(data)
   await replaceAllBusinessData(data)
   return data
+}
+
+function defaultLocation(data: SharedBusinessData): Location | undefined {
+  return data.locations?.find((location) => location.isDefault) ?? data.locations?.[0]
+}
+
+function balanceFor(data: SharedBusinessData, variant: ProductVariant, locationId: string): StockBalance {
+  data.stockBalances ??= []
+  let balance = data.stockBalances.find((item) => item.variantId === variant.id && item.locationId === locationId)
+  if (!balance) {
+    balance = {
+      id: createId('stock-balance'),
+      variantId: variant.id,
+      productId: variant.productId,
+      locationId,
+      onHand: 0,
+      reserved: 0,
+      incoming: 0,
+      inTransit: 0,
+      damagedQuarantined: 0,
+      returnedAwaitingInspection: 0,
+      updatedAt: now(),
+    }
+    data.stockBalances.push(balance)
+  }
+  return balance
+}
+
+function syncVariantAndParent(data: SharedBusinessData, variant: ProductVariant): void {
+  const balances = (data.stockBalances ?? []).filter((balance) => balance.variantId === variant.id)
+  variant.physicalStock = balances.reduce((sum, balance) => sum + balance.onHand, 0)
+  variant.reservedStock = balances.reduce((sum, balance) => sum + balance.reserved, 0)
+  const productIndex = data.products.findIndex((product) => product.id === variant.productId)
+  if (productIndex >= 0) {
+    data.products[productIndex] = syncParentProductFromVariants(data.products[productIndex], data.productVariants ?? [])
+  }
 }
 
 export function rupeesToMinor(amount: number): number {
@@ -29,14 +66,76 @@ export async function saveProduct(product: Omit<Product, 'id' | 'updatedAt' | 't
     if (data.products.some((item) => item.id !== saved.id && item.sku.toLowerCase() === saved.sku.toLowerCase())) throw new Error('That SKU is already used.')
 
     if (existing) {
-      const stockDifference = saved.physicalStock - existing.physicalStock
-      if (stockDifference !== 0) {
-        data.stockMovements.push({
-          id: createId('stock-adjustment'), productId: saved.id, quantity: Math.abs(stockDifference),
-          kind: 'adjustment', sourceKey: `product:${saved.id}:stock-edit:${saved.updatedAt}`,
-          occurredAt: now(), provenance: 'manual',
-          note: stockDifference > 0 ? `Physical stock adjusted upward by ${stockDifference}.` : `Physical stock adjusted downward by ${Math.abs(stockDifference)}.`,
+      const familyVariants = (data.productVariants ?? []).filter((variant) => variant.productId === saved.id)
+      if (familyVariants.length > 1) {
+        throw new Error('Edit variants in the product catalogue; this form only supports single-variant products.')
+      }
+      if (familyVariants.length === 1) {
+        const variant = familyVariants[0]
+        const location = defaultLocation(data)
+        if (!location) throw new Error('A stock location is required before editing product stock.')
+        const balance = balanceFor(data, variant, location.id)
+        const otherLocationStock = (data.stockBalances ?? [])
+          .filter((item) => item.variantId === variant.id && item.locationId !== location.id)
+          .reduce((sum, item) => sum + item.onHand, 0)
+        const targetDefaultStock = saved.physicalStock - otherLocationStock
+        if (!Number.isInteger(targetDefaultStock) || targetDefaultStock < balance.reserved) {
+          throw new Error('Physical stock cannot be lower than stock held at other locations or reserved units.')
+        }
+        const stockDifference = targetDefaultStock - balance.onHand
+        const costChanged = variant.purchaseCostMinor !== saved.purchaseCostMinor ||
+          variant.packagingCostMinor !== saved.packagingCostMinor ||
+          variant.deliveryCostMinor !== saved.deliveryCostMinor ||
+          variant.otherVariableCostMinor !== saved.otherVariableCostMinor
+        Object.assign(variant, {
+          sku: saved.sku.trim().toUpperCase(),
+          displayName: 'Default',
+          sellingPriceMinor: saved.sellingPriceMinor,
+          purchaseCostMinor: saved.purchaseCostMinor,
+          packagingCostMinor: saved.packagingCostMinor,
+          deliveryCostMinor: saved.deliveryCostMinor,
+          otherVariableCostMinor: saved.otherVariableCostMinor,
+          reorderLevel: saved.reorderLevel,
+          active: saved.active,
+          updatedAt: now(),
         })
+        balance.onHand = targetDefaultStock
+        balance.updatedAt = now()
+        if (stockDifference !== 0) {
+          data.stockMovements.push({
+            id: createId('stock-adjustment'),
+            productId: saved.id,
+            variantId: variant.id,
+            locationId: location.id,
+            quantity: Math.abs(stockDifference),
+            kind: 'adjustment',
+            sourceKey: `product:${saved.id}:stock-edit:${saved.updatedAt}`,
+            occurredAt: now(),
+            provenance: 'manual',
+            note: stockDifference > 0 ? `Physical stock adjusted upward by ${stockDifference}.` : `Physical stock adjusted downward by ${Math.abs(stockDifference)}.`,
+          })
+        }
+        if (costChanged) {
+          data.productCostHistory.push({
+            id: createId('cost-history'),
+            productId: saved.id,
+            variantId: variant.id,
+            effectiveDate: now().slice(0, 10),
+            purchaseCostMinor: variant.purchaseCostMinor,
+            packagingCostMinor: variant.packagingCostMinor,
+            deliveryCostMinor: variant.deliveryCostMinor,
+            otherVariableCostMinor: variant.otherVariableCostMinor,
+            landedUnitCostMinor: variant.purchaseCostMinor +
+              (variant.landedCost?.importCostMinor ?? 0) +
+              (variant.landedCost?.inboundTransportMinor ?? 0) +
+              (variant.landedCost?.otherLandedCostMinor ?? 0),
+            landedCost: variant.landedCost,
+            currency: 'PKR',
+            source: 'manual',
+            note: 'Single-variant product cost updated.',
+          })
+        }
+        data.productVariants = (data.productVariants ?? []).map((item) => item.id === variant.id ? variant : item)
       }
     }
 
@@ -51,6 +150,8 @@ export async function saveProduct(product: Omit<Product, 'id' | 'updatedAt' | 't
         })
       }
     }
+    const updatedVariant = (data.productVariants ?? []).find((variant) => variant.productId === saved.id)
+    if (updatedVariant && existing) syncVariantAndParent(data, updatedVariant)
   })
   return saved!
 }
@@ -58,7 +159,16 @@ export async function saveProduct(product: Omit<Product, 'id' | 'updatedAt' | 't
 export async function deleteProduct(productId: string): Promise<void> {
   await mutate((data) => {
     if (!canDeleteProduct(productId, data)) throw new Error('This product is linked to an order, invoice or stock movement. It cannot be deleted safely.')
+    const variantIds = new Set((data.productVariants ?? []).filter((variant) => variant.productId === productId).map((variant) => variant.id))
+    if ((data.stockBalances ?? []).some((balance) => variantIds.has(balance.variantId) && (
+      balance.onHand !== 0 || balance.reserved !== 0 || balance.incoming !== 0 || balance.damagedQuarantined !== 0
+    ))) {
+      throw new Error('This product has stock or open purchase quantities and cannot be deleted safely.')
+    }
     data.products = data.products.filter((product) => product.id !== productId)
+    data.productVariants = (data.productVariants ?? []).filter((variant) => variant.productId !== productId)
+    data.stockBalances = (data.stockBalances ?? []).filter((balance) => !variantIds.has(balance.variantId))
+    data.productCostHistory = data.productCostHistory.filter((entry) => entry.productId !== productId)
   })
 }
 
@@ -104,48 +214,95 @@ export async function saveCustomer(customer: Omit<Customer, 'id' | 'countryCode'
 
 export interface OrderDraftItem {
   productId: string
+  variantId?: string
+  locationId?: string
   quantity: number
   discountMinor: number
 }
 
-export async function createOrder(customerId: string, orderItems: OrderDraftItem[], discountMinor: number, shippingMinor: number, status: 'draft' | 'confirmed' = 'draft'): Promise<Order> {
+export interface OrderDraft {
+  customerId?: string
+  channel?: OrderChannel
+  staffId?: string
+  paymentMethod?: OrderPaymentMethod
+  items: OrderDraftItem[]
+  discountMinor: number
+  shippingMinor: number
+  status?: OrderStatus
+  fulfilmentStatus?: FulfilmentStatus
+}
+
+export async function createOrder(input: OrderDraft): Promise<Order> {
   let created: Order
   await mutate((data) => {
+    const customerId = input.customerId
     if (!customerId) throw new Error('Select a customer.')
     if (!data.customers.some((customer) => customer.id === customerId)) throw new Error('The selected customer is not saved.')
-    if (!orderItems.length) throw new Error('Add at least one product.')
+    if (!input.items.length) throw new Error('Add at least one product.')
+
+    const channel = input.channel ?? 'pos'
+    const staffId = input.staffId
+    const paymentMethod = input.paymentMethod ?? 'cod'
+    const status = input.status ?? 'draft'
+    const fulfilmentStatus = input.fulfilmentStatus ?? 'pending'
 
     const normalizedItems: OrderItem[] = []
-    for (const input of orderItems) {
-      if (!Number.isInteger(input.quantity) || input.quantity <= 0) throw new Error('Order quantities must be whole numbers greater than zero.')
-      const product = data.products.find((item) => item.id === input.productId)
+    for (const inputItem of input.items) {
+      if (!Number.isInteger(inputItem.quantity) || inputItem.quantity <= 0) throw new Error('Order quantities must be whole numbers greater than zero.')
+      const product = data.products.find((item) => item.id === inputItem.productId)
       if (!product) throw new Error('A selected product no longer exists.')
-      if (status === 'confirmed' && product.physicalStock - product.reservedStock < input.quantity) throw new Error(`${product.name} has insufficient available stock.`)
+      const familyVariants = (data.productVariants ?? []).filter((variant) => variant.productId === product.id)
+      const variant = inputItem.variantId
+        ? familyVariants.find((item) => item.id === inputItem.variantId)
+        : familyVariants.length === 1 ? familyVariants[0] : undefined
+      if (familyVariants.length > 1 && !variant) throw new Error(`Choose a specific variant for ${product.name}.`)
+      if (inputItem.variantId && !variant) throw new Error('A selected product variant no longer exists.')
+      const location = inputItem.locationId
+        ? data.locations?.find((item) => item.id === inputItem.locationId && item.active)
+        : defaultLocation(data)
+      if (familyVariants.length && !location) throw new Error('Select an active stock location.')
+      if (status === 'confirmed') {
+        const available = variant
+          ? balanceFor(data, variant, location!.id).onHand - balanceFor(data, variant, location!.id).reserved
+          : product.physicalStock - product.reservedStock
+        if (available < inputItem.quantity) throw new Error(`${variant?.displayName ?? product.name} has insufficient available stock at this location.`)
+      }
+      const unitPriceMinor = variant?.sellingPriceMinor ?? product.sellingPriceMinor
+      const lineDiscountMinor = Math.max(0, inputItem.discountMinor)
       normalizedItems.push({
         id: createId('order-item'),
         orderId: '',
         productId: product.id,
-        quantity: input.quantity,
-        unitPriceMinor: product.sellingPriceMinor,
-        discountMinor: Math.max(0, input.discountMinor),
-        lineTotalMinor: calculateLineTotal(product.sellingPriceMinor, input.quantity, input.discountMinor),
+        variantId: variant?.id,
+        locationId: location?.id,
+        sku: variant?.sku ?? product.sku,
+        quantity: inputItem.quantity,
+        unitPriceMinor,
+        discountMinor: lineDiscountMinor,
+        lineTotalMinor: calculateLineTotal(unitPriceMinor, inputItem.quantity, lineDiscountMinor),
       })
     }
 
     const orderId = createId('order').replace('order-', 'O-')
     const subtotal = calculateOrderSubtotal(normalizedItems)
+    const grossTotalMinor = Math.max(0, subtotal - Math.max(0, input.discountMinor) + Math.max(0, input.shippingMinor))
     created = {
       id: orderId,
       customerId,
+      channel,
+      staffId,
       orderDate: new Date().toISOString().slice(0, 10),
       status,
-      paymentMethod: 'cod',
+      paymentMethod,
+      fulfilmentStatus,
       currency: 'PKR',
-      discountMinor: Math.max(0, discountMinor),
-      shippingMinor: Math.max(0, shippingMinor),
-      grossTotalMinor: Math.max(0, subtotal - discountMinor + shippingMinor),
+      discountMinor: Math.max(0, input.discountMinor),
+      shippingMinor: Math.max(0, input.shippingMinor),
+      grossTotalMinor,
+      tenderTotalMinor: 0,
+      changeDueMinor: 0,
       expectedCourierFeeMinor: 0,
-      expectedNetSettlementMinor: Math.max(0, subtotal - discountMinor + shippingMinor),
+      expectedNetSettlementMinor: grossTotalMinor,
       provenance: 'manual',
       createdAt: now(),
       updatedAt: now(),
@@ -161,78 +318,102 @@ export async function createOrder(customerId: string, orderItems: OrderDraftItem
 }
 
 function reserveOrderStock(data: SharedBusinessData, order: Order, items: OrderItem[]): void {
+  const affectedVariants = new Set<string>()
   for (const item of items) {
     const product = data.products.find((entry) => entry.id === item.productId)
     if (!product) throw new Error('A selected product no longer exists.')
-    const existing = data.stockMovements.find((movement) => movement.sourceKey === `order:${order.id}:reservation` && movement.productId === item.productId)
+    const variant = item.variantId ? data.productVariants?.find((entry) => entry.id === item.variantId) : undefined
+    const sourceKey = `order:${order.id}:item:${item.id}:reservation`
+    const existing = data.stockMovements.find((movement) => movement.sourceKey === sourceKey)
     if (existing) continue
-    if (product.physicalStock - product.reservedStock < item.quantity) throw new Error(`${product.name} has insufficient available stock.`)
-    product.reservedStock += item.quantity
+    if (variant) {
+      const location = item.locationId
+        ? data.locations?.find((entry) => entry.id === item.locationId)
+        : defaultLocation(data)
+      if (!location) throw new Error('Order stock location no longer exists.')
+      const balance = balanceFor(data, variant, location.id)
+      if (balance.onHand - balance.reserved < item.quantity) throw new Error(`${variant.displayName} has insufficient available stock.`)
+      balance.reserved += item.quantity
+      balance.updatedAt = now()
+      affectedVariants.add(variant.id)
+    } else {
+      if (product.physicalStock - product.reservedStock < item.quantity) throw new Error(`${product.name} has insufficient available stock.`)
+      product.reservedStock += item.quantity
+    }
     data.stockMovements.push({
       id: createId('stock-reservation'),
       productId: item.productId,
+      variantId: variant?.id,
+      locationId: item.locationId,
       quantity: item.quantity,
       kind: 'reservation',
-      sourceKey: `order:${order.id}:reservation`,
+      sourceKey,
       occurredAt: now(),
       note: `Reserved for order ${order.id}.`,
       provenance: 'manual',
     })
   }
+  for (const variantId of affectedVariants) {
+    const variant = data.productVariants?.find((entry) => entry.id === variantId)
+    if (variant) syncVariantAndParent(data, variant)
+  }
 }
 
-export async function changeOrderStatus(orderId: string, nextStatus: Order['status']): Promise<Order> {
+export async function changeOrderStatus(orderId: string, nextStatus: OrderStatus): Promise<Order> {
   let changed: Order
   await mutate((data) => {
     const order = data.orders.find((item) => item.id === orderId)
     if (!order) throw new Error('Order not found.')
     if (order.status === nextStatus) { changed = order; return }
-    if (order.status === 'dispatched' && nextStatus !== 'dispatched') throw new Error('A dispatched order cannot be released or cancelled as a pre-dispatch reservation.')
+    if (order.status === 'cancelled') throw new Error('A cancelled order cannot be changed.')
 
     const items = data.orderItems.filter((item) => item.orderId === orderId)
+
     if (nextStatus === 'confirmed') reserveOrderStock(data, order, items)
 
-    if (nextStatus === 'dispatched') {
-      for (const item of items) {
-        const product = data.products.find((entry) => entry.id === item.productId)
-        if (!product) throw new Error('A selected product no longer exists.')
-        const dispatchKey = `order:${order.id}:dispatch`
-        if (data.stockMovements.some((movement) => movement.sourceKey === dispatchKey && movement.productId === item.productId)) continue
-
-        if (order.status === 'confirmed') {
-          if (product.reservedStock < item.quantity) throw new Error(`${product.name} reservation is missing.`)
-          product.reservedStock -= item.quantity
-          product.physicalStock -= item.quantity
-        } else {
-          if (product.physicalStock < item.quantity) throw new Error(`${product.name} has insufficient physical stock.`)
-          product.physicalStock -= item.quantity
-        }
-        data.stockMovements.push({
-          id: createId('stock-dispatch'),
-          productId: item.productId,
-          quantity: item.quantity,
-          kind: 'dispatch',
-          sourceKey: dispatchKey,
-          occurredAt: now(),
-          note: `Dispatched for order ${order.id}. Physical stock reduced once.`,
-          provenance: 'manual',
-        })
-      }
-    }
-
     if (nextStatus === 'cancelled') {
-      if (order.status === 'dispatched') throw new Error('A dispatched order cannot be cancelled before a return is recorded.')
+      const affectedVariants = new Set<string>()
       for (const item of items) {
         const product = data.products.find((entry) => entry.id === item.productId)
         if (!product) continue
         if (order.status === 'confirmed') {
-          const reservationKey = `order:${order.id}:reservation`
-          const reservation = data.stockMovements.find((movement) => movement.sourceKey === reservationKey && movement.productId === item.productId)
+          const reservationKey = `order:${order.id}:item:${item.id}:reservation`
+          const reservation = data.stockMovements.find((movement) => movement.sourceKey === reservationKey) ??
+            data.stockMovements.find((movement) => movement.sourceKey === `order:${order.id}:reservation` && movement.productId === item.productId)
           if (reservation) {
-            product.reservedStock = Math.max(0, product.reservedStock - item.quantity)
-            data.stockMovements.push({ id: createId('stock-release'), productId: item.productId, quantity: item.quantity, kind: 'release', sourceKey: `order:${order.id}:cancel-release`, occurredAt: now(), note: `Released reservation for cancelled order ${order.id}.`, provenance: 'manual' })
+            const variant = item.variantId ? data.productVariants?.find((entry) => entry.id === item.variantId) : undefined
+            let releaseLocationId = item.locationId
+            if (variant) {
+              const location = item.locationId
+                ? data.locations?.find((entry) => entry.id === item.locationId)
+                : defaultLocation(data)
+              if (!location) throw new Error('Order stock location no longer exists.')
+              releaseLocationId = location.id
+              const balance = balanceFor(data, variant, location.id)
+              balance.reserved = Math.max(0, balance.reserved - item.quantity)
+              balance.updatedAt = now()
+              affectedVariants.add(variant.id)
+            } else {
+              product.reservedStock = Math.max(0, product.reservedStock - item.quantity)
+            }
+            data.stockMovements.push({
+              id: createId('stock-release'),
+              productId: item.productId,
+              variantId: variant?.id,
+              locationId: releaseLocationId,
+              quantity: item.quantity,
+              kind: 'release',
+              sourceKey: `order:${order.id}:item:${item.id}:cancel-release`,
+              occurredAt: now(),
+              note: `Released reservation for cancelled order ${order.id}.`,
+              provenance: 'manual',
+            })
           }
         }
+      }
+      for (const variantId of affectedVariants) {
+        const variant = data.productVariants?.find((entry) => entry.id === variantId)
+        if (variant) syncVariantAndParent(data, variant)
       }
     }
 
@@ -243,15 +424,113 @@ export async function changeOrderStatus(orderId: string, nextStatus: Order['stat
   return changed!
 }
 
-export async function recordStockReturn(productId: string, quantity: number, kind: 'sellable_return' | 'damaged_return'): Promise<void> {
+export async function changeOrderFulfilmentStatus(orderId: string, nextFulfilmentStatus: FulfilmentStatus): Promise<Order> {
+  let changed: Order
+  await mutate((data) => {
+    const order = data.orders.find((item) => item.id === orderId)
+    if (!order) throw new Error('Order not found.')
+    if (order.fulfilmentStatus === nextFulfilmentStatus) { changed = order; return }
+    if (order.status === 'cancelled') throw new Error('A cancelled order cannot be fulfilled.')
+
+    const items = data.orderItems.filter((item) => item.orderId === orderId)
+
+    if (nextFulfilmentStatus === 'dispatched') {
+      const affectedVariants = new Set<string>()
+      for (const item of items) {
+        const product = data.products.find((entry) => entry.id === item.productId)
+        if (!product) throw new Error('A selected product no longer exists.')
+        const dispatchKey = `order:${order.id}:item:${item.id}:dispatch`
+        if (data.stockMovements.some((movement) => movement.sourceKey === dispatchKey)) continue
+        const variant = item.variantId ? data.productVariants?.find((entry) => entry.id === item.variantId) : undefined
+        let dispatchLocationId = item.locationId
+
+        if (variant) {
+          const location = item.locationId
+            ? data.locations?.find((entry) => entry.id === item.locationId)
+            : defaultLocation(data)
+          if (!location) throw new Error('Order stock location no longer exists.')
+          dispatchLocationId = location.id
+          const balance = balanceFor(data, variant, location.id)
+          if (order.status === 'confirmed') {
+            if (balance.reserved < item.quantity) throw new Error(`${variant.displayName} reservation is missing.`)
+            balance.reserved -= item.quantity
+          } else if (balance.onHand - balance.reserved < item.quantity) {
+            throw new Error(`${variant.displayName} has insufficient physical stock.`)
+          }
+          if (balance.onHand < item.quantity) throw new Error(`${variant.displayName} has insufficient physical stock.`)
+          balance.onHand -= item.quantity
+          balance.updatedAt = now()
+          affectedVariants.add(variant.id)
+        } else {
+          if (order.status === 'confirmed') {
+            if (product.reservedStock < item.quantity) throw new Error(`${product.name} reservation is missing.`)
+            product.reservedStock -= item.quantity
+            product.physicalStock -= item.quantity
+          } else {
+            if (product.physicalStock < item.quantity) throw new Error(`${product.name} has insufficient physical stock.`)
+            product.physicalStock -= item.quantity
+          }
+        }
+        data.stockMovements.push({
+          id: createId('stock-dispatch'),
+          productId: item.productId,
+          variantId: variant?.id,
+          locationId: dispatchLocationId,
+          quantity: item.quantity,
+          kind: 'dispatch',
+          sourceKey: dispatchKey,
+          occurredAt: now(),
+          note: `Dispatched for order ${order.id}. Physical stock reduced once.`,
+          provenance: 'manual',
+        })
+      }
+      for (const variantId of affectedVariants) {
+        const variant = data.productVariants?.find((entry) => entry.id === variantId)
+        if (variant) syncVariantAndParent(data, variant)
+      }
+      order.dispatchDate = new Date().toISOString().slice(0, 10)
+    }
+
+    order.fulfilmentStatus = nextFulfilmentStatus
+    order.updatedAt = now()
+    changed = order
+  })
+  return changed!
+}
+
+export async function recordStockReturn(
+  productId: string,
+  quantity: number,
+  kind: 'sellable_return' | 'damaged_return',
+  variantId?: string,
+  locationId?: string,
+): Promise<void> {
   await mutate((data) => {
     if (!Number.isInteger(quantity) || quantity <= 0) throw new Error('Return quantity must be a whole number greater than zero.')
     const product = data.products.find((item) => item.id === productId)
     if (!product) throw new Error('Product not found.')
-    if (kind === 'sellable_return') product.physicalStock += quantity
+    const familyVariants = (data.productVariants ?? []).filter((variant) => variant.productId === productId)
+    if (familyVariants.length > 1 && !variantId) throw new Error('Select the returned product variant.')
+    const variant = familyVariants.find((item) => item.id === variantId) ?? (familyVariants.length === 1 ? familyVariants[0] : undefined)
+    if (variantId && !variant) throw new Error('Product variant not found.')
+    const location = locationId
+      ? data.locations?.find((item) => item.id === locationId)
+      : defaultLocation(data)
+    if (variant && !location) throw new Error('Select an active stock location.')
+    if (variant) {
+      const balance = balanceFor(data, variant, location!.id)
+      if (kind === 'sellable_return') balance.onHand += quantity
+      else balance.damagedQuarantined += quantity
+      balance.updatedAt = now()
+      syncVariantAndParent(data, variant)
+    } else if (kind === 'sellable_return') {
+      product.physicalStock += quantity
+    }
     data.stockMovements.push({
       id: createId('stock-return'),
       productId,
+      variantId: variant?.id,
+      locationId: location?.id,
       quantity,
       kind,
       sourceKey: `return:${crypto.randomUUID()}`,
@@ -294,11 +573,16 @@ export async function createInvoiceFromOrder(orderId: string, draft = true): Pro
     data.invoices.push(invoice)
     for (const orderItem of data.orderItems.filter((item) => item.orderId === orderId)) {
       const product = data.products.find((item) => item.id === orderItem.productId)
+      const variant = orderItem.variantId
+        ? data.productVariants?.find((item) => item.id === orderItem.variantId)
+        : undefined
       data.invoiceLines.push({
         id: createId('invoice-line'),
         invoiceId,
         productId: orderItem.productId,
-        description: product?.name ?? 'Product',
+        variantId: orderItem.variantId,
+        sku: orderItem.sku ?? variant?.sku,
+        description: variant ? `${product?.name ?? 'Product'} - ${variant.displayName}` : product?.name ?? 'Product',
         quantity: orderItem.quantity,
         unitPriceMinor: orderItem.unitPriceMinor,
         discountMinor: orderItem.discountMinor,

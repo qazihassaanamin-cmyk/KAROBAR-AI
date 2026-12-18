@@ -1,6 +1,6 @@
 # Test Plan
 
-## Automated test inventory (latest run — 2026-12-18)
+## Automated test inventory (latest Workstream C verification)
 
 | Suite | File | Focus |
 |---|---|---|
@@ -12,8 +12,9 @@
 | Copilot | `phase9.test.ts`, `server/copilot-core-check.mjs` | context allow-listing, Groq API tests |
 | Documents | `documents.test.ts` | attachment validation, verification workflow, audit |
 | Exports | `exports.test.ts` | formula injection, filters, totals, read-only |
+| Catalogue and purchasing | `retailCatalogue.test.ts` | legacy migration/rollback, variants/SKU/barcode, location stock, receiving, costing, returns, backup |
 
-**Last run result:** `npm run test` → **146 Vitest tests passed (13 files) + 8 Node Copilot tests passed.** `npm run lint` passed. `npm run build` succeeded.
+**Latest verified result:** `npm test` → **162 Vitest tests passed (15 files) + 8 Node Copilot tests passed.** `npm run lint` passed. `npm run build` succeeded with a non-blocking warning that the minified JavaScript bundle is about 1.24 MB. Browser verification of the new catalogue/purchasing UI was not performed.
 
 ### Exports
 - Formula-injection cells (`=`, `+`, `-`, `@`, tab, CR) are prefixed with `'` in CSV and XLSX.
@@ -78,6 +79,18 @@ For each change, run the relevant automated checks and manually inspect the brow
 - Browser review: load the Ahsan demo, verify all five weights and visible evidence; remove one category's source records and confirm it is unavailable while remaining weights total 100%; remove enough data to leave fewer than three valid categories and confirm no index is shown; test a valid zero score; check narrow/mobile layout and keyboard access.
 - FXTRACE: USD 1,000 − USD 25 = USD 975; PKR 270,000 / USD 975 ≈ PKR 276.92/USD; benchmark value PKR 273,000; benchmark-minus-actual PKR 3,000 with a clear illustrative caveat.
 - No ePRC is represented as officially issued.
+
+### Workstream C — Parent products, variants and purchasing
+
+- Migrate a legacy version-six IndexedDB without changing existing product IDs or losing order/invoice/movement links; an invalid migration must abort and retain the prior version and records.
+- Restore a legacy backup and verify that it receives deterministic default variants, a default location, stock balances and cost history. Round-trip a current backup containing variants, purchases and location balances.
+- Create/edit a parent with multiple variants; enforce case-insensitive SKU uniqueness across the business; keep barcode separate and report duplicates without silently treating them as unique.
+- Verify per-variant, per-location balances and synchronized variant/parent summaries; manual adjustments create traceable movements.
+- Verify PO create/edit/cancel rules and that POs affect incoming, never on-hand. Post partial receipts; good quantities update on-hand once, damaged quantities enter quarantine, received amounts update weighted-average cost, and aggregate over-receipt is rejected.
+- Repeat a receipt/source key and confirm it is not posted twice. A supplier bill linked to a receipt changes payable only, not stock; a second linked bill is rejected.
+- Allocate freight/customs/other landed costs by supported methods; integer minor-unit allocations must sum exactly to the source amount and update variant cost history without another stock movement.
+- Record a purchase return and verify per-location stock reduction and linked supplier credit-note balance. Supplier payment allocation must reduce the bill outstanding without changing inventory.
+- Confirm backup/restore preserves all new stores. Purchasing/landed costs are PKR-only; browser UI, barcode scanner hardware, bulk import/edit and print-label output still require manual review or remain out of scope.
 
 ### Phase 8 FXTRACE tests
 

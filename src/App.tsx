@@ -15,6 +15,7 @@ import {
   LayoutDashboard,
   Menu,
   RotateCcw,
+  ShoppingCart,
   Upload,
   WalletCards,
   X,
@@ -22,6 +23,7 @@ import {
   FileCheck,
   BookOpen,
   FileSpreadsheet,
+  PackageCheck,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import './App.css'
@@ -40,6 +42,9 @@ import ReceiptVerificationPage from './features/ReceiptVerificationPage'
 import KhataPage from './features/KhataPage'
 import ExportsPage from './features/ExportsPage'
 import CommandCentre from './features/CommandCentre'
+import CataloguePage from './features/CataloguePage'
+import PurchasesPage from './features/PurchasesPage'
+import POSPage from './features/POSPage'
 
 type ModulePage = {
   path: string
@@ -49,6 +54,24 @@ type ModulePage = {
 }
 
 const modules: ModulePage[] = [
+  {
+    path: '/catalogue',
+    label: 'Product Catalogue',
+    description: 'Manage parent products, sellable variants and stock by location.',
+    icon: Boxes,
+  },
+  {
+    path: '/purchases',
+    label: 'Purchasing & Receiving',
+    description: 'Create purchase orders, receive stock, allocate costs and track payables.',
+    icon: PackageCheck,
+  },
+  {
+    path: '/pos',
+    label: 'Point of Sale',
+    description: 'Fast checkout with barcode search, cart, split tender and cash drawer.',
+    icon: ShoppingCart,
+  },
   {
     path: '/sales-inventory',
     label: 'Sales & Inventory',
@@ -106,7 +129,7 @@ const modules: ModulePage[] = [
 ]
 
 const navigation = [
-  { path: '/', label: 'Dashboard', icon: LayoutDashboard },
+  { path: '/', label: 'Shop Overview', icon: LayoutDashboard },
   ...modules.map(({ path, label, icon }) => ({ path, label, icon })),
 ]
 
@@ -114,7 +137,7 @@ type OnboardingAction = { label: string; hint: string; to: string }
 
 // Sensible first steps for a new, empty workspace. Each links to a real module.
 const onboardingActions: OnboardingAction[] = [
-  { label: 'Add products', hint: 'Create your product catalogue, stock levels and unit costs.', to: '/sales-inventory' },
+  { label: 'Add products', hint: 'Create your product catalogue, stock levels and unit costs.', to: '/catalogue' },
   { label: 'Add customers', hint: 'Record the people and businesses you sell to.', to: '/sales-inventory' },
   { label: 'Import existing records', hint: 'Upload courier settlements and bank transactions from a spreadsheet.', to: '/settlements' },
   { label: 'Review cash forecast', hint: 'Record opening cash and upcoming obligations to start planning.', to: '/cash-flow' },
@@ -247,10 +270,11 @@ function Dashboard() {
     <div className="page-content dashboard-content">
       <div className="page-heading">
         <div>
-          <div className="eyebrow"><span className="eyebrow-line" />BUSINESS OVERVIEW</div>
-          <h1>Business finance and operations overview</h1>
-          <p className="page-description">Review current business activity, forecast movements and unresolved items from the same saved records used by each module.</p>
+          <div className="eyebrow"><span className="eyebrow-line" />SHOP OVERVIEW</div>
+          <h1>Shop operations and financial overview</h1>
+          <p className="page-description">Track sales, gross and operating profit, best-selling products, stock health, cash flow and reconciliation from one shared business record.</p>
         </div>
+        <span className="preview-badge"><span />Local workspace</span>
       </div>
 
       <section className="welcome-panel" aria-labelledby="welcome-title">
@@ -355,9 +379,18 @@ function ApplicationShell() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const location = useLocation()
   const currentPage = modules.find((module) => module.path === location.pathname)
-  const pageTitle = currentPage?.label ?? (location.pathname === '/' ? 'Dashboard' : 'Workspace')
+  const pageTitle = currentPage?.label ?? (location.pathname === '/' ? 'Shop Overview' : 'Workspace')
 
   const closeMobileNav = () => setMobileNavOpen(false)
+
+  useEffect(() => {
+    if (!mobileNavOpen) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileNavOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [mobileNavOpen])
 
   return (
     <div className="app-shell">
@@ -366,10 +399,10 @@ function ApplicationShell() {
         {mobileNavOpen && <button className="sidebar-close" type="button" aria-label="Close navigation" onClick={closeMobileNav}><X size={18} /></button>}
         <NavLink className="brand" to="/" onClick={closeMobileNav}>
           <span className="brand-mark" aria-hidden="true">K</span>
-          <span className="brand-copy"><strong>KAROBAR <span>IQ</span></strong><small>Business finance &amp; operations</small></span>
+          <span className="brand-copy"><strong>KAROBAR <span>IQ</span></strong><small>Retail &amp; financial operations</small></span>
         </NavLink>
 
-        <div className="workspace-label">WORKSPACE</div>
+        <div className="workspace-label">SHOP &amp; FINANCE</div>
         <nav className="side-nav" aria-label="Modules">
           {navigation.map(({ path, label, icon: Icon }) => (
             <NavLink className={({ isActive }) => `nav-link${isActive ? ' nav-link-active' : ''}`} to={path} onClick={closeMobileNav} key={path} end={path === '/'}>
@@ -379,23 +412,32 @@ function ApplicationShell() {
         </nav>
 
         <div className="sidebar-bottom">
-          <p>Business finance and operations management.</p>
+          <p>Connected shop operations, cash flow and financial intelligence.</p>
           <a className="repo-link" href="https://github.com/qazihassaanamin-cmyk/KAROBAR-AI" target="_blank" rel="noreferrer">Project repository <ArrowUpRight size={13} /></a>
         </div>
       </aside>
 
       <main className="main-panel">
         <header className="topbar">
-          <button className="menu-toggle" type="button" aria-label={mobileNavOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(!mobileNavOpen)}>
-            {mobileNavOpen ? <X size={19} /> : <Menu size={19} />}
-          </button>
-          <div className="breadcrumb"><span>Workspace</span><span className="breadcrumb-slash">/</span><strong>{pageTitle}</strong></div>
-          <div className="topbar-status"><span className="status-indicator" />Local workspace <span className="status-divider" /><span className="status-context">No bank or courier connections</span></div>
+          <div className="topbar-left">
+            <button className="menu-toggle" type="button" aria-label={mobileNavOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(!mobileNavOpen)}>
+              {mobileNavOpen ? <X size={19} /> : <Menu size={19} />}
+            </button>
+            <div className="breadcrumb"><span>Workspace</span><span className="breadcrumb-slash">/</span><strong>{pageTitle}</strong></div>
+          </div>
+          <div className="topbar-actions">
+            <div className="topbar-quick-links" aria-label="Quick actions">
+              <NavLink className="topbar-action-link" to="/sales-inventory">New Sale / Product</NavLink>
+              <NavLink className="topbar-action-link" to="/settlements">Import Data</NavLink>
+              <NavLink className="topbar-action-link" to="/exports">Exports</NavLink>
+            </div>
+            <div className="topbar-status"><span className="status-indicator" />Local workspace <span className="status-divider" /><span className="status-context">Saved on this device</span></div>
+          </div>
         </header>
 
         <Routes>
           <Route path="/" element={<Dashboard />} />
-          {modules.map((module) => <Route path={module.path} element={module.path === '/sales-inventory' ? <SalesInventoryPage /> : module.path === '/settlements' ? <SettlementDetectivePage /> : module.path === '/cash-flow' ? <CashFlowRadarPage /> : module.path === '/profitability' ? <ProfitabilityLabPage /> : module.path === '/karobar-score' ? <KarobarScorePage /> : module.path === '/documents' ? <ReceiptVerificationPage /> : module.path === '/khata' ? <KhataPage /> : module.path === '/exports' ? <ExportsPage /> : <FXTracePage />} key={module.path} />)}
+          {modules.map((module) => <Route path={module.path} element={module.path === '/sales-inventory' ? <SalesInventoryPage /> : module.path === '/catalogue' ? <CataloguePage /> : module.path === '/purchases' ? <PurchasesPage /> : module.path === '/pos' ? <POSPage /> : module.path === '/settlements' ? <SettlementDetectivePage /> : module.path === '/cash-flow' ? <CashFlowRadarPage /> : module.path === '/profitability' ? <ProfitabilityLabPage /> : module.path === '/karobar-score' ? <KarobarScorePage /> : module.path === '/documents' ? <ReceiptVerificationPage /> : module.path === '/khata' ? <KhataPage /> : module.path === '/exports' ? <ExportsPage /> : <FXTracePage />} key={module.path} />)}
           <Route path="*" element={<PageNotFound />} />
         </Routes>
 

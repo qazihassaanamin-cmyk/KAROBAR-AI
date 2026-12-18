@@ -18,6 +18,14 @@ Currently installed: React, TypeScript, Vite, Tailwind CSS, React Router, Lucide
 
 The Dashboard and Sales & Inventory route are active. Products, customers, orders and invoices can be created and edited in the browser and saved to the shared IndexedDB data model. Stock reservation, dispatch, cancellation release, sellable returns and damaged returns follow source-keyed stock movements. Invoice creation does not change stock or mark an invoice paid; payments are recorded separately. Browser print/save as PDF uses the invoice print window.
 
+## Product Catalogue and Purchasing
+
+The **Product Catalogue** groups parent products and sellable variants. Each variant has its own unique SKU, optional separate barcode, price/cost, reorder point and stock by location. Search covers product names, SKUs and barcodes; duplicate barcodes are highlighted for review, and SKU labels can be printed. Cost history and location stock adjustments are available alongside the variant record.
+
+The **Purchases** page supports supplier purchase orders, partial goods receipts, receipt discrepancies, damaged-stock quarantine, landed-cost allocation, supplier bills, supplier payments and purchase returns. Purchase orders change incoming quantity only; a goods receipt updates on-hand stock once. Linked bills, payments and landed-cost allocations do not post a second receipt. Inventory valuation uses moving weighted-average cost, and purchase cost entry is currently PKR-only. Supplier setup and bill-payment allocation are available through Khata & Aging.
+
+These are manual, browser-local workflows. Bulk catalogue import/mass edit and outgoing foreign-supplier remittance tracking are not implemented. Barcode labels contain the recorded identifier and do not claim regulatory barcode generation. IndexedDB migration and legacy-backup normalization preserve existing one-SKU products and historical sales links; see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/DATA_DICTIONARY.md`](docs/DATA_DICTIONARY.md) and [`docs/TEST_PLAN.md`](docs/TEST_PLAN.md).
+
 ## Settlement Detective
 
 Settlement Detective reads CSV and Excel imports through one shared preview workflow. It shows standard templates, mapping, accepted/rejected/duplicate rows, source provenance, sample and imported reconciliation records, and manual bank allocations. Uploaded financial files remain in the browser and are not sent to AI.
@@ -112,6 +120,9 @@ The test command runs the Vitest suite and the Node Copilot API checks. Follow [
 - [Receipt & document verification](docs/RECEIPT_VERIFICATION.md)
 - [Khata, aging & recurring obligations](docs/KHATA_AGING_RECURRING.md)
 - [Roadmap](docs/ROADMAP.md)
+- [Retail product specification](docs/RETAIL_PRODUCT_SPEC.md)
+- [Shop data model and migration](docs/SHOP_DATA_MODEL.md)
+- [End-to-end business flows](docs/END_TO_END_FLOWS.md)
 - [Production readiness & release report](docs/PRODUCTION_READINESS.md)
 - [Codebase audit](docs/CODEBASE_AUDIT.md)
 - [Production readiness](docs/PRODUCTION_READINESS.md)

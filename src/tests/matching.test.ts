@@ -66,9 +66,9 @@ describe('deterministic matching engine', () => {
   it('matches by exact order id, tracking number and consignment number', () => {
     const data = emptyData()
     data.orders.push(
-      { id: 'O-1', orderDate: '2026-12-01', status: 'dispatched', paymentMethod: 'cod', currency: 'PKR', discountMinor: 0, shippingMinor: 0, grossTotalMinor: 100000, expectedCourierFeeMinor: 25000, expectedNetSettlementMinor: 75000, provenance: 'manual', createdAt: '', updatedAt: '' },
-      { id: 'O-2', trackingNumber: 'TRK-22', orderDate: '2026-12-01', status: 'dispatched', paymentMethod: 'cod', currency: 'PKR', discountMinor: 0, shippingMinor: 0, grossTotalMinor: 100000, expectedCourierFeeMinor: 25000, expectedNetSettlementMinor: 75000, provenance: 'manual', createdAt: '', updatedAt: '' },
-      { id: 'O-3', consignmentNumber: 'CN-33', orderDate: '2026-12-01', status: 'dispatched', paymentMethod: 'cod', currency: 'PKR', discountMinor: 0, shippingMinor: 0, grossTotalMinor: 100000, expectedCourierFeeMinor: 25000, expectedNetSettlementMinor: 75000, provenance: 'manual', createdAt: '', updatedAt: '' },
+      { id: 'O-1', orderDate: '2026-12-01', status: 'confirmed', fulfilmentStatus: 'dispatched', channel: 'cod', staffId: undefined, paymentMethod: 'cod', currency: 'PKR', discountMinor: 0, shippingMinor: 0, grossTotalMinor: 100000, tenderTotalMinor: 100000, changeDueMinor: 0, expectedCourierFeeMinor: 25000, expectedNetSettlementMinor: 75000, provenance: 'manual', createdAt: '', updatedAt: '' },
+      { id: 'O-2', trackingNumber: 'TRK-22', orderDate: '2026-12-01', status: 'confirmed', fulfilmentStatus: 'dispatched', channel: 'cod', staffId: undefined, paymentMethod: 'cod', currency: 'PKR', discountMinor: 0, shippingMinor: 0, grossTotalMinor: 100000, tenderTotalMinor: 100000, changeDueMinor: 0, expectedCourierFeeMinor: 25000, expectedNetSettlementMinor: 75000, provenance: 'manual', createdAt: '', updatedAt: '' },
+      { id: 'O-3', consignmentNumber: 'CN-33', orderDate: '2026-12-01', status: 'confirmed', fulfilmentStatus: 'dispatched', channel: 'cod', staffId: undefined, paymentMethod: 'cod', currency: 'PKR', discountMinor: 0, shippingMinor: 0, grossTotalMinor: 100000, tenderTotalMinor: 100000, changeDueMinor: 0, expectedCourierFeeMinor: 25000, expectedNetSettlementMinor: 75000, provenance: 'manual', createdAt: '', updatedAt: '' },
     )
     data.courierSettlementLines.push(
       { id: 'L-1', courierName: 'C', orderId: 'O-1', expectedNetMinor: 75000, reportedNetMinor: 75000, currency: 'PKR', status: 'matched' },
@@ -84,8 +84,8 @@ describe('deterministic matching engine', () => {
   it('routes ambiguous candidates to the review queue rather than auto-confirming', () => {
     const data = emptyData()
     data.orders.push(
-      { id: 'O-1', orderDate: '2026-12-01', status: 'dispatched', paymentMethod: 'cod', currency: 'PKR', discountMinor: 0, shippingMinor: 0, grossTotalMinor: 100000, expectedCourierFeeMinor: 25000, expectedNetSettlementMinor: 75000, provenance: 'manual', createdAt: '', updatedAt: '' },
-      { id: 'O-2', orderDate: '2026-12-01', status: 'dispatched', paymentMethod: 'cod', currency: 'PKR', discountMinor: 0, shippingMinor: 0, grossTotalMinor: 100000, expectedCourierFeeMinor: 25000, expectedNetSettlementMinor: 75000, provenance: 'manual', createdAt: '', updatedAt: '' },
+      { id: 'O-1', orderDate: '2026-12-01', status: 'confirmed', fulfilmentStatus: 'dispatched', channel: 'cod', staffId: undefined, paymentMethod: 'cod', currency: 'PKR', discountMinor: 0, shippingMinor: 0, grossTotalMinor: 100000, tenderTotalMinor: 100000, changeDueMinor: 0, expectedCourierFeeMinor: 25000, expectedNetSettlementMinor: 75000, provenance: 'manual', createdAt: '', updatedAt: '' },
+      { id: 'O-2', orderDate: '2026-12-01', status: 'confirmed', fulfilmentStatus: 'dispatched', channel: 'cod', staffId: undefined, paymentMethod: 'cod', currency: 'PKR', discountMinor: 0, shippingMinor: 0, grossTotalMinor: 100000, tenderTotalMinor: 100000, changeDueMinor: 0, expectedCourierFeeMinor: 25000, expectedNetSettlementMinor: 75000, provenance: 'manual', createdAt: '', updatedAt: '' },
     )
     // No identifiers; amount matches both orders => ambiguous
     data.courierSettlementLines.push({ id: 'L-1', courierName: 'C', expectedNetMinor: 75000, reportedNetMinor: 75000, currency: 'PKR', status: 'matched' })
@@ -140,7 +140,7 @@ describe('deterministic matching engine', () => {
 
   it('reports unmatched orders and unmatched bank transactions', () => {
     const data = emptyData()
-    data.orders.push({ id: 'O-X', orderDate: '2026-12-01', status: 'dispatched', paymentMethod: 'cod', currency: 'PKR', discountMinor: 0, shippingMinor: 0, grossTotalMinor: 100000, expectedCourierFeeMinor: 25000, expectedNetSettlementMinor: 75000, provenance: 'manual', createdAt: '', updatedAt: '' })
+    data.orders.push({ id: 'O-X', orderDate: '2026-12-01', status: 'confirmed', fulfilmentStatus: 'dispatched', channel: 'cod', staffId: undefined, paymentMethod: 'cod', currency: 'PKR', discountMinor: 0, shippingMinor: 0, grossTotalMinor: 100000, tenderTotalMinor: 100000, changeDueMinor: 0, expectedCourierFeeMinor: 25000, expectedNetSettlementMinor: 75000, provenance: 'manual', createdAt: '', updatedAt: '' })
     data.bankTransactions.push({ id: 'bank-only', bankReference: 'BONLY', postedAt: '2026-12-01', amountMinor: 50000, currency: 'PKR', direction: 'credit', provenance: 'imported' })
     const result = runMatching(data)
     expect(result.ordersMissingCourierRecord).toContain('O-X')
@@ -186,7 +186,7 @@ describe('deterministic matching engine', () => {
 
   it('does not match across currencies silently', () => {
     const data = emptyData()
-    data.orders.push({ id: 'O-USD', orderDate: '2026-12-01', status: 'dispatched', paymentMethod: 'cod', currency: 'PKR', discountMinor: 0, shippingMinor: 0, grossTotalMinor: 100000, expectedCourierFeeMinor: 25000, expectedNetSettlementMinor: 75000, provenance: 'manual', createdAt: '', updatedAt: '' })
+    data.orders.push({ id: 'O-USD', orderDate: '2026-12-01', status: 'confirmed', fulfilmentStatus: 'dispatched', channel: 'cod', staffId: undefined, paymentMethod: 'cod', currency: 'PKR', discountMinor: 0, shippingMinor: 0, grossTotalMinor: 100000, tenderTotalMinor: 100000, changeDueMinor: 0, expectedCourierFeeMinor: 25000, expectedNetSettlementMinor: 75000, provenance: 'manual', createdAt: '', updatedAt: '' })
     data.courierSettlementLines.push({ id: 'L-c', courierName: 'C', orderId: 'O-USD', expectedNetMinor: 75000, reportedNetMinor: 75000, currency: 'PKR', status: 'matched' })
     data.bankTransactions.push({ id: 'bank-c', bankReference: 'B', postedAt: '2026-12-01', amountMinor: 75000, currency: 'PKR', direction: 'credit', provenance: 'imported' })
     const result = runMatching(data)
@@ -204,8 +204,8 @@ function rateCard(overrides: Partial<CourierRateCard> = {}): CourierRateCard {
 
 describe('courier fee and return variance', () => {
   const baseOrder = {
-    id: 'O-F', orderDate: '2026-12-10', dispatchDate: '2026-12-11', status: 'dispatched' as const, paymentMethod: 'cod' as const,
-    currency: 'PKR' as const, discountMinor: 0, shippingMinor: 0, grossTotalMinor: 200000, expectedCourierFeeMinor: 0,
+    id: 'O-F', orderDate: '2026-12-10', dispatchDate: '2026-12-11', status: 'confirmed' as const, fulfilmentStatus: 'dispatched' as const, channel: 'cod' as const, staffId: undefined as string | undefined, paymentMethod: 'cod' as const,
+    currency: 'PKR' as const, discountMinor: 0, shippingMinor: 0, grossTotalMinor: 200000, tenderTotalMinor: 200000, changeDueMinor: 0, expectedCourierFeeMinor: 0,
     expectedNetSettlementMinor: 0, provenance: 'manual' as const, createdAt: '', updatedAt: '',
   }
 

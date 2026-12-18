@@ -13,11 +13,11 @@ A document-verification workflow that attaches original source documents to busi
 
 ## 2. Statuses (exact)
 
-| Status | Meaning |
-|---|---|
-| `needs_review` | Default after upload. Information is incomplete or unconfirmed. |
-| `flagged` | A serious problem exists (blocking validation error, duplicate reference or duplicate file). |
-| `verified` | Validation passed, required fields are present, and a **human explicitly confirmed** the information. |
+| Status         | Meaning                                                                                               |
+| -------------- | ----------------------------------------------------------------------------------------------------- |
+| `needs_review` | Default after upload. Information is incomplete or unconfirmed.                                       |
+| `flagged`      | A serious problem exists (blocking validation error, duplicate reference or duplicate file).          |
+| `verified`     | Validation passed, required fields are present, and a **human explicitly confirmed** the information. |
 
 `deriveStatusFromValidation`: any `error`-severity issue → `flagged`; otherwise `needs_review`. `verified` is only reachable through `setDocumentStatus(id, 'verified', { confirm: true })`, which enforces `canMarkVerified` (no blocking errors + required fields + `confirmedByUser`).
 

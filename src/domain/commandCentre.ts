@@ -115,7 +115,7 @@ function calculateSharedProfitability(data: SharedBusinessData): ProfitabilityRe
 }
 
 export function calculateCommandCentreSummary(data: SharedBusinessData): CommandCentreSummary {
-  const dispatchedOrders = data.orders.filter((order) => order.status === 'dispatched')
+  const dispatchedOrders = data.orders.filter((order) => order.fulfilmentStatus === 'dispatched')
   const hasSettlementRecords = data.orders.length > 0 || data.courierSettlementLines.length > 0 || data.bankTransactions.length > 0
   const settlement = hasSettlementRecords
     ? {
@@ -337,7 +337,13 @@ export function buildWorkspaceFacts(data: SharedBusinessData, question: string):
       }
     }
     // Receipt/document verification is not yet implemented. State this honestly.
-    add('Receipt verification queue', 'Not available yet — document verification (verified / needs_review / flagged) is not implemented in this version.')
+    const verifiedDocs = data.sourceDocuments.filter((doc) => doc.status === 'verified').length
+    const reviewDocs = data.sourceDocuments.filter((doc) => doc.status === 'needs_review').length
+    const flaggedDocs = data.sourceDocuments.filter((doc) => doc.status === 'flagged').length
+    add('Receipt verification queue', data.sourceDocuments.length ? `${verifiedDocs} verified, ${reviewDocs} needs review, ${flaggedDocs} flagged` : 'No source documents uploaded yet.')
+    if (data.sourceDocuments.length) {
+      sources.push({ label: 'Document Verification', path: '/documents' })
+    }
   }
 
   if (topic === 'overview' || topic === 'cashflow') {

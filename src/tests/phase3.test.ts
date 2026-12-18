@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { createDemoBusinessData } from '../data/demoData'
 import { getAllBusinessData, replaceAllBusinessData } from '../services/database'
 import {
+  changeOrderFulfilmentStatus,
   changeOrderStatus,
   createInvoiceFromOrder,
   createOrder,
@@ -20,26 +21,26 @@ beforeEach(async () => {
 
 describe('Phase 3 sales and stock rules', () => {
   it('creates an order, reserves stock, then dispatches and reduces physical stock once', async () => {
-    const order = await createOrder('customer-ahsan-demo', [{ productId: 'product-sh-blk', quantity: 1, discountMinor: 0 }], 0, 0, 'confirmed')
+    const order = await createOrder({ customerId: 'customer-ahsan-demo', items: [{ productId: 'product-sh-blk', quantity: 1, discountMinor: 0 }], discountMinor: 0, shippingMinor: 0, status: 'confirmed' })
     let data = await getAllBusinessData()
     let shirt = data.products.find((product) => product.id === 'product-sh-blk')!
     expect(shirt.physicalStock).toBe(98)
     expect(shirt.reservedStock).toBe(1)
 
-    await changeOrderStatus(order.id, 'dispatched')
+    await changeOrderFulfilmentStatus(order.id, 'dispatched')
     data = await getAllBusinessData()
     shirt = data.products.find((product) => product.id === 'product-sh-blk')!
     expect(shirt.physicalStock).toBe(97)
     expect(shirt.reservedStock).toBe(0)
 
-    await changeOrderStatus(order.id, 'dispatched')
+    await changeOrderFulfilmentStatus(order.id, 'dispatched')
     data = await getAllBusinessData()
     shirt = data.products.find((product) => product.id === 'product-sh-blk')!
     expect(shirt.physicalStock).toBe(97)
   })
 
   it('cancels a confirmed order and releases its reservation', async () => {
-    const order = await createOrder('customer-ahsan-demo', [{ productId: 'product-jk-blk', quantity: 2, discountMinor: 0 }], 0, 0, 'confirmed')
+    const order = await createOrder({ customerId: 'customer-ahsan-demo', items: [{ productId: 'product-jk-blk', quantity: 2, discountMinor: 0 }], discountMinor: 0, shippingMinor: 0, status: 'confirmed' })
     await changeOrderStatus(order.id, 'cancelled')
 
     const data = await getAllBusinessData()
@@ -110,10 +111,10 @@ describe('Phase 3 sales and stock rules', () => {
   })
 
   it('creates a multi-product order and calculates discounts, shipping and totals', async () => {
-    const order = await createOrder('customer-ahsan-demo', [
+    const order = await createOrder({ customerId: 'customer-ahsan-demo', items: [
       { productId: 'product-sh-blk', quantity: 2, discountMinor: 10000 },
       { productId: 'product-tr-blu', quantity: 1, discountMinor: 5000 },
-    ], 5000, 50000, 'draft')
+    ], discountMinor: 5000, shippingMinor: 50000, status: 'draft' })
 
     expect(order.grossTotalMinor).toBe(880000)
     const data = await getAllBusinessData()

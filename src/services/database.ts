@@ -1,10 +1,11 @@
 import { openDB } from 'idb'
 import type { DBSchema, IDBPDatabase } from 'idb'
+import { migrateSharedBusinessData } from '../domain/catalogueMigration'
 import type { SharedBusinessData } from '../types/data'
 import { validateSharedBusinessData } from './backup'
 
 export const DATABASE_NAME = 'karobar-iq'
-export const DATABASE_VERSION = 6
+export const DATABASE_VERSION = 7
 export const BUSINESS_DATA_UPDATED_EVENT = 'karobar-business-data-updated'
 
 export const STORE_NAMES = [
@@ -16,6 +17,9 @@ export const STORE_NAMES = [
   'courierPartners', 'courierRateCards', 'matchAuditLog',
   'sourceDocuments', 'documentBlobs',
   'suppliers', 'supplierBills', 'paymentAllocations', 'ledgerAdjustments', 'recurringObligations',
+  'locations', 'productVariants', 'stockBalances',
+  'purchaseOrders', 'purchaseOrderLines', 'goodsReceipts', 'goodsReceiptLines', 'landedCostAllocations', 'purchaseReturns',
+  'orderTenders', 'cashDrawerSessions', 'saleReturns',
 ] as const
 
 export type StoreName = (typeof STORE_NAMES)[number]
@@ -56,22 +60,74 @@ interface KarobarDB extends DBSchema {
   paymentAllocations: { key: string; value: unknown }
   ledgerAdjustments: { key: string; value: unknown }
   recurringObligations: { key: string; value: unknown }
+  locations: { key: string; value: unknown }
+  productVariants: { key: string; value: unknown }
+  stockBalances: { key: string; value: unknown }
+  purchaseOrders: { key: string; value: unknown }
+  purchaseOrderLines: { key: string; value: unknown }
+  goodsReceipts: { key: string; value: unknown }
+  goodsReceiptLines: { key: string; value: unknown }
+  landedCostAllocations: { key: string; value: unknown }
+  purchaseReturns: { key: string; value: unknown }
+  orderTenders: { key: string; value: unknown }
+  cashDrawerSessions: { key: string; value: unknown }
+  saleReturns: { key: string; value: unknown }
 }
 
 export async function openKarobarDatabase(): Promise<IDBPDatabase<KarobarDB>> {
-  return openDB<KarobarDB>(DATABASE_NAME, DATABASE_VERSION, {
-    upgrade(database) {
-      for (const storeName of STORE_NAMES) {
-        if (!database.objectStoreNames.contains(storeName)) {
-          database.createObjectStore(storeName, { keyPath: 'id' })
+  let migrationError: unknown
+  try {
+    return await openDB<KarobarDB>(DATABASE_NAME, DATABASE_VERSION, {
+      async upgrade(database, oldVersion, _newVersion, transaction) {
+        try {
+          for (const storeName of STORE_NAMES) {
+            if (!database.objectStoreNames.contains(storeName)) {
+              database.createObjectStore(storeName, { keyPath: 'id' })
+            }
+          }
+
+          if (oldVersion > 0 && oldVersion < 7) {
+            const snapshot: Record<string, unknown[]> = {}
+            for (const storeName of STORE_NAMES) {
+              snapshot[storeName] = await transaction.objectStore(storeName).getAll()
+            }
+            const validated = validateSharedBusinessData(snapshot)
+            const { data: migrated } = migrateSharedBusinessData(validated)
+            const migratedValidated = validateSharedBusinessData(migrated)
+
+            const storesToSync: StoreName[] = [
+              'locations',
+              'productVariants',
+              'stockBalances',
+              'stockMovements',
+              'orderItems',
+              'invoiceLines',
+              'productCostHistory',
+            ]
+            for (const storeName of storesToSync) {
+              const store = transaction.objectStore(storeName)
+              const records = (migratedValidated[storeName] ?? []) as Array<{ id: string }>
+              for (const record of records) {
+                await store.put(record)
+              }
+            }
+          }
+        } catch (error) {
+          migrationError = error
+          transaction.abort()
+          await transaction.done.catch(() => undefined)
         }
-      }
-    },
-  })
+      },
+    })
+  } catch (error) {
+    if (migrationError instanceof Error) throw migrationError
+    throw error
+  }
 }
 
 export async function replaceAllBusinessData(data: SharedBusinessData): Promise<void> {
   const validated = validateSharedBusinessData(data)
+  const migrated = migrateSharedBusinessData(validated).data
   const database = await openKarobarDatabase()
   const transaction = database.transaction(STORE_NAMES as unknown as StoreName[], 'readwrite')
 
@@ -80,7 +136,7 @@ export async function replaceAllBusinessData(data: SharedBusinessData): Promise<
   }
 
   for (const storeName of STORE_NAMES) {
-    const records = validated[storeName] as Array<{ id: string }>
+    const records = (migrated[storeName] ?? []) as Array<{ id: string }>
     for (const record of records) {
       await transaction.objectStore(storeName).put(record)
     }
@@ -102,12 +158,20 @@ export async function getAllBusinessData(): Promise<SharedBusinessData> {
   }
 
   database.close()
-  return validateSharedBusinessData(result)
+  const validated = validateSharedBusinessData(result)
+  const variants = validated.productVariants ?? []
+  const balances = validated.stockBalances ?? []
+  const hasUnmigratedCatalogue =
+    validated.products.some((product) => !variants.some((variant) => variant.productId === product.id)) ||
+    variants.some((variant) => !balances.some((balance) => balance.variantId === variant.id)) ||
+    (validated.products.length > 0 && !(validated.locations ?? []).some((location) => location.isDefault))
+  if (hasUnmigratedCatalogue) {
+    return migrateSharedBusinessData(validated).data
+  }
+  return validated
 }
 
 export async function isBusinessDataEmpty(): Promise<boolean> {
-  const database = await openKarobarDatabase()
-  const count = await database.count('businessProfiles')
-  database.close()
-  return count === 0
+  const data = await getAllBusinessData()
+  return data.businessProfiles.length === 0
 }

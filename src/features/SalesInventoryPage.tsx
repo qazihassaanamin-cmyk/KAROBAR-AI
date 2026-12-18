@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Box, Boxes, CreditCard, Edit3, Plus, Printer, Search, Trash2, UserPlus, X } from 'lucide-react'
+import { NavLink } from 'react-router-dom'
 import { getAllBusinessData } from '../services/database'
 import type { Customer, Invoice, Product, SharedBusinessData } from '../types/data'
 import {
+  changeOrderFulfilmentStatus,
   changeOrderStatus,
   createInvoiceFromOrder,
   createOrder,
@@ -51,7 +53,10 @@ export default function SalesInventoryPage() {
   if (!data) return <div className="page-content module-content"><p>Loading saved business records…</p></div>
 
   const filteredCustomers = data.customers.filter((customer) => `${customer.displayName} ${customer.phone ?? ''} ${customer.email ?? ''}`.toLowerCase().includes(customerSearch.toLowerCase()))
-  const filteredProducts = data.products.filter((product) => `${product.name} ${product.sku}`.toLowerCase().includes(productSearch.toLowerCase()))
+  const filteredProducts = data.products.filter((product) => {
+    const variants = (data.productVariants ?? []).filter((variant) => variant.productId === product.id)
+    return `${product.name} ${product.sku} ${product.category ?? ''} ${product.brand ?? ''} ${variants.map((variant) => `${variant.sku} ${variant.barcode ?? ''} ${variant.displayName}`).join(' ')}`.toLowerCase().includes(productSearch.toLowerCase())
+  })
 
   return (
     <div className="page-content sales-page">
@@ -75,7 +80,7 @@ export default function SalesInventoryPage() {
 
       {tab === 'products' && (
         <section className="sales-section">
-          <div className="sales-section-header"><div><span className="section-kicker">CATALOGUE & STOCK</span><h2>Products</h2></div><button className="button-primary" type="button" onClick={() => { setEditingProduct(null); setShowProductForm(true) }}><Plus size={15} />Add product</button></div>
+          <div className="sales-section-header"><div><span className="section-kicker">CATALOGUE & STOCK</span><h2>Products</h2></div><div className="form-actions"><NavLink className="secondary-button" to="/catalogue">Manage product variants</NavLink><button className="button-primary" type="button" onClick={() => { setEditingProduct(null); setShowProductForm(true) }}><Plus size={15} />Add single-SKU product</button></div></div>
           <label className="search-field"><Search size={15} /><input value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="Search product name or SKU" /></label>
           {showProductForm && <ProductForm product={editingProduct} onCancel={() => setShowProductForm(false)} onSave={(product) => void run(async () => {
             await saveProduct(product)
@@ -84,7 +89,7 @@ export default function SalesInventoryPage() {
           <div className="responsive-table">
             <table><thead><tr><th>Product</th><th>SKU</th><th>Selling price</th><th>Variable cost</th><th>Physical</th><th>Reserved</th><th>Status</th><th><span className="visually-hidden">Actions</span></th></tr></thead>
               <tbody>{filteredProducts.map((product) => (
-                <tr key={product.id}><td><strong>{product.name}</strong></td><td>{product.sku}</td><td>PKR {minorToRupees(product.sellingPriceMinor)}</td><td>PKR {minorToRupees(product.totalVariableCostMinor)}</td><td>{product.physicalStock}</td><td>{product.reservedStock}</td><td><span className={product.physicalStock <= product.reorderLevel ? 'stock-status low' : 'stock-status'}>{product.physicalStock <= product.reorderLevel ? 'Low stock' : 'In stock'}</span></td><td><div className="table-actions"><button type="button" aria-label={`Edit ${product.name}`} onClick={() => { setEditingProduct(product); setShowProductForm(true) }}><Edit3 size={14} /></button><button type="button" aria-label={`Record return for ${product.name}`} onClick={() => { const kind = window.prompt(`Return type for ${product.name}: enter SELLABLE or DAMAGED`); if (!kind) return; const value = window.prompt(`Returned quantity for ${product.name}`); if (!value) return; const normalizedKind = kind.trim().toUpperCase(); if (normalizedKind === 'DAMAGED') void run(() => recordStockReturn(product.id, Number(value), 'damaged_return'), 'Damaged return recorded; stock was not increased.'); else if (normalizedKind === 'SELLABLE') void run(() => recordStockReturn(product.id, Number(value), 'sellable_return'), 'Sellable return recorded and physical stock restored.'); else setStatus('Enter SELLABLE or DAMAGED.') }}><Box size={14} /></button><button type="button" aria-label={`Delete ${product.name}`} onClick={() => { if (window.confirm(`Delete ${product.name}?`)) void run(() => deleteProduct(product.id), 'Product deleted.') }}><Trash2 size={14} /></button></div></td></tr>
+                <tr key={product.id}><td><strong>{product.name}</strong></td><td>{product.sku}</td><td>PKR {minorToRupees(product.sellingPriceMinor)}</td><td>PKR {minorToRupees(product.totalVariableCostMinor)}</td><td>{product.physicalStock}</td><td>{product.reservedStock}</td><td><span className={product.physicalStock <= product.reorderLevel ? 'stock-status low' : 'stock-status'}>{product.physicalStock <= product.reorderLevel ? 'Low stock' : 'In stock'}</span></td><td><div className="table-actions">{(data.productVariants ?? []).filter((variant) => variant.productId === product.id).length > 1 ? <NavLink className="text-button" to="/catalogue">Manage</NavLink> : <button type="button" aria-label={`Edit ${product.name}`} onClick={() => { setEditingProduct(product); setShowProductForm(true) }}><Edit3 size={14} /></button>}<button type="button" aria-label={`Record return for ${product.name}`} onClick={() => { const kind = window.prompt(`Return type for ${product.name}: enter SELLABLE or DAMAGED`); if (!kind) return; const value = window.prompt(`Returned quantity for ${product.name}`); if (!value) return; const normalizedKind = kind.trim().toUpperCase(); if (normalizedKind === 'DAMAGED') void run(() => recordStockReturn(product.id, Number(value), 'damaged_return'), 'Damaged return recorded; stock was not increased.'); else if (normalizedKind === 'SELLABLE') void run(() => recordStockReturn(product.id, Number(value), 'sellable_return'), 'Sellable return recorded and physical stock restored.'); else setStatus('Enter SELLABLE or DAMAGED.') }}><Box size={14} /></button><button type="button" aria-label={`Delete ${product.name}`} onClick={() => { if (window.confirm(`Delete ${product.name}?`)) void run(() => deleteProduct(product.id), 'Product deleted.') }}><Trash2 size={14} /></button></div></td></tr>
               ))}</tbody>
             </table>
           </div>
@@ -111,11 +116,11 @@ export default function SalesInventoryPage() {
         <section className="sales-section">
           <div className="sales-section-header"><div><span className="section-kicker">SALES ORDERS</span><h2>Orders</h2></div><button className="button-primary" type="button" onClick={() => setShowOrderForm(true)} disabled={!data.customers.length || !data.products.length}><Plus size={15} />Create order</button></div>
           {showOrderForm && <OrderForm data={data} onCancel={() => setShowOrderForm(false)} onSave={(draft) => void run(async () => {
-            await createOrder(draft.customerId, draft.items, draft.discountMinor, draft.shippingMinor, draft.status)
+            await createOrder(draft)
             setShowOrderForm(false)
           }, 'Order saved.')} />}
           <div className="responsive-table"><table><thead><tr><th>Order</th><th>Customer</th><th>Date</th><th>Total</th><th>Status</th><th><span className="visually-hidden">Actions</span></th></tr></thead><tbody>{data.orders.map((order) => (
-            <tr key={order.id}><td><button className="text-button" type="button" onClick={() => { const items = data.orderItems.filter((item) => item.orderId === order.id); const summary = items.map((item) => { const product = data.products.find((entry) => entry.id === item.productId); return `${item.quantity} × ${product?.name ?? 'Product'} (${minorToRupees(item.lineTotalMinor)} PKR)` }).join('\n'); window.alert(`Order ${order.id}\n${summary}\nDiscount: PKR ${minorToRupees(order.discountMinor)}\nShipping: PKR ${minorToRupees(order.shippingMinor)}\nTotal: PKR ${minorToRupees(order.grossTotalMinor)}`) }}>{order.id}</button></td><td>{data.customers.find((customer) => customer.id === order.customerId)?.displayName || 'Not selected'}</td><td>{order.orderDate}</td><td>PKR {minorToRupees(order.grossTotalMinor)}</td><td><span className="order-status">{order.status}</span></td><td><div className="status-actions">{order.status === 'draft' && <button type="button" onClick={() => void run(() => changeOrderStatus(order.id, 'confirmed'), 'Stock reserved for order.')}>Confirm</button>}{order.status === 'confirmed' && <><button type="button" onClick={() => void run(() => changeOrderStatus(order.id, 'dispatched'), 'Order dispatched and physical stock reduced once.')}>Dispatch</button><button type="button" onClick={() => void run(() => changeOrderStatus(order.id, 'cancelled'), 'Reservation released.')}>Cancel</button></>}</div></td></tr>
+            <tr key={order.id}><td><button className="text-button" type="button" onClick={() => { const items = data.orderItems.filter((item) => item.orderId === order.id); const summary = items.map((item) => { const product = data.products.find((entry) => entry.id === item.productId); return `${item.quantity} × ${product?.name ?? 'Product'} (${minorToRupees(item.lineTotalMinor)} PKR)` }).join('\n'); window.alert(`Order ${order.id}\n${summary}\nDiscount: PKR ${minorToRupees(order.discountMinor)}\nShipping: PKR ${minorToRupees(order.shippingMinor)}\nTotal: PKR ${minorToRupees(order.grossTotalMinor)}`) }}>{order.id}</button></td><td>{data.customers.find((customer) => customer.id === order.customerId)?.displayName || 'Not selected'}</td><td>{order.orderDate}</td><td>PKR {minorToRupees(order.grossTotalMinor)}</td><td><span className="order-status">{order.status}</span></td><td><div className="status-actions">{order.status === 'draft' && <button type="button" onClick={() => void run(() => changeOrderStatus(order.id, 'confirmed'), 'Stock reserved for order.')}>Confirm</button>}{order.status === 'confirmed' && <><button type="button" onClick={() => void run(() => changeOrderFulfilmentStatus(order.id, 'dispatched'), 'Order dispatched and physical stock reduced once.')}>Dispatch</button><button type="button" onClick={() => void run(() => changeOrderStatus(order.id, 'cancelled'), 'Reservation released.')}>Cancel</button></>}</div></td></tr>
           ))}</tbody></table></div>
         </section>
       )}
@@ -157,22 +162,46 @@ function CustomerForm({ customer, onCancel, onSave }: { customer: Customer | nul
   return <form className="editor-panel" onSubmit={(event) => { event.preventDefault(); onSave({ id: customer?.id, displayName: name, phone, email }) }}><div className="form-grid"><label>Customer name<input required value={name} onChange={(event) => setName(event.target.value)} /></label><label>Phone<input value={phone} onChange={(event) => setPhone(event.target.value)} /></label><label>Email<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label></div><div className="form-actions"><button className="secondary-button" type="button" onClick={onCancel}>Cancel</button><button className="button-primary" type="submit">Save customer</button></div></form>
 }
 
-function OrderForm({ data, onCancel, onSave }: { data: SharedBusinessData; onCancel: () => void; onSave: (draft: { customerId: string; items: Array<{ productId: string; quantity: number; discountMinor: number }>; discountMinor: number; shippingMinor: number; status: 'draft' | 'confirmed' }) => void }) {
+function OrderForm({ data, onCancel, onSave }: { data: SharedBusinessData; onCancel: () => void; onSave: (draft: { customerId?: string; channel?: import('../types/data').OrderChannel; staffId?: string; paymentMethod?: import('../types/data').OrderPaymentMethod; items: Array<{ productId: string; variantId?: string; locationId?: string; quantity: number; discountMinor: number }>; discountMinor: number; shippingMinor: number; status?: import('../types/data').OrderStatus; fulfilmentStatus?: import('../types/data').FulfilmentStatus }) => void }) {
   const [customerId, setCustomerId] = useState(data.customers[0]?.id ?? '')
-  const [items, setItems] = useState([{ productId: data.products[0]?.id ?? '', quantity: 1, discountMinor: 0 }])
+  const defaultLocationId = data.locations?.find((location) => location.isDefault)?.id ?? data.locations?.[0]?.id
+  const makeLine = (productId: string) => {
+    const variants = (data.productVariants ?? []).filter((variant) => variant.productId === productId)
+    return {
+      productId,
+      variantId: variants.length === 1 ? variants[0].id : '',
+      locationId: defaultLocationId ?? '',
+      quantity: 1,
+      discountMinor: 0,
+    }
+  }
+  const [items, setItems] = useState([makeLine(data.products[0]?.id ?? '')])
   const [discount, setDiscount] = useState('0')
   const [shipping, setShipping] = useState('0')
   const [status, setStatus] = useState<'draft' | 'confirmed'>('draft')
 
   const subtotal = items.reduce((total, item) => {
     const product = data.products.find((entry) => entry.id === item.productId)
-    return total + (product ? product.sellingPriceMinor * item.quantity - item.discountMinor : 0)
+    const variant = data.productVariants?.find((entry) => entry.id === item.variantId)
+    return total + ((variant?.sellingPriceMinor ?? product?.sellingPriceMinor ?? 0) * item.quantity - item.discountMinor)
   }, 0)
 
   return <form className="editor-panel" onSubmit={(event) => { event.preventDefault(); onSave({ customerId, items, discountMinor: rupeesInputToMinor(discount), shippingMinor: rupeesInputToMinor(shipping), status }) }}>
     <div className="form-grid"><label>Customer<select required value={customerId} onChange={(event) => setCustomerId(event.target.value)}><option value="" disabled>Select customer</option>{data.customers.map((customer) => <option value={customer.id} key={customer.id}>{customer.displayName}</option>)}</select></label><label>Order discount (PKR)<input type="number" min="0" step="0.01" value={discount} onChange={(event) => setDiscount(event.target.value)} /></label><label>Shipping (PKR)<input type="number" min="0" step="0.01" value={shipping} onChange={(event) => setShipping(event.target.value)} /></label><label>Initial status<select value={status} onChange={(event) => setStatus(event.target.value as 'draft' | 'confirmed')}><option value="draft">Draft</option><option value="confirmed">Confirmed / reserve stock</option></select></label></div>
-    <div className="order-lines">{items.map((item, index) => <div className="order-line" key={index}><label>Product<select value={item.productId} onChange={(event) => setItems(items.map((entry, entryIndex) => entryIndex === index ? { ...entry, productId: event.target.value } : entry))}>{data.products.map((product) => <option value={product.id} key={product.id}>{product.name} · PKR {minorToRupees(product.sellingPriceMinor)}</option>)}</select></label><label>Quantity<input type="number" min="1" step="1" value={item.quantity} onChange={(event) => setItems(items.map((entry, entryIndex) => entryIndex === index ? { ...entry, quantity: Number(event.target.value) } : entry))} /></label><label>Item discount (PKR)<input type="number" min="0" step="0.01" value={item.discountMinor / 100} onChange={(event) => setItems(items.map((entry, entryIndex) => entryIndex === index ? { ...entry, discountMinor: rupeesInputToMinor(event.target.value) } : entry))} /></label>{items.length > 1 && <button type="button" className="remove-line" aria-label="Remove order line" onClick={() => setItems(items.filter((_, entryIndex) => entryIndex !== index))}><X size={14} /></button>}</div>)}</div>
-    <button className="secondary-button add-line-button" type="button" onClick={() => setItems([...items, { productId: data.products[0]?.id ?? '', quantity: 1, discountMinor: 0 }])}><Plus size={14} />Add product</button>
+    <div className="order-lines">{items.map((item, index) => {
+      const familyVariants = (data.productVariants ?? []).filter((variant) => variant.productId === item.productId)
+      const selectedVariant = familyVariants.find((variant) => variant.id === item.variantId)
+      return <div className="order-line" key={index}>
+        <label>Product<select value={item.productId} onChange={(event) => setItems(items.map((entry, entryIndex) => entryIndex === index ? makeLine(event.target.value) : entry))}>{data.products.map((product) => <option value={product.id} key={product.id}>{product.name}</option>)}</select></label>
+        {familyVariants.length > 1 && <label>Variant<select required value={item.variantId} onChange={(event) => setItems(items.map((entry, entryIndex) => entryIndex === index ? { ...entry, variantId: event.target.value } : entry))}><option value="">Select SKU</option>{familyVariants.map((variant) => <option value={variant.id} key={variant.id}>{variant.displayName} - {variant.sku} - PKR {minorToRupees(variant.sellingPriceMinor)}</option>)}</select></label>}
+        {data.locations?.length ? <label>Stock location<select value={item.locationId} onChange={(event) => setItems(items.map((entry, entryIndex) => entryIndex === index ? { ...entry, locationId: event.target.value } : entry))}>{data.locations.filter((location) => location.active).map((location) => <option value={location.id} key={location.id}>{location.name}</option>)}</select></label> : null}
+        <label>Quantity<input type="number" min="1" step="1" value={item.quantity} onChange={(event) => setItems(items.map((entry, entryIndex) => entryIndex === index ? { ...entry, quantity: Number(event.target.value) } : entry))} /></label>
+        <label>Item discount (PKR)<input type="number" min="0" step="0.01" value={item.discountMinor / 100} onChange={(event) => setItems(items.map((entry, entryIndex) => entryIndex === index ? { ...entry, discountMinor: rupeesInputToMinor(event.target.value) } : entry))} /></label>
+        <small>{selectedVariant ? `Available: ${Math.max(0, (data.stockBalances ?? []).filter((balance) => balance.variantId === selectedVariant.id && balance.locationId === item.locationId).reduce((sum, balance) => sum + balance.onHand - balance.reserved, 0))}` : 'Select a variant SKU to use its price and stock.'}</small>
+        {items.length > 1 && <button type="button" className="remove-line" aria-label="Remove order line" onClick={() => setItems(items.filter((_, entryIndex) => entryIndex !== index))}><X size={14} /></button>}
+      </div>
+    })}</div>
+    <button className="secondary-button add-line-button" type="button" onClick={() => setItems([...items, makeLine(data.products[0]?.id ?? '')])}><Plus size={14} />Add product</button>
     <div className="order-total"><span>Calculated total</span><strong>PKR {minorToRupees(Math.max(0, subtotal - rupeesInputToMinor(discount) + rupeesInputToMinor(shipping)))}</strong></div>
     <div className="form-actions"><button className="secondary-button" type="button" onClick={onCancel}>Cancel</button><button className="button-primary" type="submit">Save order</button></div>
   </form>

@@ -8,7 +8,12 @@ const recordArray = z.array(z.object({ id: z.string().min(1) }).passthrough())
 
 const currencyRecordArray = z.array(z.object({
   id: z.string().min(1),
-  currency: z.enum(['PKR', 'USD']).optional(),
+  currency: z.enum(['PKR', 'USD', 'EUR', 'GBP', 'AED']).optional(),
+}).passthrough())
+
+const pkrRecordArray = z.array(z.object({
+  id: z.string().min(1),
+  currency: z.literal('PKR').optional(),
 }).passthrough())
 
 const fxInvoiceArray = z.array(z.object({
@@ -35,27 +40,27 @@ const fxPayoutArray = z.array(z.object({
 export const sharedDataSchema = z.object({
   businessProfiles: z.array(z.object({ id: z.string().min(1), baseCurrency: z.literal('PKR') }).passthrough()),
   customers: recordArray,
-  products: currencyRecordArray,
-  productCostHistory: currencyRecordArray,
+  products: pkrRecordArray,
+  productCostHistory: pkrRecordArray,
   stockMovements: recordArray,
-  orders: currencyRecordArray,
+  orders: pkrRecordArray,
   orderItems: recordArray,
-  invoices: currencyRecordArray,
+  invoices: pkrRecordArray,
   invoiceLines: recordArray,
   paymentRecords: currencyRecordArray,
-  courierSettlementLines: currencyRecordArray,
-  settlementBatches: currencyRecordArray,
-  bankTransactions: currencyRecordArray,
-  bankAllocations: currencyRecordArray,
-  expenses: currencyRecordArray,
-  financialObligations: currencyRecordArray,
+  courierSettlementLines: pkrRecordArray,
+  settlementBatches: pkrRecordArray,
+  bankTransactions: pkrRecordArray,
+  bankAllocations: pkrRecordArray,
+  expenses: pkrRecordArray,
+  financialObligations: pkrRecordArray,
   exportInvoices: fxInvoiceArray,
   fxPayouts: fxPayoutArray,
   fxPayoutAllocations: recordArray.optional(),
   prcRecords: recordArray,
   evidenceDocuments: recordArray,
   importBatches: recordArray,
-  reconciliationIssues: currencyRecordArray,
+  reconciliationIssues: pkrRecordArray,
   courierPartners: recordArray.optional(),
   courierRateCards: recordArray.optional(),
   matchAuditLog: recordArray.optional(),
@@ -64,10 +69,22 @@ export const sharedDataSchema = z.object({
   suppliers: recordArray.optional(),
   supplierBills: currencyRecordArray.optional(),
   paymentAllocations: currencyRecordArray.optional(),
-  ledgerAdjustments: currencyRecordArray.optional(),
+  ledgerAdjustments: pkrRecordArray.optional(),
   recurringObligations: recordArray.optional(),
-  profitabilityPlans: currencyRecordArray,
-  cashFlowScenarios: currencyRecordArray,
+  profitabilityPlans: pkrRecordArray,
+  cashFlowScenarios: pkrRecordArray,
+  locations: recordArray.optional(),
+  productVariants: pkrRecordArray.optional(),
+  stockBalances: recordArray.optional(),
+  purchaseOrders: currencyRecordArray.optional(),
+  purchaseOrderLines: recordArray.optional(),
+  goodsReceipts: recordArray.optional(),
+  goodsReceiptLines: recordArray.optional(),
+  landedCostAllocations: recordArray.optional(),
+  purchaseReturns: recordArray.optional(),
+  orderTenders: recordArray.optional(),
+  cashDrawerSessions: recordArray.optional(),
+  saleReturns: recordArray.optional(),
 }).strict()
 
 export const backupSchema = z.object({
@@ -129,7 +146,9 @@ export function downloadBackup(data: SharedBusinessData): void {
 export function validateSharedBusinessData(data: unknown): SharedBusinessData {
   const result = sharedDataSchema.safeParse(data)
   if (!result.success) {
-    throw new Error('Saved KAROBAR IQ data is missing required stores or contains unsupported corrupted records.')
+    const issue = result.error.issues[0]
+    const path = issue?.path.length ? ` Problem at ${issue.path.join('.')}: ${issue.message}` : ''
+    throw new Error(`Saved KAROBAR IQ data is missing required stores or contains unsupported corrupted records.${path}`)
   }
 
   const profileCount = result.data.businessProfiles.length
@@ -150,5 +169,17 @@ export function validateSharedBusinessData(data: unknown): SharedBusinessData {
     ledgerAdjustments: (result.data as { ledgerAdjustments?: SharedBusinessData['ledgerAdjustments'] }).ledgerAdjustments ?? [],
     recurringObligations: (result.data as { recurringObligations?: SharedBusinessData['recurringObligations'] }).recurringObligations ?? [],
     fxPayoutAllocations: (result.data as { fxPayoutAllocations?: SharedBusinessData['fxPayoutAllocations'] }).fxPayoutAllocations ?? [],
+    locations: (result.data as { locations?: SharedBusinessData['locations'] }).locations ?? [],
+    productVariants: (result.data as { productVariants?: SharedBusinessData['productVariants'] }).productVariants ?? [],
+    stockBalances: (result.data as { stockBalances?: SharedBusinessData['stockBalances'] }).stockBalances ?? [],
+    purchaseOrders: (result.data as { purchaseOrders?: SharedBusinessData['purchaseOrders'] }).purchaseOrders ?? [],
+    purchaseOrderLines: (result.data as { purchaseOrderLines?: SharedBusinessData['purchaseOrderLines'] }).purchaseOrderLines ?? [],
+    goodsReceipts: (result.data as { goodsReceipts?: SharedBusinessData['goodsReceipts'] }).goodsReceipts ?? [],
+    goodsReceiptLines: (result.data as { goodsReceiptLines?: SharedBusinessData['goodsReceiptLines'] }).goodsReceiptLines ?? [],
+    landedCostAllocations: (result.data as { landedCostAllocations?: SharedBusinessData['landedCostAllocations'] }).landedCostAllocations ?? [],
+    purchaseReturns: (result.data as { purchaseReturns?: SharedBusinessData['purchaseReturns'] }).purchaseReturns ?? [],
+    orderTenders: (result.data as { orderTenders?: SharedBusinessData['orderTenders'] }).orderTenders ?? [],
+    cashDrawerSessions: (result.data as { cashDrawerSessions?: SharedBusinessData['cashDrawerSessions'] }).cashDrawerSessions ?? [],
+    saleReturns: (result.data as { saleReturns?: SharedBusinessData['saleReturns'] }).saleReturns ?? [],
   }
 }

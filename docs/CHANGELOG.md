@@ -1,5 +1,15 @@
 # Changelog
 
+## Workstream C — Parent products, variants and purchasing
+
+- Added parent-product catalogue metadata and sellable `ProductVariant` SKUs with independent barcodes, prices/costs, reorder points, optional weight, location balances and dated cost history. Catalogue search supports product/SKU/barcode text; duplicate barcodes are highlighted and SKU labels can be printed.
+- Added IndexedDB version-7 stores for locations, variants, balances, purchase orders/lines, goods receipts/lines, landed-cost allocations and purchase returns. Legacy one-SKU products migrate to a default variant/location while retaining product IDs and historical order/invoice/movement links. Invalid migrations abort the upgrade transaction; legacy backup restore uses the same normalization.
+- Added catalogue and purchasing repositories/pages. Purchase orders change incoming quantities only; partial goods receipts post stock once, quarantine damaged units, update moving weighted-average cost, and reject over-receipts/duplicate source keys. Linked supplier bills/payments affect payables only. Landed costs update variant cost/history; purchase returns update stock and can apply a supplier credit note.
+- Extended Sales & Inventory for variant/location-aware orders, stock movements, returns and invoices; added per-variant profitability and inventory/purchase export rows.
+- Documented that bulk catalogue import/mass edit, outgoing foreign supplier remittances, purchase-to-FX linking, and automatic purchase-obligation scheduling are not implemented. Purchasing and landed-cost entry is PKR-only.
+- Added `src/tests/retailCatalogue.test.ts` (11 tests) for migration/rollback, legacy backup normalization, SKU/barcode behavior, location stock, partial and duplicate/over receipts, weighted-average costing, landed costs, bills/returns, and backup round trips.
+- Latest verification: `npm test` passed (162 Vitest tests + 8 Node tests), `npm run lint` passed, and `npm run build` passed with a non-blocking large-bundle warning. No browser UI or deployed Vercel checks were performed.
+
 ## CSV/XLSX exports and release hardening (Priority 5)
 
 - Added `src/services/exportService.ts`: report definitions and table builders for orders, invoices, customer ledgers, supplier ledgers, receivables aging, payables aging, settlement discrepancies, courier fee variance, expenses, product profitability, inventory, stock movements, FXTRACE, audit history and workspace backup. Column names follow `IMPORT_FORMATS.md` / `DATA_DICTIONARY.md`.

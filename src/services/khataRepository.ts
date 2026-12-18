@@ -123,6 +123,8 @@ export async function saveSupplierBill(input: {
   dueDate?: string;
   amountMinor: number;
   note?: string;
+  purchaseOrderId?: string;
+  goodsReceiptId?: string;
 }): Promise<SupplierBill> {
   let saved: SupplierBill;
   await mutate((data) => {
@@ -135,6 +137,23 @@ export async function saveSupplierBill(input: {
       throw new Error("Bill due date must be valid.");
     if (!Number.isInteger(input.amountMinor) || input.amountMinor <= 0)
       throw new Error("Bill amount must be a positive amount.");
+    const purchaseOrder = input.purchaseOrderId
+      ? data.purchaseOrders?.find((po) => po.id === input.purchaseOrderId)
+      : undefined;
+    if (input.purchaseOrderId && purchaseOrder?.supplierId !== input.supplierId)
+      throw new Error("Linked purchase order must belong to this supplier.");
+    const goodsReceipt = input.goodsReceiptId
+      ? data.goodsReceipts?.find((receipt) => receipt.id === input.goodsReceiptId)
+      : undefined;
+    if (input.goodsReceiptId && goodsReceipt?.supplierId !== input.supplierId)
+      throw new Error("Linked goods receipt must belong to this supplier.");
+    if (
+      goodsReceipt?.purchaseOrderId &&
+      input.purchaseOrderId &&
+      goodsReceipt.purchaseOrderId !== input.purchaseOrderId
+    ) {
+      throw new Error("Linked purchase order does not match the goods receipt.");
+    }
     const existing = input.id
       ? data.supplierBills.find((bill) => bill.id === input.id)
       : undefined;
@@ -150,12 +169,22 @@ export async function saveSupplierBill(input: {
       throw new Error(
         "That bill number is already recorded for this supplier.",
       );
+    if (
+      input.goodsReceiptId &&
+      data.supplierBills.some(
+        (bill) => bill.id !== existing?.id && bill.goodsReceiptId === input.goodsReceiptId,
+      )
+    ) {
+      throw new Error("A supplier bill is already linked to this goods receipt.")
+    }
     if (existing) {
       existing.billNumber = input.billNumber.trim();
       existing.issueDate = input.issueDate;
       existing.dueDate = input.dueDate;
       existing.amountMinor = input.amountMinor;
       existing.note = input.note?.trim() || undefined;
+      existing.purchaseOrderId = input.purchaseOrderId;
+      existing.goodsReceiptId = input.goodsReceiptId;
       existing.updatedAt = now();
       saved = existing;
     } else {
@@ -168,6 +197,8 @@ export async function saveSupplierBill(input: {
         amountMinor: input.amountMinor,
         currency: "PKR",
         status: "unpaid",
+        purchaseOrderId: input.purchaseOrderId,
+        goodsReceiptId: input.goodsReceiptId,
         note: input.note?.trim() || undefined,
         provenance: "manual",
         createdAt: now(),
@@ -271,6 +302,59 @@ export async function recordSupplierPayment(input: {
   return created!;
 }
 
+export async function recordSupplierBillPayment(input: {
+  supplierId: string;
+  supplierBillId: string;
+  amountMinor: number;
+  paidAt?: string;
+  reference?: string;
+  note?: string;
+}): Promise<{ payment: PaymentRecord; allocation: PaymentAllocation }> {
+  let result: { payment: PaymentRecord; allocation: PaymentAllocation };
+  await mutate((data) => {
+    const supplier = data.suppliers.find((item) => item.id === input.supplierId);
+    const bill = data.supplierBills.find((item) => item.id === input.supplierBillId);
+    if (!supplier || !bill || bill.supplierId !== supplier.id) throw new Error("Supplier bill was not found for this supplier.");
+    if (bill.currency !== "PKR") throw new Error("Supplier bill payments currently support PKR only.");
+    if (!Number.isInteger(input.amountMinor) || input.amountMinor <= 0) throw new Error("Payment amount must be greater than zero.");
+    const paidAt = input.paidAt || today();
+    if (!isValidDate(paidAt)) throw new Error("Payment date must be valid.");
+    const outstanding = targetOutstanding(data, "supplier_bill", bill.id);
+    if (input.amountMinor > outstanding) throw new Error("Payment exceeds the remaining supplier bill balance.");
+    const payment: Omit<PaymentRecord, "id" | "provenance"> = {
+      payerType: "supplier",
+      payerReference: input.reference?.trim() || supplier.name,
+      paidAt,
+      amountMinor: input.amountMinor,
+      currency: bill.currency,
+      method: "manual",
+      supplierId: supplier.id,
+      note: input.note?.trim() || undefined,
+    };
+    assertPaymentNotDuplicated(data, payment);
+    const createdPayment: PaymentRecord = {
+      ...payment,
+      id: createId("supplier-payment"),
+      provenance: "manual",
+    };
+    const allocation: PaymentAllocation = {
+      id: createId("payment-allocation"),
+      paymentRecordId: createdPayment.id,
+      targetType: "supplier_bill",
+      targetId: bill.id,
+      allocatedMinor: input.amountMinor,
+      currency: "PKR",
+      createdAt: now(),
+    };
+    data.paymentRecords.push(createdPayment);
+    data.paymentAllocations.push(allocation);
+    bill.status = targetOutstanding(data, "supplier_bill", bill.id) <= 0 ? "paid" : "partly_paid";
+    bill.updatedAt = now();
+    result = { payment: createdPayment, allocation };
+  });
+  return result!;
+}
+
 function targetOutstanding(
   data: SharedBusinessData,
   targetType: PaymentAllocation["targetType"],
@@ -283,7 +367,7 @@ function targetOutstanding(
   }
   const bill = data.supplierBills.find((item) => item.id === targetId);
   if (!bill) throw new Error("Supplier bill not found.");
-  return supplierBillOutstanding(bill, data.paymentAllocations);
+  return supplierBillOutstanding(bill, data.paymentAllocations, data.ledgerAdjustments);
 }
 
 /**

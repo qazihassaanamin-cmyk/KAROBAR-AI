@@ -36,7 +36,7 @@
 
 ## 5. Spreadsheet export safety (when exports are added)
 
-- All CSV/XLSX exports must neutralise formula-injection payloads (values starting with `=`, `+`, `-`, `@`, tab or CR) before writing cells, and must never modify source records. *(Exports beyond the JSON backup are not implemented yet.)*
+- All CSV/XLSX exports must neutralise formula-injection payloads (values starting with `=`, `+`, `-`, `@`, tab or CR) before writing cells, and must never modify source records. _(Exports beyond the JSON backup are not implemented yet.)_
 
 ## 6. Audit and traceability
 
