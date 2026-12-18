@@ -10,7 +10,7 @@
 6. Run checks that exist and state exactly what ran and passed/failed. Never claim tests or mobile checks that were not performed.
 7. Ask before a major assumption, destructive action, or unclear dependency. Explain packages when purpose is not obvious.
 8. Keep documentation updated with changes; do not leave known failures hidden.
-9. Never put secret API keys in frontend code. Do not add real customer/bank data to demo records.
+9. Never put secret API keys in frontend code or `VITE_` variables. Keep credentials in ignored local environment files or server-only deployment settings; never commit them.
 10. Keep the app runnable at every phase and test the live preview.
 
 ## Product AI rules
@@ -21,5 +21,8 @@
 - Never invent transactions, courier reports, official documents, tax facts, credit decisions, or eligibility.
 - Do not present Karobar Score as a credit score or loan outcome.
 - Send only the minimum necessary summarized/anonymized context. Do not send raw statements, spreadsheets, private customer details, or credentials.
+- Send a summary to an external provider only after the user explicitly requests an explanation. Use a server-side endpoint with a strict topic/field allowlist, bounded request/response sizes, origin checks, and rate limits.
+- Tell users that selected aggregate figures are sent to the configured provider and label all returned explanations as AI-generated. If the endpoint/provider is unavailable, state that clearly and keep the rest of the app working.
 - AI output cannot silently create or modify financial records or allocations.
+- Never send the API credential itself as prompt content; it is used only by the server as provider authentication and is never returned to the browser or logged.
 - Label estimates and uncertainty and direct users to qualified professionals where appropriate.

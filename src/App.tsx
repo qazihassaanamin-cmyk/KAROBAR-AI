@@ -22,7 +22,7 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import './App.css'
 import { createDemoBusinessData } from './data/demoData'
-import { getAllBusinessData, isBusinessDataEmpty, replaceAllBusinessData } from './services/database'
+import { BUSINESS_DATA_UPDATED_EVENT, getAllBusinessData, isBusinessDataEmpty, replaceAllBusinessData } from './services/database'
 import { downloadBackup, parseBackupFile } from './services/backup'
 import type { SharedBusinessData } from './types/data'
 import SalesInventoryPage from './features/SalesInventoryPage'
@@ -30,6 +30,8 @@ import SettlementDetectivePage from './features/SettlementDetectivePage'
 import CashFlowRadarPage from './features/CashFlowRadarPage'
 import ProfitabilityLabPage from './features/ProfitabilityLabPage'
 import KarobarScorePage from './features/KarobarScorePage'
+import FXTracePage from './features/FXTracePage'
+import CommandCentre from './features/CommandCentre'
 
 type ModulePage = {
   path: string
@@ -122,19 +124,25 @@ function Dashboard() {
 
   useEffect(() => {
     let active = true
-    void getAllBusinessData()
-      .then((data) => {
+    const loadLatestData = async () => {
+      try {
+        const data = await getAllBusinessData()
         if (active) setBusinessData(data)
-      })
-      .catch((error) => {
+      } catch (error) {
         if (active) setStatus(error instanceof Error ? error.message : 'The browser database could not be opened.')
-      })
-      .finally(() => {
+      } finally {
         if (active) setLoading(false)
-      })
+      }
+    }
+    const refreshWhenVisible = () => { void loadLatestData() }
+    void loadLatestData()
+    window.addEventListener(BUSINESS_DATA_UPDATED_EVENT, refreshWhenVisible)
+    window.addEventListener('focus', refreshWhenVisible)
 
     return () => {
       active = false
+      window.removeEventListener(BUSINESS_DATA_UPDATED_EVENT, refreshWhenVisible)
+      window.removeEventListener('focus', refreshWhenVisible)
     }
   }, [])
 
@@ -203,9 +211,9 @@ function Dashboard() {
         <div>
           <div className="eyebrow"><span className="eyebrow-line" />BUSINESS OVERVIEW</div>
           <h1>Good business decisions start with a clear picture.</h1>
-          <p className="page-description">A single local business record now supports demo loading, saving, backup and restore.</p>
+          <p className="page-description">Review current business activity, forecast movements and unresolved items from the same saved records used by each module.</p>
         </div>
-        <span className="preview-badge"><span />Phase 7 readiness index</span>
+        <span className="preview-badge"><span />Phase 9 Command Centre</span>
       </div>
 
       <section className="welcome-panel" aria-labelledby="welcome-title">
@@ -225,6 +233,8 @@ function Dashboard() {
           <div className="demo-disclaimer"><CircleHelp size={15} /><span>All loaded demonstration records are fictional. KAROBAR IQ does not connect to a real bank or courier.</span></div>
         </div>
       </section>
+
+      <CommandCentre data={businessData} />
 
       <section className="data-actions" aria-labelledby="data-actions-title">
         <div className="section-title-row">
@@ -320,6 +330,7 @@ function ApplicationShell() {
     <div className="app-shell">
       {mobileNavOpen && <button className="nav-backdrop" aria-label="Close navigation" onClick={closeMobileNav} />}
       <aside className={`sidebar${mobileNavOpen ? ' sidebar-open' : ''}`} aria-label="Main navigation">
+        {mobileNavOpen && <button className="sidebar-close" type="button" aria-label="Close navigation" onClick={closeMobileNav}><X size={18} /></button>}
         <NavLink className="brand" to="/" onClick={closeMobileNav}>
           <span className="brand-mark" aria-hidden="true">K</span>
           <span className="brand-copy"><strong>KAROBAR <span>IQ</span></strong><small>Business clarity</small></span>
@@ -329,13 +340,13 @@ function ApplicationShell() {
         <nav className="side-nav" aria-label="Workspaces">
           {navigation.map(({ path, label, icon: Icon }) => (
             <NavLink className={({ isActive }) => `nav-link${isActive ? ' nav-link-active' : ''}`} to={path} onClick={closeMobileNav} key={path} end={path === '/'}>
-              <Icon size={17} strokeWidth={1.8} /><span>{label}</span>{path !== '/' && path !== '/sales-inventory' && path !== '/settlements' && path !== '/cash-flow' && path !== '/profitability' && path !== '/karobar-score' && <span className="nav-planned-dot" aria-label="Planned" />}
+              <Icon size={17} strokeWidth={1.8} /><span>{label}</span>{path !== '/' && path !== '/sales-inventory' && path !== '/settlements' && path !== '/cash-flow' && path !== '/profitability' && path !== '/karobar-score' && path !== '/fxtrace' && <span className="nav-planned-dot" aria-label="Planned" />}
             </NavLink>
           ))}
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="phase-chip"><span className="phase-chip-dot" />PHASE 07 <span>IN PROGRESS</span></div>
+          <div className="phase-chip"><span className="phase-chip-dot" />PHASE 10 <span>FINAL QA</span></div>
           <p>Build one step at a time.<br />Test and approve together.</p>
           <a className="repo-link" href="https://github.com/qazihassaanamin-cmyk/KAROBAR-AI" target="_blank" rel="noreferrer">Project repository <ArrowUpRight size={13} /></a>
         </div>
@@ -347,16 +358,16 @@ function ApplicationShell() {
             {mobileNavOpen ? <X size={19} /> : <Menu size={19} />}
           </button>
           <div className="breadcrumb"><span>Workspace</span><span className="breadcrumb-slash">/</span><strong>{pageTitle}</strong></div>
-          <div className="topbar-status"><span className="status-indicator" />Preview only <span className="status-divider" /><span className="status-context">No live connections</span></div>
+          <div className="topbar-status"><span className="status-indicator" />Preview only <span className="status-divider" /><span className="status-context">No bank or courier connections</span></div>
         </header>
 
         <Routes>
           <Route path="/" element={<Dashboard />} />
-          {modules.map((module) => <Route path={module.path} element={module.path === '/sales-inventory' ? <SalesInventoryPage /> : module.path === '/settlements' ? <SettlementDetectivePage /> : module.path === '/cash-flow' ? <CashFlowRadarPage /> : module.path === '/profitability' ? <ProfitabilityLabPage /> : module.path === '/karobar-score' ? <KarobarScorePage /> : <PlannedModule module={module} />} key={module.path} />)}
+          {modules.map((module) => <Route path={module.path} element={module.path === '/sales-inventory' ? <SalesInventoryPage /> : module.path === '/settlements' ? <SettlementDetectivePage /> : module.path === '/cash-flow' ? <CashFlowRadarPage /> : module.path === '/profitability' ? <ProfitabilityLabPage /> : module.path === '/karobar-score' ? <KarobarScorePage /> : module.path === '/fxtrace' ? <FXTracePage /> : <PlannedModule module={module} />} key={module.path} />)}
           <Route path="*" element={<PageNotFound />} />
         </Routes>
 
-        <footer className="page-footer"><span>KAROBAR IQ <span className="footer-separator">·</span> Phase 7 readiness index</span><span>Understand your business. Control your money. Predict your future.</span></footer>
+        <footer className="page-footer"><span>KAROBAR IQ <span className="footer-separator">·</span> Phase 9 Command Centre</span><span>Understand your business. Control your money. Predict your future.</span></footer>
       </main>
     </div>
   )

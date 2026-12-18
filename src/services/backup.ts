@@ -9,8 +9,26 @@ const recordArray = z.array(z.object({ id: z.string().min(1) }).passthrough())
 const currencyRecordArray = z.array(z.object({
   id: z.string().min(1),
   currency: z.enum(['PKR', 'USD']).optional(),
-  invoiceCurrency: z.enum(['USD']).optional(),
-  netPayoutCurrency: z.enum(['USD']).optional(),
+}).passthrough())
+
+const fxInvoiceArray = z.array(z.object({
+  id: z.string().min(1),
+  invoiceCurrency: z.enum(['USD', 'EUR', 'GBP', 'AED']),
+  providerFeeCurrency: z.enum(['USD', 'EUR', 'GBP', 'AED']).optional(),
+  netPayoutCurrency: z.enum(['USD', 'EUR', 'GBP', 'AED']),
+}).passthrough()).superRefine((invoices, context) => {
+  invoices.forEach((invoice, index) => {
+    if (invoice.providerFeeCurrency && invoice.providerFeeCurrency !== invoice.invoiceCurrency) {
+      context.addIssue({ code: 'custom', path: [index, 'providerFeeCurrency'], message: 'Provider fee currency must match invoice currency.' })
+    }
+    if (invoice.netPayoutCurrency !== invoice.invoiceCurrency) {
+      context.addIssue({ code: 'custom', path: [index, 'netPayoutCurrency'], message: 'Net payout currency must match invoice currency.' })
+    }
+  })
+})
+
+const fxPayoutArray = z.array(z.object({
+  id: z.string().min(1),
   bankCreditCurrency: z.enum(['PKR']).optional(),
 }).passthrough())
 
@@ -31,8 +49,8 @@ export const sharedDataSchema = z.object({
   bankAllocations: currencyRecordArray,
   expenses: currencyRecordArray,
   financialObligations: currencyRecordArray,
-  exportInvoices: currencyRecordArray,
-  fxPayouts: currencyRecordArray,
+  exportInvoices: fxInvoiceArray,
+  fxPayouts: fxPayoutArray,
   prcRecords: recordArray,
   evidenceDocuments: recordArray,
   importBatches: recordArray,

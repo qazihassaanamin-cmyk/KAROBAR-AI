@@ -1,4 +1,5 @@
-export type CurrencyCode = 'PKR' | 'USD'
+export type ForeignCurrencyCode = 'USD' | 'EUR' | 'GBP' | 'AED'
+export type CurrencyCode = 'PKR' | ForeignCurrencyCode
 export type RecordProvenance = 'demo' | 'manual' | 'imported' | 'calculated' | 'estimated' | 'projected'
 
 export interface BusinessProfile {
@@ -210,28 +211,35 @@ export interface FinancialObligation {
 export interface ExportInvoice {
   id: string
   reference: string
-  invoiceCurrency: 'USD'
+  invoiceCurrency: ForeignCurrencyCode
   invoiceAmountMinor: number
   invoiceDate: string
+  clientName?: string
   provider: string
   providerFeeMinor: number
+  providerFeeCurrency?: ForeignCurrencyCode
   netPayoutMinor: number
-  netPayoutCurrency: 'USD'
+  netPayoutCurrency: ForeignCurrencyCode
   referenceNumber?: string
   paymentDate?: string
+  payoutDate?: string
+  notes?: string
+  supportingDocumentReferences?: string[]
   provenance: 'demo' | 'manual' | 'imported'
 }
 
 export interface FXPayout {
   id: string
   exportInvoiceId: string
-  bankCreditMinor: number
+  bankCreditMinor?: number
   bankCreditCurrency: 'PKR'
-  receivedAt: string
-  benchmarkRateMinorPerUnit: number
-  realizedRateMinorPerUnit: number
-  benchmarkValueMinor: number
-  differenceAgainstBenchmarkMinor: number
+  receivedAt?: string
+  benchmarkRateMinorPerUnit?: number
+  benchmarkRateDate?: string
+  benchmarkRateSource?: string
+  realizedRateMinorPerUnit?: number
+  benchmarkValueMinor?: number
+  differenceAgainstBenchmarkMinor?: number
   providerReference?: string
   bankReference?: string
   provenance: 'demo' | 'manual' | 'imported'

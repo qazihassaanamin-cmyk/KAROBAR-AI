@@ -73,3 +73,31 @@
 - Missing categories are explicitly unavailable and excluded; remaining weights renormalize proportionally. The combined index is withheld unless at least three valid categories are available. Valid measured zeroes remain distinct from missing data.
 - Added strong/developing/needs-attention states, strengths and concerns, record improvement suggestions, data caveats and explicit non-credit-score disclaimer. The score is not persisted and does not change source records.
 - Added eleven Phase 7 automated tests covering all five category calculations, weights, unavailable/missing records, renormalization, exact-three and below-minimum behavior, zero values, settlement allocation integrity and clear explanations. Browser interaction, responsive review and both teammate approvals remain pending.
+
+## Phase 8 — FXTRACE
+
+- Activated the FXTRACE route as a manual foreign-payment tracker backed by the existing shared IndexedDB records.
+- Added editable USD, EUR, GBP and AED invoice records, same-currency provider fees, optional payout and PKR bank-credit details, benchmark rate/date/source, references, notes and supporting-document references.
+- Added pure validated calculations for net payout, realized rate, benchmark value and benchmark-minus-actual difference using cents/paisa and two-decimal displayed rates. Missing bank credits remain unavailable rather than becoming zero.
+- Added linked ePRC reference/status tracking. The fictional demo placeholder is explicit; KAROBAR IQ does not issue ePRCs or connect to banks, providers or regulators.
+- Added nine Phase 8 tests for demo arithmetic, supported/invalid currencies, invalid amounts/rates, missing bank credit, shared save/edit/delete behavior, duplicate invoice numbers and currency validation.
+- `npm run test`, `npm run lint` and `npm run build` pass. The production build reports a non-blocking large-chunk warning. Browser demo arithmetic and 320–1440px overflow checks passed; the user confirmed both teammate approvals. Full create/edit/save browser review was not independently confirmed in this session.
+
+## Phase 9 — Command Centre and Business Copilot
+
+- Upgraded the existing home Dashboard with shared-data summaries for dispatched order value, settlement reconciliation, cash forecast and upcoming events, stock warnings, profitability, Karobar Score and FXTRACE record counts. Existing data controls and module links remain in place.
+- Reused the verified domain calculations; added no dashboard-specific financial records or decorative charts. Added a committed-snapshot event and focus refresh so summaries update after shared data changes.
+- Added an optional server-backed Business Copilot explanation path for settlement, cash flow, profitability/break-even and readiness. User action is required; only allowlisted aggregate fields are forwarded, and AI output is labelled and never persisted.
+- Added local Node API and Vercel serverless handler. The key is read from ignored `.env.local` locally or server-side Vercel settings; no key is embedded in the repository or frontend. The exposed chat key was not used and must be rotated.
+- Added endpoint origin/schema/body/rate limits and explicit unavailable/provider-error states. Core business features remain usable without Copilot configuration.
+- Added six focused Vitest tests and five Node endpoint tests. Dashboard values/links and 320–1440px widths were checked in the browser; both teammate approvals were confirmed by the user. The live provider is not configured, and remaining browser regression is recorded in the Phase 10 QA entry below.
+
+## Phase 10 — Quality assurance and deployment preparation (in progress)
+
+- Fixed responsive table containment, narrow order-form columns and cash-flow chart scrolling; the previously observed page-level horizontal overflow is cleared across the tested module routes and widths.
+- Reset the settlement file input after selection so the same file can be selected again after cancelling an import preview.
+- Escaped user-controlled business, customer, invoice and line-description fields in the invoice print document. The print dialog/output itself has not been verified.
+- Added an accessible close control inside the mobile sidebar after testing showed the top-bar toggle is covered while the menu is open. Verified close-button, outside-click and route-change dismissal at 320px.
+- Added `vercel.json` with the Vite build command, `dist` output and SPA fallback; the Vercel deployment and `/api/copilot` runtime route have not been tested on a Vercel preview.
+- The final automated run passed 72 Vitest checks, five Node API checks, lint and production build. The build still reports a large JavaScript chunk advisory.
+- `npm audit --omit=dev` reports one high-severity `xlsx` advisory with no fix available. Live Copilot provider configuration and unrestricted public deployment remain unverified/not recommended.

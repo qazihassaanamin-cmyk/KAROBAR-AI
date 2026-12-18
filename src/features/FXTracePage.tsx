@@ -1,0 +1,341 @@
+import { useEffect, useMemo, useState } from 'react'
+import { AlertTriangle, ArrowDownToLine, ArrowUpRight, CircleHelp, FileText, Plus, Save, Trash2, X } from 'lucide-react'
+import { calculateFxPayout, FX_CURRENCIES } from '../domain/fxtrace'
+import { deleteFxRecord, saveFxRecord } from '../services/fxRepository'
+import type { FxRecordDraft } from '../services/fxRepository'
+import { getAllBusinessData } from '../services/database'
+import type { ExportInvoice, FXPayout, PRCRecord, SharedBusinessData } from '../types/data'
+
+interface FxForm {
+  id?: string
+  invoiceNumber: string
+  invoiceDate: string
+  clientName: string
+  invoiceCurrency: string
+  invoiceAmount: string
+  provider: string
+  providerFee: string
+  payoutDate: string
+  bankCredit: string
+  bankCreditDate: string
+  benchmarkRate: string
+  benchmarkRateDate: string
+  benchmarkRateSource: string
+  providerReference: string
+  bankReference: string
+  eprcReference: string
+  eprcStatus: PRCRecord['status']
+  eprcNote: string
+  notes: string
+  supportingDocumentReferences: string
+}
+
+const emptyForm = (): FxForm => ({
+  invoiceNumber: '',
+  invoiceDate: '',
+  clientName: '',
+  invoiceCurrency: 'USD',
+  invoiceAmount: '',
+  provider: '',
+  providerFee: '',
+  payoutDate: '',
+  bankCredit: '',
+  bankCreditDate: '',
+  benchmarkRate: '',
+  benchmarkRateDate: '',
+  benchmarkRateSource: '',
+  providerReference: '',
+  bankReference: '',
+  eprcReference: '',
+  eprcStatus: 'missing',
+  eprcNote: '',
+  notes: '',
+  supportingDocumentReferences: '',
+})
+
+const parseMinor = (value: string) => {
+  const parsed = Number(value)
+  return value.trim() && Number.isFinite(parsed) ? Math.round(parsed * 100) : Number.NaN
+}
+
+const parseOptionalMinor = (value: string) => value.trim() ? parseMinor(value) : null
+const formatInputAmount = (minor: number | undefined) => minor === undefined ? '' : (minor / 100).toFixed(2)
+const formatMoney = (currency: string, minor: number | null | undefined) => minor === null || minor === undefined
+  ? 'Unavailable'
+  : new Intl.NumberFormat('en-PK', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(minor / 100)
+const formatRate = (minor: number | null | undefined) => minor === null || minor === undefined ? 'Unavailable' : (minor / 100).toFixed(2)
+
+const prcLabels: Record<PRCRecord['status'], string> = {
+  demonstration_placeholder: 'Fictional demo placeholder',
+  not_official: 'Manual reference · not official',
+  documented: 'Reference recorded by user',
+  missing: 'Missing',
+}
+
+function formFromRecord(invoice: ExportInvoice, payout: FXPayout | undefined, prc: PRCRecord | undefined): FxForm {
+  return {
+    id: invoice.id,
+    invoiceNumber: invoice.reference,
+    invoiceDate: invoice.invoiceDate,
+    clientName: invoice.clientName ?? '',
+    invoiceCurrency: invoice.invoiceCurrency,
+    invoiceAmount: formatInputAmount(invoice.invoiceAmountMinor),
+    provider: invoice.provider,
+    providerFee: formatInputAmount(invoice.providerFeeMinor),
+    payoutDate: invoice.payoutDate ?? invoice.paymentDate ?? '',
+    bankCredit: formatInputAmount(payout?.bankCreditMinor),
+    bankCreditDate: payout?.receivedAt ?? '',
+    benchmarkRate: payout?.benchmarkRateMinorPerUnit === undefined ? '' : formatRate(payout.benchmarkRateMinorPerUnit),
+    benchmarkRateDate: payout?.benchmarkRateDate ?? '',
+    benchmarkRateSource: payout?.benchmarkRateSource ?? '',
+    providerReference: payout?.providerReference ?? invoice.referenceNumber ?? '',
+    bankReference: payout?.bankReference ?? '',
+    eprcReference: prc?.reference ?? '',
+    eprcStatus: prc?.status ?? 'missing',
+    eprcNote: prc?.note ?? '',
+    notes: invoice.notes ?? '',
+    supportingDocumentReferences: invoice.supportingDocumentReferences?.join(', ') ?? '',
+  }
+}
+
+function toDraft(form: FxForm): FxRecordDraft {
+  return {
+    id: form.id,
+    invoiceNumber: form.invoiceNumber,
+    invoiceDate: form.invoiceDate,
+    clientName: form.clientName,
+    invoiceCurrency: form.invoiceCurrency,
+    invoiceAmountMinor: parseMinor(form.invoiceAmount),
+    provider: form.provider,
+    providerFeeMinor: parseMinor(form.providerFee),
+    payoutDate: form.payoutDate,
+    bankCreditMinor: parseOptionalMinor(form.bankCredit),
+    bankCreditDate: form.bankCreditDate,
+    benchmarkRateMinorPerUnit: parseOptionalMinor(form.benchmarkRate),
+    benchmarkRateDate: form.benchmarkRateDate,
+    benchmarkRateSource: form.benchmarkRateSource,
+    providerReference: form.providerReference,
+    bankReference: form.bankReference,
+    eprcReference: form.eprcReference,
+    eprcStatus: form.eprcStatus,
+    eprcNote: form.eprcNote,
+    notes: form.notes,
+    supportingDocumentReferences: form.supportingDocumentReferences.split(',').map((reference) => reference.trim()).filter(Boolean),
+  }
+}
+
+function RecordSummary({ invoice, payout, prc, onEdit, onDelete }: {
+  invoice: ExportInvoice
+  payout?: FXPayout
+  prc?: PRCRecord
+  onEdit: () => void
+  onDelete: () => void
+}) {
+  const calculation = calculateFxPayout({
+    invoiceCurrency: invoice.invoiceCurrency,
+    invoiceAmountMinor: invoice.invoiceAmountMinor,
+    providerFeeMinor: invoice.providerFeeMinor,
+    bankCreditMinor: payout?.bankCreditMinor,
+    benchmarkRateMinorPerUnit: payout?.benchmarkRateMinorPerUnit,
+  })
+  const result = calculation.valid ? calculation.calculation : null
+
+  return (
+    <article className="fx-record-card">
+      <header className="fx-record-header">
+        <div>
+          <span className="section-kicker">{invoice.provenance === 'demo' ? 'FICTIONAL DEMO RECORD' : 'MANUALLY ENTERED RECORD'}</span>
+          <h3>{invoice.reference}</h3>
+          <p>{invoice.invoiceDate}{invoice.clientName ? ` · ${invoice.clientName}` : ''} · {invoice.provider}</p>
+        </div>
+        <div className="fx-record-actions">
+          <button className="secondary-button" type="button" onClick={onEdit}><FileText size={13} /> Edit</button>
+          <button className="secondary-button fx-delete-button" type="button" onClick={onDelete} aria-label={`Delete ${invoice.reference}`}><Trash2 size={13} /></button>
+        </div>
+      </header>
+
+      <div className="fx-journey" aria-label="Foreign payment stages">
+        <article><span>Gross invoice</span><strong>{formatMoney(invoice.invoiceCurrency, invoice.invoiceAmountMinor)}</strong><small>{invoice.invoiceCurrency} · invoice date {invoice.invoiceDate}</small></article>
+        <article><span>Provider fee</span><strong>− {formatMoney(invoice.providerFeeCurrency ?? invoice.invoiceCurrency, invoice.providerFeeMinor)}</strong><small>{invoice.provider}</small></article>
+        <article><span>Net payout</span><strong>{formatMoney(invoice.netPayoutCurrency, result?.netPayoutMinor ?? invoice.netPayoutMinor)}</strong><small>{invoice.payoutDate ?? invoice.paymentDate ? `Payout date ${invoice.payoutDate ?? invoice.paymentDate}` : 'Payout date not recorded'}</small></article>
+        <article><span>Pakistani bank credit</span><strong>{formatMoney('PKR', payout?.bankCreditMinor)}</strong><small>{payout?.receivedAt ? `Credit date ${payout.receivedAt}` : 'Awaiting bank credit details'}</small></article>
+      </div>
+
+      <div className="fx-comparison-grid">
+        <div><span>Realised rate</span><strong>{result?.realizedRateMinorPerUnit === null || !result ? 'Unavailable' : `${formatRate(result.realizedRateMinorPerUnit)} PKR/${invoice.invoiceCurrency}`}</strong><small>Bank credit ÷ net payout</small></div>
+        <div><span>Benchmark rate</span><strong>{payout?.benchmarkRateMinorPerUnit === undefined ? 'Unavailable' : `${formatRate(payout.benchmarkRateMinorPerUnit)} PKR/${invoice.invoiceCurrency}`}</strong><small>{payout?.benchmarkRateSource || 'User-provided benchmark'}{payout?.benchmarkRateDate ? ` · ${payout.benchmarkRateDate}` : ''}</small></div>
+        <div><span>Benchmark value</span><strong>{formatMoney('PKR', result?.benchmarkValueMinor)}</strong><small>Net payout × benchmark rate</small></div>
+        <div><span>Benchmark minus actual</span><strong>{formatMoney('PKR', result?.differenceAgainstBenchmarkMinor)}</strong><small>{result?.differenceAgainstBenchmarkMinor === null || result?.differenceAgainstBenchmarkMinor === undefined ? 'Needs both benchmark and bank credit' : result.differenceAgainstBenchmarkMinor > 0 ? 'Actual credit is below the entered benchmark value' : 'Compared with the entered benchmark; not a guaranteed gain or loss'}</small></div>
+      </div>
+
+      <footer className="fx-record-footer">
+        <span>Provider ref: {payout?.providerReference || 'Not recorded'}</span>
+        <span>Bank ref: {payout?.bankReference || 'Not recorded'}</span>
+        <span>ePRC: {prc ? prcLabels[prc.status] : 'Missing'}</span>
+      </footer>
+      {(invoice.notes || invoice.supportingDocumentReferences?.length || prc?.reference) && (
+        <div className="fx-notes">
+          {prc?.reference && <p><strong>ePRC reference:</strong> {prc.reference}</p>}
+          {invoice.supportingDocumentReferences?.length ? <p><strong>Supporting references:</strong> {invoice.supportingDocumentReferences.join(', ')}</p> : null}
+          {invoice.notes && <p><strong>Notes:</strong> {invoice.notes}</p>}
+          {prc?.note && <p><strong>Documentation note:</strong> {prc.note}</p>}
+        </div>
+      )}
+    </article>
+  )
+}
+
+export default function FXTracePage() {
+  const [data, setData] = useState<SharedBusinessData | null>(null)
+  const [form, setForm] = useState<FxForm | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [status, setStatus] = useState('')
+
+  useEffect(() => {
+    let active = true
+    void getAllBusinessData().then((businessData) => {
+      if (active) setData(businessData)
+    }).catch((reason: unknown) => {
+      if (active) setError(reason instanceof Error ? reason.message : 'Shared business records could not be loaded.')
+    }).finally(() => {
+      if (active) setLoading(false)
+    })
+    return () => { active = false }
+  }, [])
+
+  const draft = useMemo(() => form ? toDraft(form) : null, [form])
+  const calculation = useMemo(() => draft ? calculateFxPayout({
+    invoiceCurrency: draft.invoiceCurrency,
+    invoiceAmountMinor: draft.invoiceAmountMinor,
+    providerFeeMinor: draft.providerFeeMinor,
+    bankCreditMinor: draft.bankCreditMinor,
+    benchmarkRateMinorPerUnit: draft.benchmarkRateMinorPerUnit,
+  }) : null, [draft])
+
+  if (loading) return <div className="page-content fxtrace-page"><p className="empty-copy">Loading shared foreign invoice and payout records…</p></div>
+  if (error && !data) return <div className="page-content fxtrace-page"><div className="data-status" role="alert"><AlertTriangle size={16} />{error}</div></div>
+  if (!data) return <div className="page-content fxtrace-page"><div className="data-status" role="alert">Shared business records are unavailable.</div></div>
+
+  const business = data.businessProfiles[0]
+  const startNew = () => {
+    setError('')
+    setStatus('')
+    setForm(emptyForm())
+  }
+  const edit = (invoice: ExportInvoice) => {
+    setError('')
+    setStatus('')
+    setForm(formFromRecord(invoice, data.fxPayouts.find((payout) => payout.exportInvoiceId === invoice.id), data.prcRecords.find((record) => record.exportInvoiceId === invoice.id)))
+  }
+  const cancel = () => {
+    setForm(null)
+    setError('')
+  }
+  const save = async () => {
+    if (!draft) return
+    setSaving(true)
+    setError('')
+    try {
+      setData(await saveFxRecord(draft))
+      setForm(null)
+      setStatus('FX invoice and its current payout/documentation details were saved to shared business records.')
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'The FX record could not be saved.')
+    } finally {
+      setSaving(false)
+    }
+  }
+  const remove = async (invoice: ExportInvoice) => {
+    if (!window.confirm(`Remove FX invoice ${invoice.reference} and its linked payout and ePRC register entry?`)) return
+    setError('')
+    setStatus('')
+    try {
+      setData(await deleteFxRecord(invoice.id))
+      if (form?.id === invoice.id) setForm(null)
+      setStatus(`FX invoice ${invoice.reference} and its linked records were removed.`)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'The FX record could not be removed.')
+    }
+  }
+
+  const updateForm = (patch: Partial<FxForm>) => setForm((current) => current ? { ...current, ...patch } : current)
+  const invoices = [...data.exportInvoices].sort((a, b) => b.invoiceDate.localeCompare(a.invoiceDate))
+
+  if (!business) {
+    return <div className="page-content fxtrace-page"><div className="cash-empty-state"><CircleHelp size={22} /><h2>Load a business to start tracking</h2><p>FXTRACE saves invoices, payouts and documentation references in the shared business record. Load the fictional demo or restore a business backup from Dashboard.</p></div></div>
+  }
+
+  return (
+    <div className="page-content fxtrace-page">
+      <div className="page-heading">
+        <div><div className="eyebrow"><span className="eyebrow-line" />PHASE 8 · MANUAL FOREIGN-PAYMENT TRACKING</div><h1>FXTRACE</h1><p className="page-description">Follow foreign invoice value through provider fees to the Pakistani bank credit for {business.name}.</p></div>
+        <span className="preview-badge"><span />Manual records · no live connections</span>
+      </div>
+
+      <section className="fx-disclaimer"><CircleHelp size={15} /><p>Track only information you enter. KAROBAR IQ does not connect to banks, providers or regulators and does not issue ePRCs. Benchmark comparisons use your entered rate and are illustrative, not official or guaranteed.</p></section>
+
+      {status && <div className="data-status fx-status" role="status">{status}</div>}
+      {error && <div className="data-status fx-error" role="alert"><AlertTriangle size={15} />{error}</div>}
+
+      <section className="fx-records-section" aria-labelledby="fx-records-title">
+        <div className="sales-section-header">
+          <div><span className="section-kicker">SHARED FOREIGN INVOICE RECORDS</span><h2 id="fx-records-title">Payment journey</h2></div>
+          {!form && <button className="button-primary" type="button" onClick={startNew}><Plus size={14} /> Add FX invoice</button>}
+        </div>
+
+        {form && (
+          <section className="fx-editor" aria-labelledby="fx-editor-title">
+            <header className="sales-section-header"><div><span className="section-kicker">{form.id ? 'EDIT SHARED RECORD' : 'NEW SHARED RECORD'}</span><h2 id="fx-editor-title">{form.id ? 'Review foreign payment details' : 'Record a foreign invoice'}</h2></div><button className="secondary-button" type="button" onClick={cancel}><X size={13} /> Cancel</button></header>
+            <div className="fx-form-grid">
+              <label>Foreign invoice number<input required value={form.invoiceNumber} onChange={(event) => updateForm({ invoiceNumber: event.target.value })} /></label>
+              <label>Invoice date<input required type="date" value={form.invoiceDate} onChange={(event) => updateForm({ invoiceDate: event.target.value })} /></label>
+              <label>Foreign client <span className="fx-optional">(optional)</span><input value={form.clientName} onChange={(event) => updateForm({ clientName: event.target.value })} /></label>
+              <label>Invoice currency<select value={form.invoiceCurrency} onChange={(event) => updateForm({ invoiceCurrency: event.target.value })}>{FX_CURRENCIES.map((currency) => <option value={currency} key={currency}>{currency}</option>)}</select></label>
+              <label>Gross invoice amount ({form.invoiceCurrency})<input required type="number" min="0.01" step="0.01" value={form.invoiceAmount} onChange={(event) => updateForm({ invoiceAmount: event.target.value })} /></label>
+              <label>Payment provider<input required value={form.provider} onChange={(event) => updateForm({ provider: event.target.value })} /></label>
+              <label>Provider fee ({form.invoiceCurrency})<input required type="number" min="0" step="0.01" value={form.providerFee} onChange={(event) => updateForm({ providerFee: event.target.value })} /></label>
+              <label>Payout date <span className="fx-optional">(optional)</span><input type="date" value={form.payoutDate} onChange={(event) => updateForm({ payoutDate: event.target.value })} /></label>
+              <label>Provider reference <span className="fx-optional">(optional)</span><input value={form.providerReference} onChange={(event) => updateForm({ providerReference: event.target.value })} /></label>
+              <label>Pakistani bank credit (PKR) <span className="fx-optional">(leave blank until received)</span><input type="number" min="0" step="0.01" value={form.bankCredit} onChange={(event) => updateForm({ bankCredit: event.target.value })} /></label>
+              <label>Bank credit date <span className="fx-optional">(required with credit)</span><input type="date" value={form.bankCreditDate} onChange={(event) => updateForm({ bankCreditDate: event.target.value })} /></label>
+              <label>Bank reference <span className="fx-optional">(optional)</span><input value={form.bankReference} onChange={(event) => updateForm({ bankReference: event.target.value })} /></label>
+              <label>Benchmark rate (PKR per 1 {form.invoiceCurrency}) <span className="fx-optional">(optional)</span><input type="number" min="0.01" step="0.01" value={form.benchmarkRate} onChange={(event) => updateForm({ benchmarkRate: event.target.value })} /></label>
+              <label>Benchmark date <span className="fx-optional">(optional)</span><input type="date" value={form.benchmarkRateDate} onChange={(event) => updateForm({ benchmarkRateDate: event.target.value })} /></label>
+              <label>Benchmark source <span className="fx-optional">(user-entered)</span><input value={form.benchmarkRateSource} onChange={(event) => updateForm({ benchmarkRateSource: event.target.value })} /></label>
+              <label>ePRC reference <span className="fx-optional">(manual tracking only)</span><input value={form.eprcReference} onChange={(event) => updateForm({ eprcReference: event.target.value })} /></label>
+              <label>ePRC documentation status<select value={form.eprcStatus} onChange={(event) => updateForm({ eprcStatus: event.target.value as PRCRecord['status'] })}><option value="missing">Missing</option><option value="documented">Reference recorded by user</option><option value="not_official">Not official</option><option value="demonstration_placeholder">Fictional demo placeholder</option></select></label>
+              <label>Documentation note <span className="fx-optional">(optional)</span><input value={form.eprcNote} onChange={(event) => updateForm({ eprcNote: event.target.value })} /></label>
+              <label className="fx-field-wide">Supporting document references <span className="fx-optional">(comma-separated, optional)</span><input value={form.supportingDocumentReferences} onChange={(event) => updateForm({ supportingDocumentReferences: event.target.value })} /></label>
+              <label className="fx-field-wide">Notes <span className="fx-optional">(optional)</span><textarea rows={3} value={form.notes} onChange={(event) => updateForm({ notes: event.target.value })} /></label>
+            </div>
+
+            <div className="fx-live-calculation" aria-live="polite">
+              <div><span>Net payout</span><strong>{calculation?.valid ? formatMoney(form.invoiceCurrency, calculation.calculation.netPayoutMinor) : 'Enter a valid invoice and fee'}</strong><small>Gross invoice − provider fee</small></div>
+              <div><span>Realised rate</span><strong>{calculation?.valid && calculation.calculation.realizedRateMinorPerUnit !== null ? `${formatRate(calculation.calculation.realizedRateMinorPerUnit)} PKR/${form.invoiceCurrency}` : 'Unavailable'}</strong><small>Requires a bank credit and positive net payout</small></div>
+              <div><span>Benchmark value</span><strong>{formatMoney('PKR', calculation?.valid ? calculation.calculation.benchmarkValueMinor : null)}</strong><small>Net payout × benchmark rate</small></div>
+              <div><span>Benchmark minus actual</span><strong>{formatMoney('PKR', calculation?.valid ? calculation.calculation.differenceAgainstBenchmarkMinor : null)}</strong><small>Requires both a benchmark and bank credit</small></div>
+            </div>
+            {calculation && !calculation.valid && (form.invoiceAmount.trim() || form.providerFee.trim() || form.bankCredit.trim() || form.benchmarkRate.trim()) && <p className="fx-calculation-error" role="status">{calculation.error}</p>}
+            <div className="form-actions"><button className="button-primary" type="button" onClick={() => void save()} disabled={saving}><Save size={13} /> {saving ? 'Saving…' : 'Save FX record'}</button></div>
+          </section>
+        )}
+
+        {invoices.length ? <div className="fx-record-list">{invoices.map((invoice) => (
+          <RecordSummary
+            invoice={invoice}
+            payout={data.fxPayouts.find((record) => record.exportInvoiceId === invoice.id)}
+            prc={data.prcRecords.find((record) => record.exportInvoiceId === invoice.id)}
+            onEdit={() => edit(invoice)}
+            onDelete={() => void remove(invoice)}
+            key={invoice.id}
+          />
+        ))}</div> : !form ? (
+          <div className="fx-empty-state"><ArrowDownToLine size={20} /><strong>No foreign invoices recorded</strong><p>Add an invoice to follow fees, payout, bank credit and manually tracked documentation. Nothing is imported or fabricated automatically.</p><button className="secondary-button" type="button" onClick={startNew}><Plus size={13} /> Add first FX invoice</button></div>
+        ) : null}
+      </section>
+      <p className="fx-footnote"><ArrowUpRight size={13} /> Monetary values use cents/paisa. Rates are stored and shown to two decimal places. FXTRACE is a manual record-keeping aid, not an official banking or regulatory integration.</p>
+    </div>
+  )
+}

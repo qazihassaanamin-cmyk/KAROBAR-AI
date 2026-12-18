@@ -178,6 +178,17 @@ function OrderForm({ data, onCancel, onSave }: { data: SharedBusinessData; onCan
   </form>
 }
 
+const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (character) => {
+  switch (character) {
+    case '&': return '&amp;'
+    case '<': return '&lt;'
+    case '>': return '&gt;'
+    case '"': return '&quot;'
+    case "'": return '&#39;'
+    default: return character
+  }
+})
+
 function printInvoice(invoice: Invoice, data: SharedBusinessData) {
   const business = data.businessProfiles[0]
   const order = data.orders.find((item) => item.id === invoice.orderId)
@@ -185,7 +196,7 @@ function printInvoice(invoice: Invoice, data: SharedBusinessData) {
   const lines = data.invoiceLines.filter((line) => line.invoiceId === invoice.id)
   const printWindow = window.open('', '_blank', 'width=800,height=700')
   if (!printWindow) return
-  printWindow.document.write(`<html><head><title>${invoice.invoiceNumber}</title><style>body{font-family:Arial,sans-serif;color:#17241f;padding:36px}h1{font-size:28px}table{width:100%;border-collapse:collapse;margin-top:24px}th,td{border-bottom:1px solid #ddd;padding:10px;text-align:left}tfoot td{font-weight:bold}.status{margin-top:20px}</style></head><body><h1>${business?.name ?? 'KAROBAR IQ'}</h1><p>Pakistan · Fictional demonstration business</p><h2>Invoice ${invoice.invoiceNumber}</h2><p>Customer: ${customer?.displayName ?? 'Not specified'}${customer?.phone ? `<br>Phone: ${customer.phone}` : ''}${customer?.email ? `<br>Email: ${customer.email}` : ''}<br>Issue date: ${invoice.issueDate}<br>Status: ${invoice.status}</p><table><thead><tr><th>Description</th><th>Qty</th><th>Unit</th><th>Total</th></tr></thead><tbody>${lines.map((line) => `<tr><td>${line.description}</td><td>${line.quantity}</td><td>PKR ${(line.unitPriceMinor / 100).toFixed(2)}</td><td>PKR ${(line.lineTotalMinor / 100).toFixed(2)}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="3">Shipping</td><td>PKR ${(invoice.shippingMinor / 100).toFixed(2)}</td></tr><tr><td colspan="3">Manually entered tax</td><td>PKR ${(invoice.manualTaxMinor / 100).toFixed(2)}</td></tr><tr><td colspan="3">Invoice total</td><td>PKR ${(invoice.totalMinor / 100).toFixed(2)}</td></tr><tr><td colspan="3">Paid</td><td>PKR ${(invoice.paidMinor / 100).toFixed(2)}</td></tr><tr><td colspan="3">Balance</td><td>PKR ${((invoice.totalMinor - invoice.paidMinor) / 100).toFixed(2)}</td></tr></tfoot></table><p class="status">Invoice status: ${invoice.status}. This is a manually created invoice record, not official tax documentation. It is not proof of payment.</p></body></html>`)
+  printWindow.document.write(`<html><head><title>${escapeHtml(invoice.invoiceNumber)}</title><style>body{font-family:Arial,sans-serif;color:#17241f;padding:36px}h1{font-size:28px}table{width:100%;border-collapse:collapse;margin-top:24px}th,td{border-bottom:1px solid #ddd;padding:10px;text-align:left}tfoot td{font-weight:bold}.status{margin-top:20px}</style></head><body><h1>${escapeHtml(business?.name ?? 'KAROBAR IQ')}</h1><p>Pakistan · Fictional demonstration business</p><h2>Invoice ${escapeHtml(invoice.invoiceNumber)}</h2><p>Customer: ${escapeHtml(customer?.displayName ?? 'Not specified')}${customer?.phone ? `<br>Phone: ${escapeHtml(customer.phone)}` : ''}${customer?.email ? `<br>Email: ${escapeHtml(customer.email)}` : ''}<br>Issue date: ${escapeHtml(invoice.issueDate)}<br>Status: ${escapeHtml(invoice.status)}</p><table><thead><tr><th>Description</th><th>Qty</th><th>Unit</th><th>Total</th></tr></thead><tbody>${lines.map((line) => `<tr><td>${escapeHtml(line.description)}</td><td>${line.quantity}</td><td>PKR ${(line.unitPriceMinor / 100).toFixed(2)}</td><td>PKR ${(line.lineTotalMinor / 100).toFixed(2)}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="3">Shipping</td><td>PKR ${(invoice.shippingMinor / 100).toFixed(2)}</td></tr><tr><td colspan="3">Manually entered tax</td><td>PKR ${(invoice.manualTaxMinor / 100).toFixed(2)}</td></tr><tr><td colspan="3">Invoice total</td><td>PKR ${(invoice.totalMinor / 100).toFixed(2)}</td></tr><tr><td colspan="3">Paid</td><td>PKR ${(invoice.paidMinor / 100).toFixed(2)}</td></tr><tr><td colspan="3">Balance</td><td>PKR ${((invoice.totalMinor - invoice.paidMinor) / 100).toFixed(2)}</td></tr></tfoot></table><p class="status">Invoice status: ${escapeHtml(invoice.status)}. This is a manually created invoice record, not official tax documentation. It is not proof of payment.</p></body></html>`)
   printWindow.document.close()
   printWindow.focus()
   printWindow.print()

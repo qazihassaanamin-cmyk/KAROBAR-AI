@@ -5,6 +5,7 @@ import { validateSharedBusinessData } from './backup'
 
 export const DATABASE_NAME = 'karobar-iq'
 export const DATABASE_VERSION = 2
+export const BUSINESS_DATA_UPDATED_EVENT = 'karobar-business-data-updated'
 
 export const STORE_NAMES = [
   'businessProfiles', 'customers', 'products', 'productCostHistory', 'stockMovements',
@@ -73,6 +74,9 @@ export async function replaceAllBusinessData(data: SharedBusinessData): Promise<
 
   await transaction.done
   database.close()
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(BUSINESS_DATA_UPDATED_EVENT))
+  }
 }
 
 export async function getAllBusinessData(): Promise<SharedBusinessData> {

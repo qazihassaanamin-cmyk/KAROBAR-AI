@@ -37,7 +37,7 @@ At each phase, run relevant automated checks and manually inspect the browser. B
 
 ### Profitability
 - Weighted price 3,500; weighted variable cost 2,050; weighted contribution 1,450; margin ≈41.43%.
-- Fixed monthly costs 130,000; break-even ≈89.66 equivalent / ceil 90; 45/27/18 mix produces revenue 315,000 and operating profit 500.
+- Fixed monthly costs 130,000; break-even ≈89.66 equivalent / ceil 90; break-even revenue ≈PKR 313,793.10; 45/27/18 mix produces revenue 315,000 and operating profit 500.
 - Target profit 100,000: 159 theoretical equivalent units; exact mix uses 160 whole items and yields profit 102,000.
 - Validate zero/negative inputs, mix totals, rounding and divide-by-zero safely.
 - What-if product selection, prices, costs, sales mix, fixed expenses and target profit compare against the untouched baseline; edits do not persist to shared records.
@@ -51,8 +51,30 @@ At each phase, run relevant automated checks and manually inspect the browser. B
 - Receivables tests use outstanding invoice/obligation values, exclude settled balances, and prevent linked invoice and obligation double-counting. Empty shared data makes all unsupported components unavailable with explicit improvement guidance.
 - Confirm unavailable areas explain why they are omitted and show useful record-improvement guidance. Confirm the page says it is not an official credit score or an eligibility prediction.
 - Browser review: load the Ahsan demo, verify all five weights and visible evidence; remove one category's source records and confirm it is unavailable while remaining weights total 100%; remove enough data to leave fewer than three valid categories and confirm no index is shown; test a valid zero score; check narrow/mobile layout and keyboard access.
-- FX: USD 1,000 − 25 = USD 975; PKR 270,000 / 975 ≈ 276.92; benchmark PKR 273,000; comparison PKR 3,000 and properly caveated.
+- FXTRACE: USD 1,000 − USD 25 = USD 975; PKR 270,000 / USD 975 ≈ PKR 276.92/USD; benchmark value PKR 273,000; benchmark-minus-actual PKR 3,000 with a clear illustrative caveat.
 - No ePRC is represented as officially issued.
+
+### Phase 8 FXTRACE tests
+
+- Pure calculation tests verify gross less fee, net payout, realized rate, benchmark value and benchmark-minus-actual difference with minor-unit rounding.
+- Test USD demo values and supported EUR, GBP and AED invoice currencies; reject unsupported currencies, invalid/non-positive invoice amounts, negative fees, fees that eliminate the payout, negative bank credits and non-positive benchmark rates.
+- Save an invoice before bank credit: net payout remains available while realized rate and benchmark difference are explicitly unavailable. A benchmark value may be shown without implying a bank receipt.
+- Validate dates and currency fields at the repository/backup boundary. Test provider fee currency consistency and reject duplicate invoice numbers.
+- Create, reload, edit and remove a shared FX invoice; verify linked payout and ePRC register records are kept in sync and unrelated shared records are preserved.
+- Review all payment journey stages, dates, currency labels, provider/bank references, notes, supporting-document references and editable ePRC status. Confirm the fictional placeholder is clearly labelled and no issuance or integration is claimed.
+- Browser review: load the demo, verify USD 1,000 / USD 25 / USD 975 / PKR 270,000 / PKR 276.92 per USD / PKR 273,000 / PKR 3,000; create an invoice without bank credit; edit/save it after receipt; inspect validation and empty states, keyboard access and 320/360/390/430/768/1024/1440px layouts.
+
+### Phase 9 Command Centre and Copilot tests
+
+- Verify dispatched order totals, settlement reconciliation, cash forecast, readiness score, profitability, stock warnings, upcoming movements and FXTRACE counts against their shared records and existing domain functions.
+- Verify incomplete/empty data produces unavailable or empty states rather than fabricated values. Cross-currency payout amounts must remain counts unless a currency is explicitly displayed.
+- Follow every overview link and confirm it opens the owning module. Update a shared record, return to Dashboard or focus the Dashboard tab, and confirm the summary refreshes.
+- Check narrow widths (320/360/390/430px), tablet and desktop for overflow, clipped labels, readable values and operable keyboard controls.
+- With no API key or API process, confirm the status explains Copilot is unavailable while every non-AI feature still works. Production build must not require a key.
+- Verify Copilot sends a request only after the user clicks Explain. Inspect the normalized server request and confirm it contains only the chosen topic’s allowlisted aggregate fields—no customer contact data, names, notes, raw files, statements or credentials.
+- Test API status, unsupported topic/schema rejection, oversized request rejection, disallowed/missing Origin, provider failure/timeout and a successful mocked provider response. Confirm output is visibly labelled AI-generated and never persisted to shared records.
+- Confirm the key is read from `.env.local` locally or server-only Vercel environment configuration, `.env.local` is ignored, no `VITE_` secret is used, and the built frontend contains no configured credential.
+- For a public Vercel deployment, set `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, and the exact `COPILOT_ALLOWED_ORIGINS` server-side; add deployment access controls or authenticated rate limiting before broad public use.
 
 ## Import tests (Phase 4)
 
@@ -64,7 +86,7 @@ Test invoice totals (lines, discount, shipping, manual tax), statuses and partia
 
 ## AI (optional)
 
-With provider absent, core flows still work. Verify the prompt context contains only minimal summaries, no private/customer raw data. Model cannot mutate records; unsupported questions return uncertainty, not fabricated facts.
+With the provider absent, core flows still work. Verify the prompt context contains only minimal summaries, no private/customer raw data. Model cannot mutate records; unsupported questions return uncertainty, not fabricated facts. API credentials are server-only and never part of the prompt or frontend build.
 
 ## Phase 2 shared data tests
 
@@ -129,3 +151,35 @@ Vitest currently checks product creation/editing and stock adjustment, customer 
 - Change product selection, price, each variable cost and mix; inspect normalization notice and baseline/what-if comparison.
 - Edit each fixed expense, target profit and planned units; verify margin of safety and illustrative operating profit recalculate.
 - Reset to demo values and confirm shared product/expense records remain unchanged; check keyboard controls and responsive layouts.
+
+## Phase 10 QA record
+
+### Automated checks run
+
+- `npm run test`: passed, 72 Vitest tests and 5 Node API tests.
+- `npm run lint`: passed.
+- `npm run build`: passed. Vite emitted a non-blocking warning for the 868.49 kB minified JavaScript chunk (269.82 kB gzip).
+- `npm audit --omit=dev`: did not pass cleanly; one high-severity `xlsx` advisory reports prototype pollution and regular-expression denial of service, with no fix available.
+- Frontend/build scan found no embedded OpenRouter-style key or `VITE_*` key/token/secret variable. `.env.local` is ignored. Copilot status endpoint returned `available: false` without server credentials.
+- `vercel.json` parses and specifies `npm run build`, `dist`, and a single-page-app fallback. No Vercel deployment or live Function test was performed.
+
+### Browser checks completed
+
+- Browser QA used an isolated `127.0.0.1:5174` origin so test writes did not touch the existing `localhost:5173` data.
+- Dashboard empty/demo states, module deep routes, all four Command Centre metric links and a settlement summary link were reviewed. Demo summaries included dispatched order value PKR 15,500, forecast close PKR 80,250, settlement difference PKR 750 and Karobar Score 77.
+- Baseline Settlement Detective values were checked: expected PKR 14,750, courier PKR 14,250, bank PKR 14,000, deduction PKR 500, outstanding PKR 250 and total difference PKR 750.
+- Cash Flow Radar showed baseline PKR 80,250 and changed/stress close PKR 68,250.
+- Sales & Inventory product/customer/order workflows were exercised; a confirmed order was dispatched and stock reduced once. A draft invoice for PKR 2,400 was created.
+- CSV, XLSX and XLS import preview/confirmation workflows were exercised. Re-selecting the same CSV after cancelling its preview worked.
+- FXTRACE demo arithmetic showed USD 1,000 gross, USD 25 fee, USD 975 net, PKR 270,000 credit, approximately PKR 276.92/USD realized rate, PKR 273,000 benchmark value and PKR 3,000 difference. A QA FX record was edited and remained after refresh.
+- Seven app routes were measured at 320, 360, 390, 430, 768, 1024 and 1440px; no page-level horizontal overflow was observed. The order editor at 320px and horizontal scrolling of the cash-flow chart were also checked.
+- At 320px, the sidebar close button, clicking outside the open sidebar, and navigation from the open menu were tested. A close button was added inside the mobile sidebar after the original menu toggle proved covered while open. All buttons on the seven reviewed routes had an accessible text or label.
+- Export generated a valid version-2 JSON backup; restoring it recovered the QA snapshot (4 products, 2 customers, 4 orders, 5 bank records). Reset then restored the fixed demo snapshot (3 products, 1 customer, 3 orders, 2 bank records). The existing `localhost:5173` browser data was not modified.
+
+### Not verified or still unresolved
+
+- Invoice print popup/output did not open reliably in browser automation; printing and save-as-PDF remain unverified.
+- Dashboard refresh after an underlying record mutation was not explicitly retested. Full keyboard-only navigation, screen-reader behavior, and invoice print popup/output remain unverified.
+- Live Copilot provider behavior is untested because no API key is configured. The core app and local API status work with Copilot unavailable.
+- Vercel preview/deployment, production environment configuration, and serverless route execution remain untested. Configure access controls before broad public use; the app has no user sign-in and the endpoint rate limit is best-effort.
+- The high-severity spreadsheet dependency advisory and large-bundle build warning remain open.

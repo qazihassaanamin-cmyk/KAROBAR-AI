@@ -2,7 +2,7 @@
 
 ## Current foundation (Phase 1)
 
-React + TypeScript + Vite client application. React Router provides Dashboard and six module routes; Tailwind CSS is available alongside the small custom CSS layer, and Lucide React supplies interface icons. Phase 1 establishes documentation and a responsive navigation/page shell only. Module routes contain honest planned-scope states. No module calculations, persistence, real integrations, or backend are implied by this preview.
+React + TypeScript + Vite client application. React Router provides the home Command Centre and six module routes; Tailwind CSS is available alongside the custom CSS layer, and Lucide React supplies interface icons. The client uses IndexedDB for the shared business snapshot. Phase 9 adds a small Node development API and a Vercel serverless handler for optional Business Copilot explanations; neither handles financial persistence or calculations.
 
 ## Target architecture by phase
 
@@ -15,6 +15,8 @@ React + TypeScript + Vite client application. React Router provides Dashboard an
 - `src/types/`: shared domain types.
 - `src/utils/`: formatting and generic helpers.
 - `src/tests/`: cross-feature tests.
+- `api/`: Vercel serverless API handlers; credentials remain in server environment variables.
+- `server/`: local development API adapter and provider request validation.
 - `docs/`: product and engineering decisions.
 
 Folder names are a guide, not a reason to create empty scaffolding. Keep business calculations pure and testable, independent of React rendering and browser storage.
@@ -37,7 +39,13 @@ Select file → parse CSV/XLSX → validate headers/types/currency/date → prev
 
 ## AI boundary (optional Phase 9)
 
-A provider adapter may be added behind a service boundary. It receives only the minimum aggregated, anonymized context needed for a user question. Verified domain outputs are passed in; model output never writes financial truth or executes transactions. Core app behavior is independent of provider availability; no API secrets in browser code.
+The browser calls `/api/copilot` only after a user requests an explanation. The client builds an allowlisted aggregate from the existing domain results; the endpoint validates the topic and fields and drops unknown properties before calling OpenRouter. No customer fields, notes, raw files, statements, or credential values enter the model context. Responses are labelled AI-generated and are never persisted or used to update records. The model is instructed not to recalculate or invent financial facts; verified domain outputs remain authoritative.
+
+Local development runs `server/copilot.mjs` on loopback and Vite proxies `/api` to it. It reads `OPENROUTER_API_KEY` from the ignored `.env.local`; the key is not a Vite variable and is never returned to the browser. Vercel deploys `api/copilot.js` as a serverless function and reads the key from a server-only Vercel environment variable. The endpoint requires an allowed `Origin`, limits the request body and response length, and applies a best-effort per-process request limit. A public deployment should also use Vercel access controls or add authenticated user-level rate limiting before broad release; the app currently has no user authentication.
+
+The root `vercel.json` configures `npm run build`, Vite's `dist` output, and an SPA fallback for client-side routes. Vercel gives project files and functions precedence over rewrite rules, so `/api/copilot` remains the serverless handler. This configuration has not been verified by a Vercel deployment.
+
+If no key, allowed origin, server, or provider is available, Copilot reports that state and all non-AI features continue to work. A user must explicitly click Explain; no financial summaries are sent automatically.
 
 ## Quality boundaries
 
@@ -78,3 +86,19 @@ PapaParse handles CSV matrices and SheetJS Community Edition handles `.xlsx` and
 ## Implemented Phase 7 readiness-score architecture
 
 `src/domain/readinessScore.ts` calculates the five documented 0–100 indicators as a pure function of the shared `SharedBusinessData` snapshot. It records category availability separately from score value (so a valid zero is distinct from missing data), requires three valid categories for an overall index, and redistributes original weights over only available categories. The score is not persisted. `src/features/KarobarScorePage.tsx` shows category weights, applied weights, formulas in plain language, record evidence, unavailable reasons, improvement suggestions and the non-credit-score disclaimer. Per-category formulas, inputs and limitations are specified in DATA_DICTIONARY.md and tested under `src/tests/phase7.test.ts`.
+
+## Implemented Phase 8 FXTRACE architecture
+
+`src/domain/fxtrace.ts` contains pure FX validation and calculations. It accepts only the supported foreign invoice currencies USD, EUR, GBP and AED; all have two decimal minor units in this phase. Provider fees are recorded in the invoice currency. Rates are stored as integer PKR paisa per one foreign-currency unit. Net payout is gross less fee; realized rate, benchmark value and benchmark-minus-actual difference are calculated only from the corresponding recorded values and rounded to the nearest minor unit.
+
+`src/services/fxRepository.ts` saves and removes invoices, payouts and manual ePRC register entries within the existing `SharedBusinessData` snapshot and IndexedDB stores. No FX-specific database or invented financial inputs are introduced. A missing bank credit remains absent and results in unavailable realized-rate and difference values. Supporting-document references and notes are stored with the shared invoice record; any ePRC status/reference is user-maintained and is never represented as officially issued.
+
+`src/features/FXTracePage.tsx` provides the manual payment journey, live calculation preview, missing-data labels and create/edit/delete controls. It displays gross, fee, net payout, bank credit, user-provided benchmark, references and documentation status. The route makes no external banking, provider or regulatory calls. Currency and record validation are covered by the Phase 8 domain/repository tests; the shared backup schema allows the four supported FX currencies while retaining the narrower currency rules for other business records.
+
+## Phase 9 Command Centre and Copilot
+
+`src/domain/commandCentre.ts` composes dashboard summaries from the shared snapshot and existing settlement, cash-flow, profitability and readiness domain functions. Dispatched order totals, reorder-threshold stock warnings, scheduled forecast events and FXTRACE invoice/payout counts are derived from saved records. Summary links return users to the module that owns the underlying data. No dashboard-specific financial values or chart data are stored.
+
+`replaceAllBusinessData` emits a same-tab update event only after a successful IndexedDB transaction. The home Dashboard also reloads on browser focus, so module mutations and re-entry display a current snapshot. The event is not used as a financial persistence boundary.
+
+The Copilot context builder sends only the selected topic's fixed numeric fields/component statuses. The server filters those fields again and sends the minimal JSON summary with a constrained prompt to OpenRouter. The credential is read only by the server runtime from `.env.local` locally or Vercel server environment variables after deployment; `.env.local` is ignored and `.env.example` contains placeholders only. Provider availability or model output cannot block or change financial features.

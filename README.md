@@ -8,33 +8,43 @@ The first demonstration is **Ahsan Clothing Store**, a fictional Pakistani onlin
 
 ## Important limitations
 
-This is not a bank, payment gateway, real courier/bank integration, lending or loan-approval platform, official credit-rating agency, tax-filing system, official ePRC issuer, or replacement for an accountant. The hackathon workflow is manual/spreadsheet-based. Phases 2–7 are implemented locally, including shared IndexedDB data, sales/inventory, imports/reconciliation, cash-flow planning, profitability analysis and an explainable readiness index. Later modules, AI and integrations remain planned. Browser storage does not synchronize between devices.
+This is not a bank, payment gateway, real courier/bank integration, lending or loan-approval platform, official credit-rating agency, tax-filing system, official ePRC issuer, or replacement for an accountant. The hackathon workflow is manual/spreadsheet-based. Phases 2–9 are implemented locally, including shared IndexedDB data, sales/inventory, imports/reconciliation, cash-flow planning, profitability analysis, an explainable readiness index, FXTRACE, the Command Centre and an optional server-backed explanation feature. Browser storage does not synchronize between devices.
 
 ## Tech stack
 
-Currently installed: React, TypeScript, Vite, Tailwind CSS, React Router, Lucide React, IndexedDB through `idb`, Zod, PapaParse, SheetJS Community Edition and Vitest. GitHub collaboration and Vercel deployment remain project processes. Dependencies are introduced only when needed. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Currently installed: React, TypeScript, Vite, Tailwind CSS, React Router, Lucide React, IndexedDB through `idb`, Zod, PapaParse, SheetJS Community Edition, Vitest, `dotenv` for the local server environment and `concurrently` for the development app/API processes. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Current Phase 3 interface
+## Sales and inventory
 
 The Dashboard and Sales & Inventory route are active. Products, customers, orders and invoices can be created and edited in the browser and saved to the shared IndexedDB data model. Stock reservation, dispatch, cancellation release, sellable returns and damaged returns follow source-keyed stock movements. Invoice creation does not change stock or mark an invoice paid; payments are recorded separately. Browser print/save as PDF uses the invoice print window.
 
-## Current Phase 4 interface
+## Settlement Detective
 
 Settlement Detective reads CSV and Excel imports through one shared preview workflow. It shows standard templates, mapping, accepted/rejected/duplicate rows, source provenance, demo and imported reconciliation records, and manual bank allocations. Uploaded financial files remain in the browser and are not sent to AI.
 
-## Current Phase 5 interface
+## Cash Flow Radar
 
 Cash Flow Radar builds a daily 30-day forecast from the Ahsan Clothing Store snapshot, identifies actual opening cash versus expected obligations and estimated scenario costs, compares the normal and changed scenarios, and warns when projected cash falls below PKR 25,000 or below zero. Scenario edits are temporary and do not overwrite saved records. Forecasts are planning estimates, not live bank balances or guarantees.
 
-Vitest includes automated checks across Phases 2–7. Browser CSV/XLSX/XLS selection, worksheet/header controls, scenario interactions and responsive layouts still require manual review.
+Automated tests cover business rules and shared records across the implemented phases. The Phase 10 QA record in [docs/TEST_PLAN.md](docs/TEST_PLAN.md) distinguishes checks actually completed from items still requiring a deployment or manual print review.
 
-## Current Phase 6 interface
+## Profitability Lab
 
 Profitability Lab calculates product contribution, weighted sales-mix economics, break-even, target-profit units and margin of safety from shared product costs and fixed-expense records. Users can simulate product selection, prices, discounts, variable costs including explicit payment-fee assumptions, mix, monthly expenses, target profit and planned volume, then compare results with the Ahsan baseline. Fee and discount assumptions default to zero; do not enter a fee twice if already included in another variable-cost field. What-if edits are not saved as business records; results are planning illustrations, not accounting statements. The page shows exact 90-unit break-even and 160-unit target mix examples.
 
-## Current Phase 7 interface
+## Karobar Score
 
 Karobar Score presents a record-based Business Readiness Index from settlement reconciliation, cash reserve strength, profitability, receivables health and financial record completeness. Missing categories remain unavailable and their weights are redistributed across valid categories; at least three categories are required to show an index. Every component shows its rules, evidence and practical next steps. It is not an official credit score or an eligibility prediction.
+
+## FXTRACE
+
+FXTRACE lets users manually create, review, edit and remove foreign invoice records using shared IndexedDB data. It supports USD, EUR, GBP and AED invoices, same-currency provider fees, optional payout and PKR bank-credit details, a user-entered benchmark, references, notes and manual ePRC status tracking. It calculates net payout, realized rate, benchmark value and benchmark-minus-actual difference with cents/paisa rounding. Missing bank credit leaves the realized rate and difference unavailable rather than showing zero. It does not connect to a bank, provider or regulator; documentation references are not issued ePRCs.
+
+## Command Centre and Business Copilot
+
+The home Dashboard includes the Command Centre, which derives settlement, forecast, profitability, readiness, dispatched-order, stock and FXTRACE summaries from the shared records. It links each summary to its source module and refreshes after shared snapshot writes and when the page regains focus. It does not store duplicate dashboard figures or generate charts.
+
+Business Copilot is optional. When configured, a user can explicitly request an explanation of a selected summary. The server validates and sends only allowlisted aggregate fields to OpenRouter; output is labelled AI-generated and cannot change records. No raw files, customer contact data, notes or financial documents are sent. The frontend and all non-AI features work without Copilot configuration.
 
 ## Setup
 
@@ -45,7 +55,17 @@ npm install
 npm run dev
 ```
 
-Open the exact local address printed by Vite (normally `http://localhost:5173`). Keep the terminal running while using the preview; Vite hot reloads saved changes. Stop the server with Ctrl+C.
+For local Copilot, a blank ignored `.env.local` template is included in this workspace. If it is missing, run `if (!(Test-Path .env.local)) { Copy-Item .env.example .env.local }` in PowerShell, then set `OPENROUTER_API_KEY` to a **newly rotated key** and keep the allowed local origins as shown. Never use a `VITE_` variable for a secret. The key previously pasted into chat should be revoked before continuing. You may leave the key blank; all other application features still work.
+
+`npm run dev` starts Vite and the local API server together. Open the Vite address (normally `http://localhost:5173`) and keep the terminal running. To enable Copilot on Vercel, add `OPENROUTER_API_KEY` and `COPILOT_ALLOWED_ORIGINS` (the exact deployed app origin) as server-only environment variables; `OPENROUTER_MODEL` is optional. Do not put the key in frontend code or expose it through `VITE_` variables. Copilot explanations are sent to the configured provider only when a user clicks Explain. This prototype has no user sign-in; use deployment access controls before exposing the endpoint publicly.
+
+## Vercel deployment preparation
+
+The root [vercel.json](vercel.json) sets `npm run build`, the Vite output directory `dist`, and a single-page-app fallback to `index.html`. The `/api/copilot` handler is a separate Vercel Function at `api/copilot.js`; Vercel gives project files and functions precedence over rewrite rules. Confirm both a deep-linked app route and `GET /api/copilot` in a Vercel preview before promoting a deployment.
+
+The application works without AI configuration. To enable the optional Copilot, set `OPENROUTER_API_KEY` and `COPILOT_ALLOWED_ORIGINS` as server-side Vercel environment variables; the latter must contain the exact deployed origin. `OPENROUTER_MODEL` is optional and defaults to `openai/gpt-4o-mini`. Redeploy after changing environment variables. Never use `VITE_` for secrets. The key previously pasted into chat must be revoked and replaced; it has not been configured in this repository. This prototype has no user sign-in, and Copilot's per-process rate limit is best-effort, so enable deployment access controls before making the endpoint public. No Vercel deployment has been performed from this workspace.
+
+The current production dependency audit reports one high-severity advisory for `xlsx` (prototype pollution and regular-expression denial of service) and reports no available fix. Review the spreadsheet parsing risk and restrict access before accepting files from untrusted public users.
 
 ## Checks
 
@@ -55,7 +75,7 @@ npm run build
 npm run test
 ```
 
-Vitest currently includes 57 automated checks across Phases 2–7. Browser refresh, confirmation, restore, file preview, scenario interaction and responsive behavior still require manual review. Follow [docs/TEST_PLAN.md](docs/TEST_PLAN.md) for phase-specific manual and automated acceptance.
+The test command runs the Vitest suite and five Node API checks. Follow [docs/TEST_PLAN.md](docs/TEST_PLAN.md) for phase-specific coverage and the current Phase 10 QA record, including the unresolved spreadsheet dependency advisory and checks that have not been verified.
 
 ## Team collaboration
 

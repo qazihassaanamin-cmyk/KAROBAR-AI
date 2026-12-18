@@ -15,7 +15,9 @@ All demo records are fictional. Amounts are integer minor units internally where
 - **SettlementAllocation**: `id`, `bankTransactionId`, `settlementLineId?`, `orderId?`, `allocatedAmount`, `currency`, `createdAt`; allocations can be many-to-many, must not exceed source amounts without explicit exception handling.
 - **CashFlowItem**: `id`, `date`, `description`, `amount`, `currency`, `direction`, `certainty` (actual, expected, planned, scenario), `sourceId?`, `scenarioId?`.
 - **Expense**: `id`, `date`, `category`, `amount`, `currency`, `recurrence?`, `status`, `provenance`.
-- **FXRecord**: invoice currency/amount, provider, fee/currency, net payout/currency, bank credit/currency, benchmark rate/currency pair/date/source, reference numbers, payment dates, optional ePRC register entry and provenance.
+- **ExportInvoice**: foreign invoice number (`reference`), optional client, invoice currency and amount, provider, same-currency provider fee, calculated net payout, invoice/payout dates, provider reference, notes, supporting-document references and provenance.
+- **FXPayout**: optional actual PKR bank credit/date and bank reference, optional user-provided benchmark rate/date/source, calculated realized rate and benchmark comparison, provider reference and provenance. Missing bank credit is absent, not a zero amount.
+- **PRCRecord / EvidenceDocument**: manually maintained ePRC reference/status and optional linked document evidence. A placeholder is fictional; these records do not issue or verify an official ePRC.
 - **Provenance**: `demo`, `manual`, `imported`, `calculated`, `estimated`, `projected`; retain source and timestamps where applicable.
 
 ## Ahsan Clothing Store seed values
@@ -79,9 +81,19 @@ Sales mix: shirts contribution 1,000 at 50%; trousers 1,500 at 30%; jackets 2,50
 - **Receivables drivers:** evidence is a positive outstanding PKR invoice or scheduled receivable with a due date (or an explicit overdue invoice status). A larger share current/not overdue improves the score; overdue outstanding value reduces it. Paid, received, draft, cancelled, zero, non-PKR and undated invoice balances without explicit overdue status are not counted. It is unavailable if there is no positive assessable balance.
 - **Completeness drivers:** evidence is a business profile and the six record groups listed above. Adding valid core groups increases the fraction; missing groups reduce it. It is unavailable without a business profile; with a profile, zero present groups is a valid measured zero rather than missing data.
 
-## FXTRACE seed
+## Phase 8 FXTRACE seed
 
-Fictional record: invoice USD 1,000; fee USD 25; net USD 975; bank PKR 270,000; benchmark PKR 280/USD; realized rate 270,000/975 ≈ 276.92 PKR/USD; benchmark value 273,000 PKR; illustrative difference 3,000 PKR. This is not a guaranteed loss or official rate. Any ePRC reference is explicitly a fictional placeholder.
+Fictional record: invoice USD 1,000; fee USD 25; net USD 975; bank PKR 270,000; benchmark PKR 280/USD; realized rate 270,000/975 ≈ 276.92 PKR/USD; benchmark value PKR 273,000; illustrative difference PKR 3,000. The demo ePRC reference is `FICTIONAL-DEMO-PLACEHOLDER`; it is not official or issued. The benchmark is fictional and the difference is not a guaranteed loss or gain.
+
+## Phase 8 FXTRACE semantics
+
+- Supported foreign invoice currencies are USD, EUR, GBP and AED; receiving bank credit is PKR. Each supported currency uses two decimal minor units. A provider fee must use the invoice currency and cannot equal or exceed the gross invoice amount.
+- Money is stored as integer cents/paisa. A rate is stored as integer PKR paisa per one foreign currency unit. Net payout = gross invoice minor units − provider-fee minor units.
+- Realized rate in stored rate units = round(bank-credit PKR minor units × 100 / net-payout foreign minor units). Display as PKR per foreign currency unit to two decimal places.
+- Benchmark value in PKR minor units = round(net-payout foreign minor units × benchmark-rate PKR minor units per unit / 100). Difference = benchmark value − actual PKR bank-credit minor units. Positive means actual credit is below the entered benchmark value; it is not a guaranteed loss or an official exchange-rate comparison.
+- Invoice, fee and provider details can be saved before a bank credit arrives. A missing bank credit makes realized rate and benchmark difference unavailable; a recorded zero is distinct from missing. Benchmark value can still be shown when a valid benchmark exists.
+- Benchmark date/source and payout/credit dates are kept distinct. Provider/bank references, notes, supporting-document reference strings and an ePRC reference/status are manually entered. The module does not upload documents, issue ePRCs, or call a bank, provider or regulator.
+- The editable FXTRACE form updates the existing `ExportInvoice`, `FXPayout`, `PRCRecord` and `EvidenceDocument` shared stores. Deleting an invoice removes its linked payout and ePRC register record and unshared linked evidence; no module-private financial totals are created.
 
 ## Status and currency semantics
 
@@ -91,7 +103,7 @@ Order, invoice and settlement statuses are distinct. Invoice states include draf
 
 The shared data is stored in IndexedDB database `karobar-iq`, schema version 2. One object store exists for each shared entity set: `businessProfiles`, `customers`, `products`, `productCostHistory`, `stockMovements`, `orders`, `orderItems`, `invoices`, `invoiceLines`, `paymentRecords`, `courierSettlementLines`, `settlementBatches`, `bankTransactions`, `bankAllocations`, `expenses`, `financialObligations`, `exportInvoices`, `fxPayouts`, `prcRecords`, `evidenceDocuments`, `importBatches`, and `reconciliationIssues`. Records use `id` as their key and are replaced together through a single read/write transaction.
 
-The data layer uses integer minor units: PKR paisa and USD cents. `SharedBusinessData` is the only backup snapshot shape; modules should read these stores rather than create private copies. A JSON backup contains `format: karobar-iq-backup`, `version: 2`, a creation timestamp, business name, and the complete shared data snapshot.
+The data layer uses integer minor units: PKR paisa and cents for supported foreign currencies. `SharedBusinessData` is the only backup snapshot shape; modules should read these stores rather than create private copies. A JSON backup contains `format: karobar-iq-backup`, `version: 2`, a creation timestamp, business name, and the complete shared data snapshot.
 
 ## Phase 2 entity names
 
