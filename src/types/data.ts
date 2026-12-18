@@ -146,6 +146,8 @@ export interface CourierSettlementLine {
   issueType?: 'unexpected_deduction' | 'duplicate' | 'missing' | 'unmatched'
   issueAmountMinor?: number
   sourceImportId?: string
+  sourceWorksheet?: string
+  sourceRow?: number
 }
 
 export interface SettlementBatch {
@@ -166,6 +168,8 @@ export interface BankTransaction {
   currency: 'PKR'
   direction: 'credit' | 'debit'
   sourceImportId?: string
+  sourceWorksheet?: string
+  sourceRow?: number
   provenance: RecordProvenance
 }
 
@@ -257,11 +261,18 @@ export interface EvidenceDocument {
 export interface ImportBatch {
   id: string
   fileName: string
-  format: 'csv' | 'xlsx' | 'json_backup'
+  format: 'csv' | 'xlsx' | 'xls' | 'json_backup'
   importedAt: string
-  targetStore: string
+  targetStore: 'courierSettlementLines' | 'bankTransactions' | 'reconciliationIssues'
   rowCount: number
+  acceptedRowCount: number
+  rejectedRowCount: number
+  duplicateRowCount: number
+  worksheetName?: string
+  headerRow: number
+  fileSizeBytes: number
   status: 'preview' | 'confirmed' | 'failed' | 'restored'
+  rejectedRows?: Array<{ sourceRow: number; reason: string }>
 }
 
 export interface ReconciliationIssue {

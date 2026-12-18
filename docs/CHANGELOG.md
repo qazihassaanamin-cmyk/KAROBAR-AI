@@ -40,3 +40,12 @@
 - Added manual invoice tax, issued/overdue/cancelled status controls and improved print/PDF output with payment and non-official-invoice disclaimers.
 - Added traceable stock adjustments for new or edited product quantities and protected stock lifecycle transitions with source-keyed movements.
 - Added 11 Phase 3 automated tests. Combined Vitest suite now contains 19 passing checks; browser print and responsive review remain manual.
+
+## Phase 4 — Imports and Settlement Detective
+
+- Added PapaParse and SheetJS Community Edition through one shared import service.
+- Added CSV, XLSX and XLS parsing, 10 MB limits, worksheet/header/mapping preview, rejected-row reporting and duplicate detection.
+- Added Settlement Detective summaries, exact demo findings, import history and manual combined-bank allocations.
+- Preserved source worksheet, source row and import-batch provenance; formulas and macros are rejected and uploaded files are not sent to AI.
+- Added downloadable standard CSV templates for orders, courier settlements and bank transactions.
+- Automated Phase 4 coverage includes CSV, XLSX, XLS, formulas, leading-zero references, exact reconciliation totals and many-to-many allocations. The combined suite currently contains 30 passing automated checks.

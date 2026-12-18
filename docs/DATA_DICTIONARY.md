@@ -83,3 +83,7 @@ Invoices are separate records linked to an order. Unique invoice numbers are gen
 Manual product creation and physical-stock edits create `StockMovement` records of kind `adjustment`. Confirmed orders create reservation movements; dispatch creates a source-keyed dispatch movement and reduces physical stock once; cancellation creates a release movement for pre-dispatch reservations; sellable returns create sellable-return movements and increase stock; damaged returns create damaged-return movements and do not increase stock.
 
 `Invoice.manualTaxMinor` is a manually entered PKR amount. It updates the invoice total but does not establish tax or legal compliance. Invoice printing is a browser print/PDF output and is explicitly not proof of payment or official tax documentation.
+
+## Import provenance
+
+`ImportBatch` preserves file name, format, size, target, worksheet, header row, imported time, row counts and rejected-row reasons. Imported CourierSettlementLine and BankTransaction records preserve `sourceImportId`, `sourceWorksheet` and `sourceRow`. Duplicate detection uses stable references and amounts before writes; it does not silently merge or overwrite an existing record.

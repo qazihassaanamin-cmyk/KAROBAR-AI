@@ -77,3 +77,15 @@ Vitest checks one-time confirmed/dispatched stock movement, reservation release 
 ## Phase 3 automated coverage
 
 Vitest currently checks product creation/editing and stock adjustment, customer creation/editing, multi-product order totals, invoice draft/payment separation, manual tax, partial/full payments, one-time dispatch, cancellation reservation release, sellable/damaged returns, safe linked-product deletion, and the three demo stock balances. Browser manual tests remain required for product/customer forms, invoice print/PDF, status controls, mobile tables and empty/error states.
+
+## Phase 4 import and reconciliation tests
+
+- CSV, XLSX and XLS parsing accepts or rejects files using both extension and content checks.
+- XLSX worksheet selection and header-row selection preserve source-row numbers.
+- Headers map to the standard fields and unmapped required fields are rejected.
+- Invalid amounts, dates, currencies and directions remain visible as rejected rows.
+- Duplicate references plus same amounts/dates are identified and not saved twice.
+- Leading-zero text references remain leading-zero text in preview and accepted records.
+- Excel formulas and VBA/macro workbooks are rejected and never evaluated.
+- One bank credit can allocate amounts across multiple courier lines/orders.
+- The demo checks settle at 14,750 expected, 14,250 reported, 14,000 bank, 500 courier deduction, 250 bank outstanding and 750 final difference.

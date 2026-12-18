@@ -62,3 +62,7 @@ Stock changes use idempotent `sourceKey` values. Confirmed orders reserve quanti
 ## Phase 3 sales architecture
 
 `src/services/salesRepository.ts` is the only Phase 3 mutation layer for products, customers, orders, stock movements, invoices and payments. The UI reads shared IndexedDB snapshots and calls repository operations; it does not directly mutate or maintain separate sales copies. Source-keyed stock movements make reservation, dispatch and cancellation idempotent. Invoice creation creates invoice/line records only and never changes stock or paid amount. Manual payments append `PaymentRecord` entries and update invoice paid/status totals; issuing a paid status from the UI without payment creates an explicit payment record for the remaining balance.
+
+## Implemented Phase 4 import architecture
+
+PapaParse handles CSV matrices and SheetJS Community Edition handles `.xlsx` and `.xls` workbooks. `src/services/importService.ts` owns format, size, content, worksheet, formula/macro, header and mapping helpers. `src/services/settlementRepository.ts` is the write boundary for courier, bank and manual-allocation records. Import confirmation writes accepted records, an import batch and source references in the shared IndexedDB snapshot. Formula-bearing worksheets and macro workbooks are rejected before confirmation. Files are not sent to AI or external services.

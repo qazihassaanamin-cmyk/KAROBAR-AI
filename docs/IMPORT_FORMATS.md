@@ -1,31 +1,35 @@
 # Import Formats
 
-**Status:** Planned for Phase 4. No import is implemented in the Phase 1 preview.
+**Status:** Implemented as a shared standard-import workflow for Phase 4. Provider-specific custom formats are not automatically supported.
 
-## Supported file types (planned)
+## Accepted files
 
-- CSV: UTF-8 text with a header row; common Excel-exported UTF-8 CSV should be accepted.
-- Excel: `.xlsx` workbook, explicitly choose a worksheet. Do not execute macros or formulas; read cell values only.
-- Import source is a user-provided file. No bank or courier connection is implied.
+- `.csv` via PapaParse.
+- `.xlsx` via SheetJS Community Edition.
+- `.xls` via SheetJS Community Edition.
+- Initial limit: 10 MB.
+- File extension and real file-content checks are both used. Formula-bearing Excel worksheets and VBA/macro workbooks are rejected; formulas are not evaluated.
 
-## Normalized datasets
+## Standard courier settlement template
 
-### Orders
-Required: `order_id`, `order_date`, `product_sku`, `quantity`, `unit_price`, `currency`, `order_status`. Optional: `customer_reference`, `discount`, `shipping`, `courier_fee`, `payment_status`, `notes`. Multi-item orders may repeat `order_id` on item rows. Validate non-empty IDs, positive integer quantities, valid dates, known currency, and numeric non-negative amounts where appropriate.
+Required for preview: `order_id`, `reported_net`, `currency`. Recommended: `expected_net`, `courier_name`, `settlement_date`, `batch_reference`. Amounts are PKR decimal values in the file and converted to integer PKR paisa internally. Existing order expected nets are available as a fallback when `expected_net` is not mapped.
 
-### Courier settlement lines
-Required: `order_id` or `batch_reference`, `reported_net`, `currency`. Optional: `courier_name`, `settlement_date`, `status`, `reference`. Batch-level records need review and manual allocation; do not guess an order mapping.
+## Standard bank transaction template
 
-### Bank transactions
-Required: `bank_reference`, `posted_date`, `amount`, `currency`, `direction` (credit/debit). Optional: `description`, `account_label`. Preserve signed/direction semantics and do not infer a specific order from description alone.
+Required: `bank_reference`, `posted_date`, `amount`, `currency`, `direction`. `direction` must be `credit` or `debit`. References are preserved as text. Only PKR imports are accepted in the initial standard workflow.
 
-### Expenses (future use)
-Required: `date`, `description` or `category`, `amount`, `currency`. Optional: `due_date`, `status`, `recurrence`, `notes`.
+## Standard download templates
 
-## User flow and safeguards
+1. **Orders:** `order_id`, `order_date`, `customer_reference`, `product_sku`, `quantity`, `unit_price`, `currency`, `discount`, `shipping`, `order_status`.
+2. **Courier settlements:** `order_id`, `expected_net`, `reported_net`, `currency`, `courier_name`, `settlement_date`, `batch_reference`.
+3. **Bank transactions:** `bank_reference`, `posted_date`, `amount`, `currency`, `direction`.
 
-Parse → choose sheet and map headers → show normalized preview, warnings and row-level errors → user confirms → store with import batch/source provenance. Cancel makes no changes. Never silently overwrite existing records. Flag likely duplicates for review; do not delete/merge silently. Validate currencies and dates; do not coerce ambiguous values without user confirmation. Report skipped/error rows and keep original source references. Protect files from oversized or malformed input; no upload to AI services.
+The templates preserve leading-zero references as text. Amount columns are decimal rupees in the file and become integer PKR paisa inside the app. Only the courier and bank targets are implemented in the initial live import UI; orders have a documented standard template for later import activation without changing the shared import pipeline.
 
-## Current limitation
+## Reconciliation stages
 
-Exact parser dependencies and implementation are decided in Phase 4 after validating project compatibility. This document specifies behavior, not a claim that import currently works.
+Courier and order differences remain separate from bank and courier differences. The demo Rs 500 on O-102 is an unexpected courier deduction; the demo Rs 250 on O-103 is a bank outstanding balance. A final expected-minus-bank difference of Rs 750 does not add the Rs 250 a second time. A disputed courier deduction is not a confirmed future receipt.
+
+## Preview and confirmation
+
+The user selects the worksheet, header row and source-column mapping, then sees row numbers, accepted/rejected/duplicate status and validation errors. Confirm writes accepted rows and an ImportBatch with file name, format, size, worksheet, header row, row counts and source references. Cancel makes no changes. Invalid rows are retained in the preview but are not silently saved.

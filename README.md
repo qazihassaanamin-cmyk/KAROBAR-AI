@@ -18,6 +18,12 @@ Currently installed: React, TypeScript, Vite, Tailwind CSS, React Router, Lucide
 
 The Dashboard and Sales & Inventory route are active. Products, customers, orders and invoices can be created and edited in the browser and saved to the shared IndexedDB data model. Stock reservation, dispatch, cancellation release, sellable returns and damaged returns follow source-keyed stock movements. Invoice creation does not change stock or mark an invoice paid; payments are recorded separately. Browser print/save as PDF uses the invoice print window.
 
+## Current Phase 4 interface
+
+Settlement Detective now reads CSV and Excel imports through one shared preview workflow. It shows standard templates, mapping, accepted/rejected/duplicate rows, source provenance, demo and imported reconciliation records, and manual bank allocations. Uploaded financial files remain in the browser and are not sent to AI.
+
+Vitest includes automated checks across Phases 2–4. Browser CSV/XLSX/XLS selection, worksheet/header controls, printing and responsive interactions still require manual review.
+
 ## Setup
 
 Requirements: Node.js LTS and Git. Clone the repository, open the project folder, and install packages:
@@ -37,7 +43,7 @@ npm run build
 npm run test
 ```
 
-Vitest includes 19 automated checks across Phase 2 and Phase 3. Browser refresh, confirmation, restore, printing and responsive interactions still require manual review. Follow [docs/TEST_PLAN.md](docs/TEST_PLAN.md) for phase-specific manual and automated acceptance.
+Vitest includes 30 automated checks across Phases 2–4. Browser refresh, confirmation, restore, file preview, printing and responsive interactions still require manual review. Follow [docs/TEST_PLAN.md](docs/TEST_PLAN.md) for phase-specific manual and automated acceptance.
 
 ## Team collaboration
 
