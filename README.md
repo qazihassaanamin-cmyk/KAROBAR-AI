@@ -8,7 +8,7 @@ The first demonstration is **Ahsan Clothing Store**, a fictional Pakistani onlin
 
 ## Important limitations
 
-This is not a bank, payment gateway, real courier/bank integration, lending or loan-approval platform, official credit-rating agency, tax-filing system, official ePRC issuer, or replacement for an accountant. The hackathon workflow is manual/spreadsheet-based. Phases 2–5 are implemented locally, including shared IndexedDB data, sales/inventory, imports/reconciliation and cash-flow planning. Later modules, AI and integrations remain planned. Browser storage does not synchronize between devices.
+This is not a bank, payment gateway, real courier/bank integration, lending or loan-approval platform, official credit-rating agency, tax-filing system, official ePRC issuer, or replacement for an accountant. The hackathon workflow is manual/spreadsheet-based. Phases 2–6 are implemented locally, including shared IndexedDB data, sales/inventory, imports/reconciliation, cash-flow planning and profitability analysis. Later modules, AI and integrations remain planned. Browser storage does not synchronize between devices.
 
 ## Tech stack
 
@@ -26,7 +26,11 @@ Settlement Detective reads CSV and Excel imports through one shared preview work
 
 Cash Flow Radar builds a daily 30-day forecast from the Ahsan Clothing Store snapshot, identifies actual opening cash versus expected obligations and estimated scenario costs, compares the normal and changed scenarios, and warns when projected cash falls below PKR 25,000 or below zero. Scenario edits are temporary and do not overwrite saved records. Forecasts are planning estimates, not live bank balances or guarantees.
 
-Vitest includes automated checks across Phases 2–5. Browser CSV/XLSX/XLS selection, worksheet/header controls, scenario interactions and responsive layouts still require manual review.
+Vitest includes automated checks across Phases 2–6. Browser CSV/XLSX/XLS selection, worksheet/header controls, scenario interactions and responsive layouts still require manual review.
+
+## Current Phase 6 interface
+
+Profitability Lab calculates product contribution, weighted sales-mix economics, break-even, target-profit units and margin of safety from shared product costs and fixed-expense records. Users can simulate product selection, prices, discounts, variable costs including explicit payment-fee assumptions, mix, monthly expenses, target profit and planned volume, then compare results with the Ahsan baseline. Fee and discount assumptions default to zero; do not enter a fee twice if already included in another variable-cost field. What-if edits are not saved as business records; results are planning illustrations, not accounting statements. The page shows exact 90-unit break-even and 160-unit target mix examples.
 
 ## Setup
 
@@ -47,7 +51,7 @@ npm run build
 npm run test
 ```
 
-Vitest currently includes 36 automated checks across Phases 2–5. Browser refresh, confirmation, restore, file preview, scenario interaction and responsive behavior still require manual review. Follow [docs/TEST_PLAN.md](docs/TEST_PLAN.md) for phase-specific manual and automated acceptance.
+Vitest currently includes 46 automated checks across Phases 2–6. Browser refresh, confirmation, restore, file preview, scenario interaction and responsive behavior still require manual review. Follow [docs/TEST_PLAN.md](docs/TEST_PLAN.md) for phase-specific manual and automated acceptance.
 
 ## Team collaboration
 

@@ -1,0 +1,198 @@
+import { useEffect, useMemo, useState } from 'react'
+import { AlertTriangle, CheckCircle2, FlaskConical, RotateCcw, Scale } from 'lucide-react'
+import { calculateProfitability, calculateWholeMixIllustration, nextExactMixUnits } from '../domain/profitability'
+import type { ProfitabilityInputs, ProfitabilityProductInput } from '../domain/profitability'
+import { getAllBusinessData } from '../services/database'
+import type { SharedBusinessData } from '../types/data'
+
+const money = (minor: number | null, fractionDigits = 0) => minor === null ? '—' : new Intl.NumberFormat('en-PK', { style: 'currency', currency: 'PKR', minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits }).format(minor / 100)
+const rupeesToMinor = (value: string) => {
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? Math.round(Math.max(0, parsed) * 100) : 0
+}
+const minorToRupees = (value: number) => String(Math.round(value / 100))
+const fixedExpenseLabels: Record<string, string> = { rent: 'Rent', salaries: 'Salaries', utilities: 'Utilities', other_fixed: 'Other fixed expenses' }
+
+type FixedExpenseInput = { id: string; label: string; amountMinor: number }
+type LabState = { products: ProfitabilityProductInput[]; expenses: FixedExpenseInput[]; targetProfitMinor: number; plannedMonthlyUnits: number }
+
+function stateFromData(data: SharedBusinessData): LabState {
+  const plan = data.profitabilityPlans[0]
+  const savedMix = plan?.exactWholeProductMix ?? []
+  const mixByProduct = new Map(savedMix.map((item) => [item.productId, item.quantity]))
+  const mixTotal = savedMix.reduce((sum, item) => sum + item.quantity, 0) || 160
+  const products = data.products.filter((product) => product.active).map((product) => {
+    const itemQuantity = mixByProduct.get(product.id) ?? 0
+    const fallbackMix = product.id === 'product-sh-blk' ? 50 : product.id === 'product-tr-blu' ? 30 : 20
+    return {
+      id: product.id,
+      name: product.name,
+      sellingPriceMinor: product.sellingPriceMinor,
+      discountMinor: 0,
+      purchaseCostMinor: product.purchaseCostMinor,
+      packagingCostMinor: product.packagingCostMinor,
+      deliveryCostMinor: product.deliveryCostMinor,
+      paymentFeeMinor: 0,
+      otherVariableCostMinor: product.otherVariableCostMinor,
+      mixPercent: itemQuantity > 0 ? itemQuantity / mixTotal * 100 : fallbackMix,
+      included: true,
+    }
+  })
+  const expenses = data.expenses.filter((expense) => ['rent', 'salaries', 'utilities', 'other_fixed'].includes(expense.category))
+    .map((expense) => ({ id: expense.id, label: fixedExpenseLabels[expense.category], amountMinor: expense.amountMinor }))
+  const targetUnits = plan?.exactWholeProductMix.reduce((sum, item) => sum + item.quantity, 0) ?? 160
+  return {
+    products,
+    expenses,
+    targetProfitMinor: plan?.targetOperatingProfitMinor ?? 10_000_000,
+    plannedMonthlyUnits: targetUnits,
+  }
+}
+
+function toCalculation(state: LabState): ProfitabilityInputs {
+  return {
+    products: state.products,
+    monthlyFixedCostMinor: state.expenses.reduce((sum, expense) => sum + expense.amountMinor, 0),
+    targetProfitMinor: state.targetProfitMinor,
+    plannedMonthlyUnits: state.plannedMonthlyUnits,
+  }
+}
+
+function ResultValue({ label, value, note, warning = false }: { label: string; value: string; note: string; warning?: boolean }) {
+  return <article className={warning ? 'profit-result warning' : 'profit-result'}><span>{label}</span><strong>{value}</strong><small>{note}</small></article>
+}
+
+function ProfitabilityLabPage() {
+  const [data, setData] = useState<SharedBusinessData | null>(null)
+  const [baseline, setBaseline] = useState<LabState | null>(null)
+  const [scenario, setScenario] = useState<LabState | null>(null)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    let active = true
+    void getAllBusinessData().then((businessData) => {
+      if (!active) return
+      setData(businessData)
+      const initial = stateFromData(businessData)
+      setBaseline(initial)
+      setScenario(initial)
+    }).catch((reason: unknown) => {
+      if (active) setError(reason instanceof Error ? reason.message : 'Saved business data could not be loaded.')
+    }).finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [])
+
+  const baselineResult = useMemo(() => baseline ? calculateProfitability(toCalculation(baseline)) : null, [baseline])
+  const scenarioResult = useMemo(() => scenario ? calculateProfitability(toCalculation(scenario)) : null, [scenario])
+
+  if (loading) return <div className="page-content profitability-page"><p className="empty-copy">Loading shared product and expense records…</p></div>
+  if (error) return <div className="page-content profitability-page"><div className="data-status" role="alert"><AlertTriangle size={16} />{error}</div></div>
+  if (!data || !data.businessProfiles.length || !scenario || !baseline || !baselineResult || !scenarioResult) return <div className="page-content profitability-page"><div className="cash-empty-state"><FlaskConical size={22} /><h2>Load a business to start</h2><p>Profitability Lab uses shared product costs and monthly expenses. Load the Ahsan Clothing Store demo from Dashboard.</p></div></div>
+
+  const mixTotal = scenarioResult.mixTotalPercent
+  const setProduct = (id: string, patch: Partial<ProfitabilityProductInput>) => setScenario((current) => current ? ({ ...current, products: current.products.map((product) => product.id === id ? { ...product, ...patch } : product) }) : current)
+  const setExpense = (id: string, amountMinor: number) => setScenario((current) => current ? ({ ...current, expenses: current.expenses.map((expense) => expense.id === id ? { ...expense, amountMinor } : expense) }) : current)
+  const reset = () => setScenario(baseline)
+
+  return (
+    <div className="page-content profitability-page">
+      <div className="page-heading">
+        <div><div className="eyebrow"><span className="eyebrow-line" />PHASE 6 · PRODUCT ECONOMICS</div><h1>Profitability Lab</h1><p className="page-description">Explore each product’s per-unit contribution and the monthly sales volume required to cover Ahsan Clothing Store’s costs.</p></div>
+        <span className="preview-badge"><span />Planning model · PKR</span>
+      </div>
+
+      <section className="profit-source-note"><CheckCircle2 size={15} /><span>Starts with shared product costs, fixed expenses and the saved Ahsan sales mix. Fee and discount assumptions start at Rs 0 because the demo has no separate fee/discount values. If a COD fee is already included in Other variable, do not enter it again under Payment fee.</span></section>
+
+      <section className="profit-section" aria-labelledby="product-inputs-heading">
+        <div className="sales-section-header"><div><span className="section-kicker">PRODUCT INPUTS</span><h2 id="product-inputs-heading">Price, variable costs and sales mix</h2></div><button className="secondary-button" type="button" onClick={reset}><RotateCcw size={13} /> Reset to demo</button></div>
+        <div className="profit-product-list">
+          {scenario.products.map((product) => {
+            const itemResult = scenarioResult.products.find((item) => item.id === product.id)
+            return <article className={`profit-product-card${product.included ? '' : ' excluded'}`} key={product.id}>
+              <div className="profit-product-top"><label className="profit-select"><input type="checkbox" checked={product.included} onChange={(event) => setProduct(product.id, { included: event.target.checked })} /><span><strong>{product.name}</strong><small>{data.products.find((record) => record.id === product.id)?.sku}</small></span></label>
+                <div className="profit-product-contribution"><small>Contribution / unit</small><strong>{money(itemResult?.contributionMinor ?? product.sellingPriceMinor - product.discountMinor - product.purchaseCostMinor - product.packagingCostMinor - product.deliveryCostMinor - product.paymentFeeMinor - product.otherVariableCostMinor)}</strong><span>Margin {itemResult?.contributionMarginPercent === null || itemResult?.contributionMarginPercent === undefined ? '—' : `${itemResult.contributionMarginPercent.toFixed(1)}%`}</span></div>
+              </div>
+              <div className="profit-input-grid">
+                <label>Selling price (Rs)<input type="number" min="0" step="100" value={minorToRupees(product.sellingPriceMinor)} onChange={(event) => setProduct(product.id, { sellingPriceMinor: rupeesToMinor(event.target.value) })} /></label>
+                <label>Per-unit discount (Rs)<input type="number" min="0" step="50" value={minorToRupees(product.discountMinor)} onChange={(event) => setProduct(product.id, { discountMinor: rupeesToMinor(event.target.value) })} /></label>
+                <label>Purchase cost (Rs)<input type="number" min="0" step="100" value={minorToRupees(product.purchaseCostMinor)} onChange={(event) => setProduct(product.id, { purchaseCostMinor: rupeesToMinor(event.target.value) })} /></label>
+                <label>Packaging (Rs)<input type="number" min="0" step="50" value={minorToRupees(product.packagingCostMinor)} onChange={(event) => setProduct(product.id, { packagingCostMinor: rupeesToMinor(event.target.value) })} /></label>
+                <label>Delivery (Rs)<input type="number" min="0" step="50" value={minorToRupees(product.deliveryCostMinor)} onChange={(event) => setProduct(product.id, { deliveryCostMinor: rupeesToMinor(event.target.value) })} /></label>
+                <label>COD / payment fee (Rs)<input type="number" min="0" step="50" value={minorToRupees(product.paymentFeeMinor)} onChange={(event) => setProduct(product.id, { paymentFeeMinor: rupeesToMinor(event.target.value) })} /></label>
+                <label>Other variable (Rs)<input type="number" min="0" step="50" value={minorToRupees(product.otherVariableCostMinor)} onChange={(event) => setProduct(product.id, { otherVariableCostMinor: rupeesToMinor(event.target.value) })} /></label>
+                <label>Sales mix (%)<input type="number" min="0" step="1" value={product.mixPercent} onChange={(event) => setProduct(product.id, { mixPercent: Math.max(0, Number(event.target.value) || 0) })} /></label>
+              </div>
+            </article>
+          })}
+        </div>
+        <p className={`profit-mix-note${Math.abs(mixTotal - 100) > 0.01 ? ' mix-adjusted' : ''}`}>Selected sales mix: {mixTotal.toFixed(1)}%{Math.abs(mixTotal - 100) > 0.01 ? ` · normalized proportionally to 100% for weighted calculations` : ''}</p>
+      </section>
+
+      <section className="profit-lower-grid">
+        <div className="profit-section fixed-expenses-section">
+          <div className="sales-section-header"><div><span className="section-kicker">MONTHLY COST BASE</span><h2>Fixed expenses</h2></div></div>
+          <div className="fixed-expense-list">{scenario.expenses.map((expense) => <label className="fixed-expense-row" key={expense.id}><span>{expense.label}</span><span className="expense-input"><span>Rs</span><input aria-label={`${expense.label} monthly fixed expense`} type="number" min="0" step="500" value={minorToRupees(expense.amountMinor)} onChange={(event) => setExpense(expense.id, rupeesToMinor(event.target.value))} /></span></label>)}</div>
+          <div className="fixed-expense-total"><span>Total monthly fixed expenses</span><strong>{money(scenarioResult.monthlyFixedCostMinor)}</strong></div>
+          <div className="profit-target-row"><label>Target monthly profit (Rs)<input type="number" min="0" step="1000" value={minorToRupees(scenario.targetProfitMinor)} onChange={(event) => setScenario((current) => current ? { ...current, targetProfitMinor: rupeesToMinor(event.target.value) } : current)} /></label><label>Planned monthly sales (units)<input type="number" min="0" step="1" value={scenario.plannedMonthlyUnits} onChange={(event) => setScenario((current) => current ? { ...current, plannedMonthlyUnits: Math.max(0, Math.floor(Number(event.target.value) || 0)) } : current)} /></label></div>
+        </div>
+
+        <div className="profit-section mix-plan-section">
+          <div className="sales-section-header"><div><span className="section-kicker">WHOLE-UNIT MIX EXAMPLES</span><h2>Illustrative quantities</h2></div><span className="section-aside">Largest-remainder mix allocation</span></div>
+          <div className="mix-example-grid">
+            {[
+              { label: 'Break-even exact mix', units: nextExactMixUnits(scenarioResult.breakEvenWholeUnits ?? 0, scenarioResult.products.map((product) => ({ mixPercent: product.normalizedMixPercent }))) },
+              { label: 'Target exact mix', units: nextExactMixUnits(scenarioResult.targetProfitWholeUnits ?? 0, scenarioResult.products.map((product) => ({ mixPercent: product.normalizedMixPercent }))) },
+              { label: 'Current plan', units: scenario.plannedMonthlyUnits },
+            ].map((example) => {
+              const illustration = calculateWholeMixIllustration(scenarioResult, example.units)
+              return <article className="mix-example-card" key={example.label}>
+                <div className="mix-example-heading"><strong>{example.label}</strong><span>{example.units} units</span></div>
+                <div className="mix-example-allocations">{illustration.allocations.map((item) => <span key={item.id}>{item.quantity} {item.name}</span>)}</div>
+                <div className="mix-example-metrics"><span>Revenue <strong>{money(illustration.revenueMinor)}</strong></span><span>Contribution <strong>{money(illustration.contributionMinor)}</strong></span><span>Operating profit <strong className={illustration.operatingProfitMinor < 0 ? 'cash-out' : ''}>{money(illustration.operatingProfitMinor)}</strong></span></div>
+              </article>
+            })}
+          </div>
+          <p className="profit-footnote">Equivalent-unit thresholds are theoretical. These examples round up and allocate actual whole products; they are illustrative, not a sales forecast.</p>
+        </div>
+      </section>
+
+      <section className="profit-results-section">
+        <div className="sales-section-header"><div><span className="section-kicker">CURRENT WHAT-IF RESULTS</span><h2>Contribution and break-even</h2></div><span className="section-aside">Equivalent units are theoretical; whole units are rounded up.</span></div>
+        {scenarioResult.issues.length > 0 && <div className="profit-issues" role="alert">{scenarioResult.issues.map((issue) => <p key={issue}><AlertTriangle size={14} />{issue}</p>)}</div>}
+        <div className="profit-result-grid">
+          <ResultValue label="Weighted selling price" value={money(scenarioResult.weightedSellingPriceMinor)} note="Per equivalent unit" />
+          <ResultValue label="Weighted variable cost" value={money(scenarioResult.weightedVariableCostMinor)} note="Per equivalent unit" />
+          <ResultValue label="Weighted contribution" value={money(scenarioResult.weightedContributionMinor)} note={`Per unit · ${scenarioResult.contributionMarginPercent?.toFixed(2) ?? '—'}% weighted margin`} warning={scenarioResult.weightedContributionMinor <= 0} />
+          <ResultValue label="Break-even units" value={scenarioResult.breakEvenWholeUnits === null ? 'Not available' : `${scenarioResult.breakEvenWholeUnits} units`} note={scenarioResult.breakEvenEquivalentUnits === null ? 'Contribution must be positive' : `${scenarioResult.breakEvenEquivalentUnits.toFixed(2)} theoretical units`} />
+          <ResultValue label="Break-even revenue" value={money(scenarioResult.breakEvenRevenueMinor, 2)} note="At the selected sales mix" />
+          <ResultValue label="Target-profit units" value={scenarioResult.targetProfitWholeUnits === null ? 'Not available' : `${scenarioResult.targetProfitWholeUnits} units`} note={scenarioResult.targetProfitEquivalentUnits === null ? 'Contribution must be positive' : `${scenarioResult.targetProfitEquivalentUnits.toFixed(2)} theoretical units`} />
+          <ResultValue label="Margin of safety" value={scenarioResult.marginOfSafetyUnits === null ? 'Not available' : `${scenarioResult.marginOfSafetyUnits.toFixed(1)} units`} note={scenarioResult.marginOfSafetyPercent === null ? 'Set planned units above zero' : `${scenarioResult.marginOfSafetyPercent.toFixed(1)}% of planned units`} warning={scenarioResult.marginOfSafetyUnits !== null && scenarioResult.marginOfSafetyUnits < 0} />
+          <ResultValue label="Operating profit at plan" value={money(scenarioResult.estimatedOperatingProfitMinor)} note={`${scenario.plannedMonthlyUnits} planned units · illustrative`} warning={scenarioResult.estimatedOperatingProfitMinor !== null && scenarioResult.estimatedOperatingProfitMinor < 0} />
+        </div>
+      </section>
+
+      <section className="profit-section profit-comparison">
+        <div className="sales-section-header"><div><span className="section-kicker">BASELINE VS WHAT-IF</span><h2>Scenario comparison</h2></div><span className="section-aside">Baseline uses the loaded demo values</span></div>
+        <div className="responsive-table"><table><thead><tr><th>Measure</th><th>Baseline</th><th>What-if</th><th>Change</th></tr></thead><tbody>
+          {[
+            ['Weighted contribution / unit', baselineResult.weightedContributionMinor, scenarioResult.weightedContributionMinor],
+            ['Break-even whole units', baselineResult.breakEvenWholeUnits, scenarioResult.breakEvenWholeUnits],
+            ['Break-even revenue', baselineResult.breakEvenRevenueMinor, scenarioResult.breakEvenRevenueMinor],
+            ['Target-profit whole units', baselineResult.targetProfitWholeUnits, scenarioResult.targetProfitWholeUnits],
+            ['Operating profit at plan', baselineResult.estimatedOperatingProfitMinor, scenarioResult.estimatedOperatingProfitMinor],
+          ].map(([label, baseValue, currentValue]) => {
+            const base = typeof baseValue === 'number' ? baseValue : null
+            const current = typeof currentValue === 'number' ? currentValue : null
+            const difference = base !== null && current !== null ? current - base : null
+            const display = (amount: number | null, metric: string) => amount === null ? '—' : metric.includes('units') ? `${amount.toFixed(amount % 1 ? 1 : 0)} units` : money(amount, metric.includes('revenue') ? 2 : 0)
+            return <tr key={String(label)}><td>{label}</td><td>{display(base, String(label))}</td><td>{display(current, String(label))}</td><td>{difference === null ? '—' : `${difference > 0 ? '+' : ''}${display(difference, String(label))}`}</td></tr>
+          })}
+        </tbody></table></div>
+      </section>
+      <p className="profit-footnote"><Scale size={13} /> Planning illustration only. Contribution is selling price less entered purchase, packaging, delivery and other variable costs; it is not accounting net profit. Actual outcomes depend on returns, discounts, taxes, financing and realized sales.</p>
+    </div>
+  )
+}
+
+export default ProfitabilityLabPage

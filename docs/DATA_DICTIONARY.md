@@ -50,6 +50,17 @@ Opening cash PKR 100,000. Inflows: 20 Dec, remaining O-103 settlement, 250; 22 D
 
 Sales mix: shirts contribution 1,000 at 50%; trousers 1,500 at 30%; jackets 2,500 at 20%. Weighted selling price 3,500; weighted variable cost 2,050; weighted contribution 1,450; contribution margin ratio 1,450 / 3,500 ≈ 41.43%. Fixed monthly costs 130,000. Break-even = 130,000 / 1,450 ≈ 89.66 equivalent units, ceil 90; exact mix 45/27/18 yields revenue 315,000, contribution 130,500, operating profit 500. Target profit 100,000: (130,000+100,000)/1,450 ≈ 158.62 (159 theoretical); exact mix factor requires 160 units (80/48/32), revenue 560,000, contribution 232,000, operating profit 102,000. State theoretical equivalent units are not fractional physical products.
 
+## Phase 6 Profitability Lab semantics
+
+- Product unit contribution is selling price less any entered per-unit discount and less purchase, packaging, delivery, COD/payment fee and other variable costs. Effective selling price is list price less discount; per-product contribution margin is contribution divided by effective selling price.
+- The Ahsan demo has no separate COD/payment fee or per-product discount values. Those what-if fields therefore default to zero. If a COD/payment fee has already been included in Other variable, do not enter it a second time as a separate fee. Existing product costs are taken as recorded and not supplemented with inferred fees.
+- Product selection and mix percentages determine weighted average selling price, variable cost and contribution. If selected mix percentages do not sum to 100%, the calculator normalizes them proportionally and shows the entered total.
+- Break-even equivalent units = monthly fixed expenses / weighted contribution per equivalent unit. The displayed whole-unit threshold rounds upward; break-even revenue uses the theoretical equivalent units and is rounded to the nearest paisa.
+- Target-profit equivalent units = (monthly fixed expenses + target operating profit) / weighted contribution; display the theoretical value and the rounded-up whole-unit requirement.
+- Margin of safety uses planned monthly units minus theoretical break-even equivalent units; percentage is relative to planned units. Operating profit at plan is planned units × weighted contribution − monthly fixed expenses.
+- The saved Ahsan defaults use 50% / 30% / 20%, PKR 130,000 monthly fixed expenses, PKR 100,000 target profit and 160 planned units. The resulting break-even is 89.66 theoretical / 90 whole units; break-even revenue is PKR 313,793.10; target is 158.62 theoretical / 159 whole units. At the exact 90-unit mix (45 shirts / 27 trousers / 18 jackets), revenue is PKR 315,000, contribution PKR 130,500 and operating profit PKR 500. To preserve an exact 50/30/20 mix while meeting at least 159 units, use 160 units (80/48/32): revenue PKR 560,000, contribution PKR 232,000 and operating profit PKR 102,000.
+- All page edits are local simulations. No modified product or expense values are saved to the shared business data.
+
 ## FXTRACE seed
 
 Fictional record: invoice USD 1,000; fee USD 25; net USD 975; bank PKR 270,000; benchmark PKR 280/USD; realized rate 270,000/975 ≈ 276.92 PKR/USD; benchmark value 273,000 PKR; illustrative difference 3,000 PKR. This is not a guaranteed loss or official rate. Any ePRC reference is explicitly a fictional placeholder.
@@ -80,7 +91,7 @@ The data layer uses integer minor units: PKR paisa and USD cents. `SharedBusines
 - **PRCRecord / EvidenceDocument**: register placeholders and supporting evidence; no official status is assumed.
 - **ImportBatch**: future file import provenance and status.
 - **ReconciliationIssue**: separate courier-to-order and bank-to-courier findings to prevent double counting.
-- **ProfitabilityPlan / CashFlowScenario**: shared exact-demo planning snapshots for Profitability Lab and Cash Flow Radar. These keep fixed costs, weighted mix, target profit, base closing cash and stress-case inputs in the common snapshot rather than in module-private values. Cash Flow Radar derives daily balances from the shared cash obligations and applies scenario changes without persisting user edits.
+- **ProfitabilityPlan / CashFlowScenario**: shared exact-demo planning snapshots for Profitability Lab and Cash Flow Radar. These keep fixed costs, weighted mix, target profit, base closing cash and stress-case inputs in the common snapshot rather than in module-private values. Profitability Lab uses the saved plan as baseline and computes from shared product/expense records; edits are simulations only. Cash Flow Radar derives daily balances from shared cash obligations and applies scenario changes without persisting user edits.
 
 ## Phase 3 implementation
 

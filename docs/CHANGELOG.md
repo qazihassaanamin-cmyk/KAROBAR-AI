@@ -56,4 +56,12 @@
 - Displays actual opening cash, expected future obligations and estimated scenario costs, upcoming receipts/payments, and PKR 25,000/negative-balance warnings.
 - Added normal-versus-changed scenario comparison with expected payment date, delay, amount, and expense date/amount controls; scenario edits are not persisted.
 - The baseline and default stress close at PKR 80,250 and PKR 68,250. Cash obligations are the schedule source to prevent double counting expense analysis records.
-- Added 6 automated Phase 5 tests, including historical bank-credit and disputed-deduction exclusion and unpaid-certainty labeling; the user approved the implementation. Manual browser interaction/responsive review and second-teammate approval remain pending. Phase 6 has not started.
+- Added 6 automated Phase 5 tests, including historical bank-credit and disputed-deduction exclusion and unpaid-certainty labeling; the user approved the implementation. Manual browser interaction/responsive review and second-teammate approval remain pending.
+
+## Phase 6 — Profitability Lab
+
+- Added pure multi-product contribution, mix weighting, break-even, target-profit, margin-of-safety and whole-unit mix calculations.
+- Added shared-data-driven product cost/price/mix inputs, separate zero-default discount and COD/payment-fee assumptions, fixed expense and target controls, product selection and baseline-versus-what-if comparison; simulations do not overwrite saved records. Documented that a fee already included in another variable cost must not be duplicated.
+- Ahsan defaults calculate weighted price PKR 3,500, variable cost PKR 2,050, contribution PKR 1,450, break-even 89.66 / 90 units, target 158.62 / 159 units, and PKR 102,000 illustrative operating profit at 160 planned units.
+- Added exact mix illustrations: 90 units = 45/27/18, revenue PKR 315,000, contribution PKR 130,500 and profit PKR 500; 160 units = 80/48/32, revenue PKR 560,000, contribution PKR 232,000 and profit PKR 102,000.
+- Added 10 Phase 6 automated tests. Browser interaction and responsive review remain pending; Phase 7 has not started.

@@ -40,6 +40,10 @@ At each phase, run relevant automated checks and manually inspect the browser. B
 - Fixed monthly costs 130,000; break-even ≈89.66 equivalent / ceil 90; 45/27/18 mix produces revenue 315,000 and operating profit 500.
 - Target profit 100,000: 159 theoretical equivalent units; exact mix uses 160 whole items and yields profit 102,000.
 - Validate zero/negative inputs, mix totals, rounding and divide-by-zero safely.
+- What-if product selection, prices, costs, sales mix, fixed expenses and target profit compare against the untouched baseline; edits do not persist to shared records.
+- Margin of safety uses planned volume against theoretical break-even; rounded product-mix allocations sum exactly to planned whole units.
+- Separate discount and COD/payment fee assumptions reduce contribution correctly; defaults are zero and must not duplicate costs already recorded under Other variable.
+- Exact 50/30/20 illustrations: 90 units = 45/27/18, revenue 315,000, contribution 130,500, profit 500; target case 160 = 80/48/32, revenue 560,000, contribution 232,000, profit 102,000.
 
 ### Score and FX
 - Score requires at least three valid components and renormalizes only available weights; unavailable components are not treated as zeros.
@@ -107,3 +111,17 @@ Vitest currently checks product creation/editing and stock adjustment, customer 
 - Change payment date, delay days and amount; verify the dotted changed trajectory and comparison amount update while normal stays fixed.
 - Change expense date/amount, test both PKR 25,000 low-balance and negative-balance warnings, then reset the demo scenario.
 - Verify all event labels (Actual, Expected or Estimated), list amounts/dates, mobile layouts, keyboard operation and responsive chart scrolling.
+
+## Phase 6 automated coverage
+
+- Pure domain tests verify per-product contributions, margins, exact weighted values, break-even and target units, break-even revenue, margin of safety and plan operating profit.
+- Tests cover price/cost/mix changes, product exclusion, fixed-expense and target changes, invalid/non-positive inputs and whole-mix rounding.
+- Tests separately verify a selling-price-only change, one-time discount/payment-fee assumptions, and exact whole-mix financial outcomes at both 90 and 160 units.
+- Ahsan acceptance values: weighted price PKR 3,500, variable cost PKR 2,050, contribution PKR 1,450, break-even 89.66 / 90, target 158.62 / 159, and illustrative 160-unit plan profit PKR 102,000.
+
+## Phase 6 browser review
+
+- Load Ahsan Clothing Store and verify each product contribution (PKR 1,000 / 1,500 / 2,500) and baseline weighted/threshold values.
+- Change product selection, price, each variable cost and mix; inspect normalization notice and baseline/what-if comparison.
+- Edit each fixed expense, target profit and planned units; verify margin of safety and illustrative operating profit recalculate.
+- Reset to demo values and confirm shared product/expense records remain unchanged; check keyboard controls and responsive layouts.
