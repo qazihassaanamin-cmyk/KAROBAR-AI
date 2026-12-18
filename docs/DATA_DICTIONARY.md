@@ -36,6 +36,16 @@ Courier reported net: O-101 4,750; O-102 6,250 (unexplained additional deduction
 
 Opening cash PKR 100,000. Inflows: 20 Dec, remaining O-103 settlement, 250; 22 Dec, other receivable, 30,000. Outflows: 19 Dec supplier payment 20,000; 25 Dec salaries 15,000; 28 Dec utilities 5,000; 1 Jan 2027 rent 10,000. Base closing cash PKR 80,250. Historical bank credits are already included in opening cash and must not recur as inflows. Do not project disputed courier deduction as guaranteed income. Stress scenario delays the 250 inflow to 3 Jan 2027 and adds a 12,000 expense on 22 Dec; 30-day closing is PKR 68,250.
 
+## Phase 5 Cash Flow Radar semantics
+
+- The forecast starts on the business snapshot date (17 Dec 2026) and has 30 daily closing-balance points, through 15 Jan 2027 inclusive.
+- Opening cash is the received `opening-cash` financial obligation and is labelled **Actual**. It is the starting balance, not a future inflow.
+- Future, unpaid `FinancialObligation` records are scheduled cash movements: `estimated`/`projection` display as Estimated; every other unpaid obligation displays as Expected. A certainty value of `actual` never promotes an unpaid item to actual cash. Received/paid items are excluded.
+- `Expense` records are maintained for expense and profitability analysis; they are not added on top of financial obligations because they can represent the same scheduled payable. Scenario-only costs are explicitly Estimated.
+- Historical bank transactions (including B-01 and B-02) are not future inflows; they are already reflected in the opening balance. The O-102 disputed PKR 500 courier deduction is never assumed to be cash received.
+- Scenario overrides move/change an existing expected receivable rather than copy it, and can add one scenario-only expense. They are in-memory what-if values and do not write to the business snapshot.
+- A PKR 25,000 low-balance threshold is a planning warning, not a financial guarantee. Negative projected cash is called out separately.
+
 ## Profitability calculations
 
 Sales mix: shirts contribution 1,000 at 50%; trousers 1,500 at 30%; jackets 2,500 at 20%. Weighted selling price 3,500; weighted variable cost 2,050; weighted contribution 1,450; contribution margin ratio 1,450 / 3,500 ≈ 41.43%. Fixed monthly costs 130,000. Break-even = 130,000 / 1,450 ≈ 89.66 equivalent units, ceil 90; exact mix 45/27/18 yields revenue 315,000, contribution 130,500, operating profit 500. Target profit 100,000: (130,000+100,000)/1,450 ≈ 158.62 (159 theoretical); exact mix factor requires 160 units (80/48/32), revenue 560,000, contribution 232,000, operating profit 102,000. State theoretical equivalent units are not fractional physical products.
@@ -70,7 +80,7 @@ The data layer uses integer minor units: PKR paisa and USD cents. `SharedBusines
 - **PRCRecord / EvidenceDocument**: register placeholders and supporting evidence; no official status is assumed.
 - **ImportBatch**: future file import provenance and status.
 - **ReconciliationIssue**: separate courier-to-order and bank-to-courier findings to prevent double counting.
-- **ProfitabilityPlan / CashFlowScenario**: shared exact-demo planning snapshots for the later Profitability Lab and Cash Flow Radar modules. These keep fixed costs, weighted mix, target profit, base closing cash and stress closing cash in the common snapshot rather than in module-private values.
+- **ProfitabilityPlan / CashFlowScenario**: shared exact-demo planning snapshots for Profitability Lab and Cash Flow Radar. These keep fixed costs, weighted mix, target profit, base closing cash and stress-case inputs in the common snapshot rather than in module-private values. Cash Flow Radar derives daily balances from the shared cash obligations and applies scenario changes without persisting user edits.
 
 ## Phase 3 implementation
 

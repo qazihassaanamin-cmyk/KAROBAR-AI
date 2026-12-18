@@ -8,11 +8,11 @@ The first demonstration is **Ahsan Clothing Store**, a fictional Pakistani onlin
 
 ## Important limitations
 
-This is not a bank, payment gateway, real courier/bank integration, lending or loan-approval platform, official credit-rating agency, tax-filing system, official ePRC issuer, or replacement for an accountant. The hackathon workflow is manual/spreadsheet-based. Phase 2 shared IndexedDB data and Phase 3 sales/inventory workflows are implemented locally; later financial modules, imports, AI and integrations remain planned. Browser storage does not synchronize between devices.
+This is not a bank, payment gateway, real courier/bank integration, lending or loan-approval platform, official credit-rating agency, tax-filing system, official ePRC issuer, or replacement for an accountant. The hackathon workflow is manual/spreadsheet-based. Phases 2–5 are implemented locally, including shared IndexedDB data, sales/inventory, imports/reconciliation and cash-flow planning. Later modules, AI and integrations remain planned. Browser storage does not synchronize between devices.
 
 ## Tech stack
 
-Currently installed: React, TypeScript, Vite, Tailwind CSS, React Router, Lucide React, IndexedDB through `idb`, Zod, and Vitest. Planned for later phases: SheetJS Community Edition, PapaParse, and Recharts. GitHub collaboration and Vercel deployment remain project processes. Dependencies are introduced only when needed. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Currently installed: React, TypeScript, Vite, Tailwind CSS, React Router, Lucide React, IndexedDB through `idb`, Zod, PapaParse, SheetJS Community Edition and Vitest. GitHub collaboration and Vercel deployment remain project processes. Dependencies are introduced only when needed. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Current Phase 3 interface
 
@@ -20,9 +20,13 @@ The Dashboard and Sales & Inventory route are active. Products, customers, order
 
 ## Current Phase 4 interface
 
-Settlement Detective now reads CSV and Excel imports through one shared preview workflow. It shows standard templates, mapping, accepted/rejected/duplicate rows, source provenance, demo and imported reconciliation records, and manual bank allocations. Uploaded financial files remain in the browser and are not sent to AI.
+Settlement Detective reads CSV and Excel imports through one shared preview workflow. It shows standard templates, mapping, accepted/rejected/duplicate rows, source provenance, demo and imported reconciliation records, and manual bank allocations. Uploaded financial files remain in the browser and are not sent to AI.
 
-Vitest includes automated checks across Phases 2–4. Browser CSV/XLSX/XLS selection, worksheet/header controls, printing and responsive interactions still require manual review.
+## Current Phase 5 interface
+
+Cash Flow Radar builds a daily 30-day forecast from the Ahsan Clothing Store snapshot, identifies actual opening cash versus expected obligations and estimated scenario costs, compares the normal and changed scenarios, and warns when projected cash falls below PKR 25,000 or below zero. Scenario edits are temporary and do not overwrite saved records. Forecasts are planning estimates, not live bank balances or guarantees.
+
+Vitest includes automated checks across Phases 2–5. Browser CSV/XLSX/XLS selection, worksheet/header controls, scenario interactions and responsive layouts still require manual review.
 
 ## Setup
 
@@ -43,7 +47,7 @@ npm run build
 npm run test
 ```
 
-Vitest includes 30 automated checks across Phases 2–4. Browser refresh, confirmation, restore, file preview, printing and responsive interactions still require manual review. Follow [docs/TEST_PLAN.md](docs/TEST_PLAN.md) for phase-specific manual and automated acceptance.
+Vitest currently includes 36 automated checks across Phases 2–5. Browser refresh, confirmation, restore, file preview, scenario interaction and responsive behavior still require manual review. Follow [docs/TEST_PLAN.md](docs/TEST_PLAN.md) for phase-specific manual and automated acceptance.
 
 ## Team collaboration
 

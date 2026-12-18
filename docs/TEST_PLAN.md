@@ -30,7 +30,10 @@ At each phase, run relevant automated checks and manually inspect the browser. B
 - Snapshot 17 Dec 2026; opening 100,000; base close 80,250 using only future dated records.
 - Do not add historical B-01/B-02 a second time or disputed 500 as guaranteed inflow.
 - Stress case moves 250 from Dec 20 to Jan 3 and adds 12,000 expense Dec 22; show daily balance change and close 68,250 in the 30-day horizon.
-- Distinguish actual opening cash from expected future movement.
+- Distinguish actual opening cash, expected financial obligations and estimated scenario-only expense.
+- Allow changing expected date, delay days, expected amount, expense date and expense amount; compare normal and changed daily trajectories without mutating saved records.
+- Warn at projected closing cash below PKR 25,000 and separately identify a negative balance.
+- Treat financial obligations as the cash schedule; do not also add duplicate expense-analysis records to the forecast.
 
 ### Profitability
 - Weighted price 3,500; weighted variable cost 2,050; weighted contribution 1,450; margin ≈41.43%.
@@ -89,3 +92,18 @@ Vitest currently checks product creation/editing and stock adjustment, customer 
 - Excel formulas and VBA/macro workbooks are rejected and never evaluated.
 - One bank credit can allocate amounts across multiple courier lines/orders.
 - The demo checks settle at 14,750 expected, 14,250 reported, 14,000 bank, 500 courier deduction, 250 bank outstanding and 750 final difference.
+
+## Phase 5 automated coverage
+
+- 30-day forecast uses the Ahsan snapshot: opening PKR 100,000, incoming PKR 30,250, outgoing PKR 50,000, and base closing PKR 80,250.
+- Delayed payment date, delay days and changed amount affect the forecast only; saved obligations remain unchanged.
+- Scenario-only expense is estimated, updates daily closing cash, and triggers low/negative balance dates when appropriate.
+- Paid/received cash obligations do not reappear as future movements.
+- Historical B-01/B-02 credits and the disputed PKR 500 courier deduction do not appear as future inflows.
+
+## Phase 5 browser review
+
+- Load the Ahsan Clothing Store demo, open Cash Flow Radar and verify normal close PKR 80,250 and default changed close PKR 68,250.
+- Change payment date, delay days and amount; verify the dotted changed trajectory and comparison amount update while normal stays fixed.
+- Change expense date/amount, test both PKR 25,000 low-balance and negative-balance warnings, then reset the demo scenario.
+- Verify all event labels (Actual, Expected or Estimated), list amounts/dates, mobile layouts, keyboard operation and responsive chart scrolling.

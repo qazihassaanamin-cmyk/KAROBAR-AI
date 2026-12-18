@@ -49,3 +49,11 @@
 - Preserved source worksheet, source row and import-batch provenance; formulas and macros are rejected and uploaded files are not sent to AI.
 - Added downloadable standard CSV templates for orders, courier settlements and bank transactions.
 - Automated Phase 4 coverage includes CSV, XLSX, XLS, formulas, leading-zero references, exact reconciliation totals and many-to-many allocations. The combined suite currently contains 30 passing automated checks.
+
+## Phase 5 — Cash Flow Radar
+
+- Added a 30-day daily cash forecast and responsive closing-balance chart using the fixed Ahsan Clothing Store obligations.
+- Displays actual opening cash, expected future obligations and estimated scenario costs, upcoming receipts/payments, and PKR 25,000/negative-balance warnings.
+- Added normal-versus-changed scenario comparison with expected payment date, delay, amount, and expense date/amount controls; scenario edits are not persisted.
+- The baseline and default stress close at PKR 80,250 and PKR 68,250. Cash obligations are the schedule source to prevent double counting expense analysis records.
+- Added 6 automated Phase 5 tests, including historical bank-credit and disputed-deduction exclusion and unpaid-certainty labeling; the user approved the implementation. Manual browser interaction/responsive review and second-teammate approval remain pending. Phase 6 has not started.
