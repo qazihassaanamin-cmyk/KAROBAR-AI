@@ -1,5 +1,17 @@
 # Changelog
 
+## Business Copilot on Groq (Priority 2)
+
+- Switched the Copilot provider from OpenRouter to **Groq** (OpenAI-compatible chat-completions) in `server/copilot-core.mjs`, `api/copilot.js`, `server/copilot.mjs`. Removed all OpenRouter references.
+- Environment variables are now `GROQ_API_KEY` and `GROQ_MODEL` (server-side only; no `VITE_` prefix). The model ID is sent explicitly from `GROQ_MODEL`. `.env.example` updated; `.env.local` (gitignored) configured locally.
+- Added a field-level health endpoint: `GET /api/copilot` returns `available`, `provider`, `routeDeployed`, `keyConfigured`, `modelConfigured`, `model`, `originAllowListConfigured`, `originAllowListSize` — never the key.
+- Added **read-only grounded Q&A**: the frontend calculates figures via domain functions (`buildWorkspaceFacts` in `src/domain/commandCentre.ts`), builds a minimal, privacy-conscious summary (question + `{label,value}` facts + source links) and posts it to `/api/copilot`; the server validates/normalises and asks Groq to narrate only the supplied figures.
+- Added `AskCopilotContext`/`CopilotHealth` types, updated `src/services/copilot.ts`, and added a **question box** to the Business Copilot in `src/features/CommandCentre.tsx` (with a connected-status line and privacy notice); added matching styles in `src/App.css`.
+- Added request IDs, distinct provider-error mapping (missing key/model, invalid key, unavailable model, rate limit, outage, invalid/empty response, timeout) and sanitised structured logging.
+- Extended `server/copilot-core-check.mjs` for Groq URL/model, health fields, grounded-ask payload and provider error mapping. All tests, lint and build pass.
+- Live Groq smoke test: a grounded question returned the correct deterministic result; an unsupported question returned an explicit "insufficient data" answer.
+- Added `docs/AI_ARCHITECTURE.md` and `docs/SECURITY.md`; updated `README.md`, `docs/ARCHITECTURE.md`, `docs/AI_RULES.md`, `docs/PRODUCTION_READINESS.md`.
+
 ## Phase 1 — Foundation (awaiting approval)
 
 - Replaced starter-product documentation with KAROBAR IQ product and implementation guidance.

@@ -1,9 +1,12 @@
 const allowedTopics = new Set(['settlement', 'cashflow', 'profitability', 'readiness'])
 const readinessCategories = new Set(['settlement', 'cashReserve', 'profitability', 'receivables', 'recordCompleteness'])
 const readinessStatuses = new Set(['strong', 'developing', 'needs_attention', 'unavailable'])
-const BODY_LIMIT_BYTES = 8 * 1024
+const BODY_LIMIT_BYTES = 16 * 1024
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000
-const RATE_LIMIT_REQUESTS = 12
+const RATE_LIMIT_REQUESTS = 20
+const MAX_RESPONSE_CHARS = 4000
+const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions'
+const REQUEST_TIMEOUT_MS = 20000
 
 function isSafeNumber(value, { integer = true, min = -1e15, max = 1e15 } = {}) {
   return typeof value === 'number' && Number.isFinite(value) &&
@@ -15,6 +18,7 @@ function isIsoDate(value) {
 }
 
 function normalizeContext(body) {
+  if (body?.mode === 'ask') return normalizeAskBody(body)
   if (!body || typeof body !== 'object' || Array.isArray(body) || !allowedTopics.has(body.topic)) return null
   const summary = body.summary
   if (!summary || typeof summary !== 'object' || Array.isArray(summary)) return null
@@ -22,16 +26,17 @@ function normalizeContext(body) {
   if (body.topic === 'settlement') {
     const keys = ['expectedMinor', 'courierReportedMinor', 'bankReceivedMinor', 'unexpectedCourierDeductionMinor', 'bankOutstandingMinor']
     if (!keys.every((key) => isSafeNumber(summary[key], { min: 0 })) ||
-        !isSafeNumber(summary.openIssueCount, { min: 0, max: 100000 })) return null
-    return { topic: body.topic, summary: Object.fromEntries([...keys, 'openIssueCount'].map((key) => [key, summary[key]])) }
+      !isSafeNumber(summary.openIssueCount, { min: 0, max: 100000 })) return null
+    return { mode: 'topic', topic: body.topic, summary: Object.fromEntries([...keys, 'openIssueCount'].map((key) => [key, summary[key]])) }
   }
 
   if (body.topic === 'cashflow') {
     const amountKeys = ['openingMinor', 'incomingMinor', 'outgoingMinor', 'closingMinor']
     if (!amountKeys.every((key) => isSafeNumber(summary[key])) ||
-        !isSafeNumber(summary.eventCount, { min: 0, max: 100000 }) ||
-        !isIsoDate(summary.firstLowBalanceDate) || !isIsoDate(summary.firstNegativeDate)) return null
+      !isSafeNumber(summary.eventCount, { min: 0, max: 100000 }) ||
+      !isIsoDate(summary.firstLowBalanceDate) || !isIsoDate(summary.firstNegativeDate)) return null
     return {
+      mode: 'topic',
       topic: body.topic,
       summary: Object.fromEntries([...amountKeys, 'firstLowBalanceDate', 'firstNegativeDate', 'eventCount'].map((key) => [key, summary[key]])),
     }
@@ -41,25 +46,52 @@ function normalizeContext(body) {
     const amountKeys = ['weightedSellingPriceMinor', 'weightedVariableCostMinor', 'weightedContributionMinor']
     const optionalUnitNumbers = ['breakEvenEquivalentUnits', 'targetProfitWholeUnits']
     if (!amountKeys.every((key) => isSafeNumber(summary[key])) ||
-        !(summary.contributionMarginPercent === null || isSafeNumber(summary.contributionMarginPercent, { integer: false })) ||
-        !optionalUnitNumbers.every((key) => summary[key] === null || isSafeNumber(summary[key], { integer: false, min: 0 })) ||
-        !isSafeNumber(summary.issueCount, { min: 0, max: 100000 })) return null
+      !(summary.contributionMarginPercent === null || isSafeNumber(summary.contributionMarginPercent, { integer: false })) ||
+      !optionalUnitNumbers.every((key) => summary[key] === null || isSafeNumber(summary[key], { integer: false, min: 0 })) ||
+      !isSafeNumber(summary.issueCount, { min: 0, max: 100000 })) return null
     return {
+      mode: 'topic',
       topic: body.topic,
       summary: Object.fromEntries([...amountKeys, 'contributionMarginPercent', ...optionalUnitNumbers, 'issueCount'].map((key) => [key, summary[key]])),
     }
   }
 
   if (!(summary.score === null || isSafeNumber(summary.score, { min: 0, max: 100 })) ||
-      !Array.isArray(summary.components) || summary.components.length > 5) return null
+    !Array.isArray(summary.components) || summary.components.length > 5) return null
   const components = summary.components.map((item) => {
     if (!item || typeof item !== 'object' || !readinessCategories.has(item.id) ||
-        !(item.score === null || isSafeNumber(item.score, { min: 0, max: 100 })) ||
-        !readinessStatuses.has(item.status)) return null
+      !(item.score === null || isSafeNumber(item.score, { min: 0, max: 100 })) ||
+      !readinessStatuses.has(item.status)) return null
     return { id: item.id, score: item.score, status: item.status }
   })
   if (components.some((item) => item === null)) return null
-  return { topic: body.topic, summary: { score: summary.score, components } }
+  return { mode: 'topic', topic: body.topic, summary: { score: summary.score, components } }
+}
+
+// Grounded Q&A: the client sends a natural-language question plus a minimal,
+// privacy-conscious, deterministic business summary (already calculated on the
+// client). The server never reads user storage and cannot mutate records.
+function normalizeAskBody(body) {
+  const question = typeof body.question === 'string' ? body.question.trim() : ''
+  if (!question || question.length > 500) return null
+  if (!Array.isArray(body.facts) || body.facts.length === 0 || body.facts.length > 40) return null
+  const facts = []
+  for (const fact of body.facts) {
+    if (!fact || typeof fact !== 'object' || Array.isArray(fact)) return null
+    if (typeof fact.label !== 'string' || typeof fact.value !== 'string') return null
+    if (fact.label.length > 120 || fact.value.length > 600) return null
+    facts.push({ label: fact.label, value: fact.value })
+  }
+  const sources = Array.isArray(body.sources) ? body.sources.slice(0, 20) : []
+  const cleanSources = sources.flatMap((source) => {
+    if (!source || typeof source !== 'object') return []
+    const label = typeof source.label === 'string' ? source.label.slice(0, 120) : ''
+    const path = typeof source.path === 'string' ? source.path.slice(0, 200) : ''
+    if (!label) return []
+    return [{ label, path }]
+  })
+  const topic = typeof body.topic === 'string' && body.topic.length <= 40 ? body.topic : 'general'
+  return { mode: 'ask', question, facts, sources: cleanSources, topic }
 }
 
 async function readRequestBody(request) {
@@ -98,6 +130,17 @@ function systemPrompt(topic) {
     'Offer practical next steps grounded only in supplied facts. Do not claim bank verification, loan eligibility, lending approval, credit rating, or official integrations.',
     'This is an explanation only. Never suggest that you changed or can change records.',
     `The requested topic is ${topic}. Keep the response under 120 words.`,
+  ].join(' ')
+}
+
+function askSystemPrompt() {
+  return [
+    'You are KAROBAR IQ Business Copilot, a read-only assistant for a business finance workspace.',
+    'You MUST answer using ONLY the supplied computed facts. The amounts and figures were calculated by the application; do not recalculate, add, or invent any number.',
+    'Quote supplied money amounts exactly as given. If the supplied facts do not contain enough information to answer, say clearly that the workspace data is insufficient and name what is missing.',
+    'You cannot create, edit, delete, verify or approve any record. Never claim you changed anything.',
+    'Keep the answer concise (under 110 words), direct and in plain business language. Reference the relevant source labels or record IDs when helpful.',
+    'Never claim bank verification, credit ratings, loan eligibility, or official government/regulatory documents.',
   ].join(' ')
 }
 
@@ -151,10 +194,51 @@ function providerContext(context) {
   return context
 }
 
+function askUserContent(context) {
+  const facts = context.facts.map((fact) => `- ${fact.label}: ${fact.value}`).join('\n')
+  const sources = context.sources.length
+    ? context.sources.map((source) => `- ${source.label}${source.path ? ` (${source.path})` : ''}`).join('\n')
+    : '- (none)'
+  return [
+    `Question: ${context.question}`,
+    `Focus area: ${context.topic}`,
+    '',
+    'Computed facts (authoritative — do not recalculate or invent):',
+    facts,
+    '',
+    'Source references available in the app (mention, do not invent):',
+    sources,
+  ].join('\n')
+}
+
 function requestIp(request) {
   const forwarded = request.headers['x-forwarded-for']
   if (typeof forwarded === 'string' && forwarded.length < 200) return forwarded.split(',')[0].trim()
   return request.socket?.remoteAddress ?? 'unknown'
+}
+
+function buildProviderRequest(context, config) {
+  const userContent = context.mode === 'ask' ? askUserContent(context) : JSON.stringify(providerContext(context))
+  const system = context.mode === 'ask' ? askSystemPrompt() : systemPrompt(context.topic)
+  return {
+    model: config.model,
+    messages: [
+      { role: 'system', content: system },
+      { role: 'user', content: userContent },
+    ],
+    max_tokens: 400,
+    temperature: 0.2,
+    reasoning_effort: 'low',
+  }
+}
+
+function classifyProviderError(providerResponse, payload) {
+  const status = providerResponse.status
+  const code = payload?.error?.code ?? ''
+  if (status === 401 || code === 'invalid_api_key') return { status: 502, message: 'The configured AI provider rejected the server API key.' }
+  if (code === 'model_not_found' || status === 404) return { status: 502, message: 'The configured AI model is unavailable for this account.' }
+  if (status === 429) return { status: 429, message: 'The AI provider rate limit was reached. Try again shortly.' }
+  return { status: 502, message: `The configured AI provider returned HTTP ${status}.` }
 }
 
 export function createCopilotHandler(getConfig, fetchImpl = globalThis.fetch) {
@@ -168,9 +252,21 @@ export function createCopilotHandler(getConfig, fetchImpl = globalThis.fetch) {
       'http://localhost:4173',
       'http://127.0.0.1:4173',
     ]
+    const keyConfigured = Boolean(config.apiKey)
+    const modelConfigured = Boolean(config.model)
+    const providerAvailable = keyConfigured && modelConfigured && allowedOrigins.length > 0
 
     if (request.method === 'GET') {
-      sendJson(response, 200, { available: Boolean(config.apiKey && config.model && allowedOrigins.length) })
+      sendJson(response, 200, {
+        available: providerAvailable,
+        provider: 'groq',
+        routeDeployed: true,
+        keyConfigured,
+        modelConfigured,
+        model: modelConfigured ? config.model : null,
+        originAllowListConfigured: allowedOrigins.length > 0,
+        originAllowListSize: allowedOrigins.length,
+      })
       return
     }
     if (request.method !== 'POST') {
@@ -183,10 +279,14 @@ export function createCopilotHandler(getConfig, fetchImpl = globalThis.fetch) {
       sendJson(response, 403, { error: 'This origin is not allowed to use the Copilot endpoint.' })
       return
     }
-    if (!config.apiKey || !config.model) {
+    if (!providerAvailable) {
       sendJson(response, 503, { error: 'Copilot is not configured on the server.' })
       return
     }
+
+    const requestId = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `req-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`)
 
     const now = Date.now()
     const ip = requestIp(request)
@@ -197,7 +297,7 @@ export function createCopilotHandler(getConfig, fetchImpl = globalThis.fetch) {
     }
     const recent = requestsByIp.get(ip) ?? []
     if (recent.length >= RATE_LIMIT_REQUESTS) {
-      sendJson(response, 429, { error: 'Copilot request limit reached. Try again later.' })
+      sendJson(response, 429, { error: 'Copilot request limit reached. Try again later.', requestId })
       return
     }
     recent.push(now)
@@ -209,51 +309,53 @@ export function createCopilotHandler(getConfig, fetchImpl = globalThis.fetch) {
       context = normalizeContext(body)
     } catch (error) {
       if (error instanceof Error && error.message === 'request-too-large') {
-        sendJson(response, 413, { error: 'The Copilot summary is too large.' })
+        sendJson(response, 413, { error: 'The Copilot request is too large.', requestId })
         return
       }
-      sendJson(response, 400, { error: 'The Copilot request must be valid JSON.' })
+      sendJson(response, 400, { error: 'The Copilot request must be valid JSON.', requestId })
       return
     }
     if (!context) {
-      sendJson(response, 400, { error: 'The Copilot request contains an unsupported topic or invalid summary.' })
+      sendJson(response, 400, { error: 'The Copilot request contains an unsupported topic or invalid summary.', requestId })
       return
     }
 
     try {
-      const providerResponse = await fetchImpl('https://openrouter.ai/api/v1/chat/completions', {
+      const providerRequestBody = buildProviderRequest(context, config)
+      const providerResponse = await fetchImpl(GROQ_URL, {
         method: 'POST',
         headers: {
           authorization: `Bearer ${config.apiKey}`,
           'content-type': 'application/json',
         },
-        body: JSON.stringify({
-          model: config.model,
-          messages: [
-            { role: 'system', content: systemPrompt(context.topic) },
-            { role: 'user', content: JSON.stringify(providerContext(context)) },
-          ],
-          max_tokens: 350,
-          temperature: 0.2,
-        }),
-        signal: AbortSignal.timeout(20000),
+        body: JSON.stringify(providerRequestBody),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       })
       if (!providerResponse.ok) {
-        sendJson(response, 502, { error: `The configured AI provider returned HTTP ${providerResponse.status}.` })
+        let payload = null
+        try { payload = await providerResponse.json() } catch { payload = null }
+        const mapped = classifyProviderError(providerResponse, payload)
+        // Sanitised diagnostic log: never includes the API key or provider payload.
+        console.error(JSON.stringify({ event: 'copilot_provider_error', requestId, status: providerResponse.status, code: payload?.error?.code ?? null }))
+        sendJson(response, mapped.status, { error: mapped.message, requestId })
         return
       }
       const result = await providerResponse.json()
       const explanation = result?.choices?.[0]?.message?.content
       if (typeof explanation !== 'string' || !explanation.trim()) {
-        sendJson(response, 502, { error: 'The AI provider returned no usable explanation.' })
+        sendJson(response, 502, { error: 'The AI provider returned no usable explanation.', requestId })
         return
       }
-      sendJson(response, 200, { explanation: explanation.trim().slice(0, 4000) })
+      sendJson(response, 200, { explanation: explanation.trim().slice(0, MAX_RESPONSE_CHARS), requestId })
     } catch (error) {
       const message = error instanceof Error && error.name === 'TimeoutError'
         ? 'The Copilot request timed out. Try again shortly.'
         : 'The AI provider could not be reached. The rest of KAROBAR IQ is still available.'
-      sendJson(response, 502, { error: message })
+      console.error(JSON.stringify({ event: 'copilot_provider_exception', requestId, reason: error instanceof Error ? error.name : 'unknown' }))
+      sendJson(response, 502, { error: message, requestId })
     }
   }
 }
+
+export const COPILOT_PROVIDER = 'groq'
+export { GROQ_URL }

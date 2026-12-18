@@ -40,6 +40,24 @@ export interface ReadinessCopilotContext {
   components: Array<{ id: string; score: number | null; status: string }>
 }
 
+export interface AskCopilotFact {
+  label: string
+  value: string
+}
+
+export interface AskCopilotSource {
+  label: string
+  path: string
+}
+
+export interface AskCopilotContext {
+  mode: 'ask'
+  question: string
+  topic: string
+  facts: AskCopilotFact[]
+  sources: AskCopilotSource[]
+}
+
 export type CopilotContext =
   | { topic: 'settlement'; summary: SettlementCopilotContext }
   | { topic: 'cashflow'; summary: CashflowCopilotContext }
@@ -203,4 +221,145 @@ export function buildCopilotContext(summary: CommandCentreSummary, topic: Copilo
       components: summary.readiness.components.map(({ id, score, status }) => ({ id, score, status })),
     },
   }
+}
+
+
+function formatMinor(minor: number | null | undefined): string {
+  if (minor === null || minor === undefined || !Number.isFinite(minor)) return 'unavailable'
+  return `PKR ${new Intl.NumberFormat('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(minor / 100)}`
+}
+
+type CopilotFocusTopic = 'overview' | 'settlement' | 'orders' | 'inventory' | 'cashflow' | 'profitability' | 'readiness' | 'fxtrace'
+
+function detectFocusTopic(question: string): CopilotFocusTopic {
+  const q = question.toLowerCase()
+  if (/(courier|settlement|bank credit|unpaid settlement|reconcil|discrepan|deduct)/.test(q)) return 'settlement'
+  if (/(order|dispatch|invoice|receivab|who owes|customer)/.test(q)) return 'orders'
+  if (/(stock|inventory|product|sku|low stock|reorder)/.test(q)) return 'inventory'
+  if (/(cash|forecast|runway|obligation|expense|rent|salary|payable|supplier)/.test(q)) return 'cashflow'
+  if (/(profit|margin|break-even|break even|contribution|unit econom)/.test(q)) return 'profitability'
+  if (/(karobar|readiness|score|health)/.test(q)) return 'readiness'
+  if (/(foreign|fx|export|payout|e?prc|usd|eur|gbp|aed|exchange)/.test(q)) return 'fxtrace'
+  return 'overview'
+}
+
+/**
+ * Builds a minimal, privacy-conscious, deterministic business summary for the
+ * read-only Business Copilot. It uses only aggregate/derived figures produced by
+ * the application's own domain calculations — never customer contact details,
+ * addresses, full statements or raw files. The question is answered only from
+ * these facts; the AI is not allowed to invent or recalculate money values.
+ */
+export function buildWorkspaceFacts(data: SharedBusinessData, question: string): AskCopilotContext {
+  // Returns an AskCopilotContext accepted by requestCopilotExplanation as a grounded question.
+  const summary = calculateCommandCentreSummary(data)
+  const topic = detectFocusTopic(question)
+  const business = data.businessProfiles[0]
+  const facts: AskCopilotFact[] = []
+  const sources: AskCopilotSource[] = [{ label: 'Command Centre', path: '/' }]
+  const add = (label: string, value: string) => facts.push({ label, value })
+
+  add('Business name', business?.name ?? 'No business profile recorded')
+
+  if (topic === 'overview' || topic === 'settlement') {
+    if (summary.settlement) {
+      add('Expected courier settlement (all orders)', formatMinor(summary.settlement.expectedMinor))
+      add('Courier reported net', formatMinor(summary.settlement.courierReportedMinor))
+      add('Bank credits received (PKR)', formatMinor(summary.settlement.bankReceivedMinor))
+      add('Unexpected courier deduction', formatMinor(summary.settlement.unexpectedCourierDeductionMinor))
+      add('Bank outstanding (reported but not yet credited)', formatMinor(summary.settlement.bankOutstandingMinor))
+      add('Total expected-to-bank difference', formatMinor(summary.settlement.totalDifferenceMinor))
+      add('Open settlement issues', String(summary.settlement.openIssueCount))
+      const lines = data.courierSettlementLines
+      const allocatedByLine = new Map<string, number>()
+      for (const allocation of data.bankAllocations) {
+        if (allocation.courierSettlementLineId) {
+          allocatedByLine.set(allocation.courierSettlementLineId, (allocatedByLine.get(allocation.courierSettlementLineId) ?? 0) + allocation.allocatedMinor)
+        }
+      }
+      const unpaidLines = lines.filter((line) => line.reportedNetMinor - (allocatedByLine.get(line.id) ?? 0) > 0)
+      add('Courier settlement lines with an unpaid balance', String(unpaidLines.length))
+      for (const line of unpaidLines.slice(0, 10)) {
+        const outstanding = line.reportedNetMinor - (allocatedByLine.get(line.id) ?? 0)
+        add(`Unpaid courier line ${line.orderId ?? line.id}`, `${formatMinor(outstanding)} of ${formatMinor(line.reportedNetMinor)} reported (courier ${line.courierName})`)
+      }
+      sources.push({ label: 'Settlement Detective', path: '/settlements' })
+    } else {
+      add('Settlement data', 'No orders, courier reports or bank credits are recorded yet.')
+    }
+  }
+
+  if (topic === 'overview' || topic === 'orders') {
+    add('Dispatched order value', summary.dispatchedSales.orderCount ? formatMinor(summary.dispatchedSales.grossMinor) : 'No dispatched orders')
+    add('Dispatched order count', String(summary.dispatchedSales.orderCount))
+    const outstandingInvoices = data.invoices
+      .filter((invoice) => !['draft', 'cancelled', 'paid'].includes(invoice.status))
+      .map((invoice) => ({ invoice, outstanding: Math.max(0, invoice.totalMinor - invoice.paidMinor) }))
+      .filter((entry) => entry.outstanding > 0)
+    if (data.invoices.length) {
+      add('Invoices with an outstanding balance', String(outstandingInvoices.length))
+      add('Total invoice receivable outstanding', formatMinor(outstandingInvoices.reduce((sum, entry) => sum + entry.outstanding, 0)))
+    }
+    if (data.customers.length) add('Customers recorded', String(data.customers.length))
+    sources.push({ label: 'Sales & Inventory', path: '/sales-inventory' })
+  }
+
+  if (topic === 'overview' || topic === 'inventory') {
+    if (data.products.length) {
+      add('Products recorded', String(data.products.length))
+      add('Low-stock products (at or below reorder level)', String(summary.stockWarnings.length))
+      for (const product of summary.stockWarnings.slice(0, 8)) {
+        add(`Low stock: ${product.name}`, `${product.physicalStock} in stock, reorder level ${product.reorderLevel}`)
+      }
+    }
+  }
+
+  if (topic === 'overview' || topic === 'cashflow') {
+    if (summary.cashFlow) {
+      add('30-day forecast opening cash', formatMinor(summary.cashFlow.openingMinor))
+      add('30-day forecast closing cash', formatMinor(summary.cashFlow.closingMinor))
+      add('Forecast expected incoming', formatMinor(summary.cashFlow.incomingMinor))
+      add('Forecast planned outgoing', formatMinor(summary.cashFlow.outgoingMinor))
+      add('First low-balance date', summary.cashFlow.firstLowBalanceDate ?? 'none within horizon')
+      add('First negative-balance date', summary.cashFlow.firstNegativeDate ?? 'none within horizon')
+      sources.push({ label: 'Cash Flow Radar', path: '/cash-flow' })
+    } else {
+      add('Cash-flow forecast', 'Unavailable until an opening balance or historical payments are recorded.')
+    }
+  }
+
+  if (topic === 'overview' || topic === 'profitability') {
+    if (summary.profitability) {
+      add('Weighted contribution per unit', formatMinor(summary.profitability.weightedContributionMinor))
+      add('Contribution margin percent', summary.profitability.contributionMarginPercent === null ? 'unavailable' : `${summary.profitability.contributionMarginPercent.toFixed(1)}%`)
+      add('Break-even equivalent units', summary.profitability.breakEvenEquivalentUnits === null ? 'unavailable' : summary.profitability.breakEvenEquivalentUnits.toFixed(1))
+      sources.push({ label: 'Profitability Lab', path: '/profitability' })
+    } else {
+      add('Profitability summary', 'Unavailable until a shared profitability plan and product records exist.')
+    }
+  }
+
+  if (topic === 'overview' || topic === 'readiness') {
+    if (summary.readiness) {
+      add('Karobar Score (Business Readiness Index)', summary.readiness.score === null ? 'not scored (fewer than three valid categories)' : `${summary.readiness.score} / 100`)
+      for (const component of summary.readiness.components) {
+        add(`Readiness component: ${component.label}`, component.score === null ? 'unavailable' : `${component.score.toFixed(0)}/100 (${component.status})`)
+      }
+      sources.push({ label: 'Karobar Score', path: '/karobar-score' })
+    }
+  }
+
+  if (topic === 'overview' || topic === 'fxtrace') {
+    add('FXTRACE tracked invoices', String(summary.fxTrace.invoiceCount))
+    add('FXTRACE invoices awaiting a recorded bank credit', String(summary.fxTrace.pendingBankCreditCount))
+    const totalForeignFees = data.exportInvoices.reduce((sum, invoice) => sum + invoice.providerFeeMinor, 0)
+    const totalBankCredits = data.fxPayouts.reduce((sum, payout) => sum + (typeof payout.bankCreditMinor === 'number' ? payout.bankCreditMinor : 0), 0)
+    if (data.exportInvoices.length) {
+      add('Total foreign provider fees recorded (foreign currency minor units)', String(totalForeignFees))
+      add('Total recorded PKR bank credits from FX payouts', formatMinor(totalBankCredits))
+    }
+    sources.push({ label: 'FXTRACE', path: '/fxtrace' })
+  }
+
+  return { mode: 'ask', question, topic, facts, sources }
 }

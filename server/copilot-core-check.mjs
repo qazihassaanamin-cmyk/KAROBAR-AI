@@ -11,23 +11,42 @@ async function startTestServer(handler, t) {
   return `http://127.0.0.1:${address.port}`
 }
 
-test('Copilot status never discloses server credentials', async (t) => {
-  const handler = createCopilotHandler({ apiKey: 'test-only-key', model: 'test-model', allowedOrigins: ['http://localhost:5173'] })
+const baseConfig = { apiKey: 'test-only-key', model: 'test-model', allowedOrigins: ['http://localhost:5173'] }
+const origin = 'http://localhost:5173'
+
+test('Copilot health reports configuration fields without disclosing credentials', async (t) => {
+  const handler = createCopilotHandler(baseConfig)
   const response = await fetch(await startTestServer(handler, t), { method: 'GET' })
   const body = await response.text()
+  const parsed = JSON.parse(body)
 
   assert.equal(response.status, 200)
-  assert.deepEqual(JSON.parse(body), { available: true })
+  assert.equal(parsed.available, true)
+  assert.equal(parsed.provider, 'groq')
+  assert.equal(parsed.routeDeployed, true)
+  assert.equal(parsed.keyConfigured, true)
+  assert.equal(parsed.modelConfigured, true)
+  assert.equal(parsed.model, 'test-model')
   assert.equal(body.includes('test-only-key'), false)
+})
+
+test('Copilot health reports missing key or model clearly', async (t) => {
+  const missingKey = createCopilotHandler({ apiKey: '', model: 'test-model', allowedOrigins: [origin] })
+  const keyBody = await (await fetch(await startTestServer(missingKey, t), { method: 'GET' })).json()
+  assert.equal(keyBody.available, false)
+  assert.equal(keyBody.keyConfigured, false)
+  assert.equal(keyBody.modelConfigured, true)
+
+  const missingModel = createCopilotHandler({ apiKey: 'test-only-key', model: '', allowedOrigins: [origin] })
+  const modelBody = await (await fetch(await startTestServer(missingModel, t), { method: 'GET' })).json()
+  assert.equal(modelBody.available, false)
+  assert.equal(modelBody.modelConfigured, false)
+  assert.equal(modelBody.model, null)
 })
 
 test('Copilot rejects cross-origin requests before calling the provider', async (t) => {
   let providerCalled = false
-  const handler = createCopilotHandler({
-    apiKey: 'test-only-key',
-    model: 'test-model',
-    allowedOrigins: ['http://localhost:5173'],
-  }, async () => {
+  const handler = createCopilotHandler(baseConfig, async () => {
     providerCalled = true
     return new Response('{}')
   })
@@ -41,13 +60,11 @@ test('Copilot rejects cross-origin requests before calling the provider', async 
   assert.equal(providerCalled, false)
 })
 
-test('Copilot sends only normalized aggregate fields and returns an explanation', async (t) => {
+test('Copilot sends only normalized aggregate fields to Groq and returns an explanation with a request id', async (t) => {
+  let providerUrl
   let providerPayload
-  const handler = createCopilotHandler({
-    apiKey: 'test-only-key',
-    model: 'test-model',
-    allowedOrigins: ['http://localhost:5173'],
-  }, async (_url, options) => {
+  const handler = createCopilotHandler(baseConfig, async (url, options) => {
+    providerUrl = url
     providerPayload = { headers: options.headers, body: JSON.parse(options.body) }
     return new Response(JSON.stringify({
       choices: [{ message: { content: 'Recorded bank allocations are below expected settlements.' } }],
@@ -55,7 +72,7 @@ test('Copilot sends only normalized aggregate fields and returns an explanation'
   })
   const response = await fetch(await startTestServer(handler, t), {
     method: 'POST',
-    headers: { origin: 'http://localhost:5173', 'content-type': 'application/json' },
+    headers: { origin, 'content-type': 'application/json' },
     body: JSON.stringify({
       topic: 'settlement',
       summary: {
@@ -72,16 +89,49 @@ test('Copilot sends only normalized aggregate fields and returns an explanation'
   const body = await response.json()
 
   assert.equal(response.status, 200)
-  assert.equal(body.explanation, 'Recorded bank allocations are below expected settlements.')
+  assert.equal(providerUrl, 'https://api.groq.com/openai/v1/chat/completions')
   assert.equal(providerPayload.headers.authorization, 'Bearer test-only-key')
+  assert.equal(providerPayload.body.model, 'test-model')
   assert.equal(providerPayload.body.messages[1].content.includes('private@example.test'), false)
   assert.equal(providerPayload.body.messages[1].content.includes('customerEmail'), false)
-  assert.equal(providerPayload.body.max_tokens, 350)
+  assert.equal(body.explanation, 'Recorded bank allocations are below expected settlements.')
+  assert.equal(typeof body.requestId, 'string')
 })
 
-test('Copilot rejects invalid topics and missing server configuration', async (t) => {
-  const invalidHandler = createCopilotHandler({ apiKey: 'test-only-key', model: 'test-model', allowedOrigins: ['http://localhost:5173'] })
-  const origin = 'http://localhost:5173'
+test('Copilot grounded-ask sends the question and supplied facts and cannot mutate records', async (t) => {
+  let providerPayload
+  const handler = createCopilotHandler(baseConfig, async (_url, options) => {
+    providerPayload = JSON.parse(options.body)
+    return new Response(JSON.stringify({ choices: [{ message: { content: 'PKR 250 remains unpaid for O-103.' } }] }), { status: 200, headers: { 'content-type': 'application/json' } })
+  })
+  const response = await fetch(await startTestServer(handler, t), {
+    method: 'POST',
+    headers: { origin, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      mode: 'ask',
+      question: 'How many courier settlement amounts remain unpaid?',
+      topic: 'settlement',
+      facts: [
+        { label: 'Bank outstanding', value: 'PKR 250.00' },
+        { label: 'Open settlement issues', value: '2' },
+      ],
+      sources: [{ label: 'Settlement Detective', path: '/settlements' }],
+    }),
+  })
+  const body = await response.json()
+
+  assert.equal(response.status, 200)
+  assert.equal(body.explanation, 'PKR 250 remains unpaid for O-103.')
+  assert.equal(providerPayload.model, 'test-model')
+  const userContent = providerPayload.messages[1].content
+  assert.equal(userContent.includes('How many courier settlement amounts remain unpaid?'), true)
+  assert.equal(userContent.includes('PKR 250.00'), true)
+  assert.equal(userContent.includes('Settlement Detective'), true)
+  assert.equal(providerPayload.messages[0].content.includes('read-only'), true)
+})
+
+test('Copilot rejects invalid topics, invalid ask payloads and missing server configuration', async (t) => {
+  const invalidHandler = createCopilotHandler(baseConfig)
   const invalidResponse = await fetch(await startTestServer(invalidHandler, t), {
     method: 'POST',
     headers: { origin, 'content-type': 'application/json' },
@@ -89,7 +139,14 @@ test('Copilot rejects invalid topics and missing server configuration', async (t
   })
   assert.equal(invalidResponse.status, 400)
 
-  const missingKeyHandler = createCopilotHandler({ apiKey: '', model: 'test-model', allowedOrigins: ['http://localhost:5173'] })
+  const emptyAsk = await fetch(await startTestServer(invalidHandler, t), {
+    method: 'POST',
+    headers: { origin, 'content-type': 'application/json' },
+    body: JSON.stringify({ mode: 'ask', question: '', facts: [] }),
+  })
+  assert.equal(emptyAsk.status, 400)
+
+  const missingKeyHandler = createCopilotHandler({ apiKey: '', model: 'test-model', allowedOrigins: [origin] })
   const missingKeyResponse = await fetch(await startTestServer(missingKeyHandler, t), {
     method: 'POST',
     headers: { origin, 'content-type': 'application/json' },
@@ -98,31 +155,32 @@ test('Copilot rejects invalid topics and missing server configuration', async (t
   assert.equal(missingKeyResponse.status, 503)
 })
 
-test('Copilot returns an explicit provider error without exposing provider details', async (t) => {
-  const handler = createCopilotHandler({
-    apiKey: 'test-only-key',
-    model: 'test-model',
-    allowedOrigins: ['http://localhost:5173'],
-  }, async () => new Response('provider details should not be returned', { status: 429 }))
-  const response = await fetch(await startTestServer(handler, t), {
-    method: 'POST',
-    headers: { origin: 'http://localhost:5173', 'content-type': 'application/json' },
-    body: JSON.stringify({
-      topic: 'settlement',
-      summary: {
-        expectedMinor: 100,
-        courierReportedMinor: 100,
-        bankReceivedMinor: 100,
-        unexpectedCourierDeductionMinor: 0,
-        bankOutstandingMinor: 0,
-        openIssueCount: 0,
-      },
-    }),
+test('Copilot maps provider errors (rate limit, key, model, outage) without exposing details or the key', async (t) => {
+  const settlementBody = JSON.stringify({
+    topic: 'settlement',
+    summary: { expectedMinor: 100, courierReportedMinor: 100, bankReceivedMinor: 100, unexpectedCourierDeductionMinor: 0, bankOutstandingMinor: 0, openIssueCount: 0 },
   })
-  const body = await response.text()
 
-  assert.equal(response.status, 502)
-  assert.equal(body.includes('HTTP 429'), true)
-  assert.equal(body.includes('provider details'), false)
-  assert.equal(body.includes('test-only-key'), false)
+  const rateLimited = createCopilotHandler(baseConfig, async () => new Response('{"error":{"code":"rate_limit_exceeded"}}', { status: 429 }))
+  const rateBody = await (await fetch(await startTestServer(rateLimited, t), { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: settlementBody })).text()
+  assert.equal(rateBody.includes('rate limit'), true)
+  assert.equal(rateBody.includes('test-only-key'), false)
+
+  const badKey = createCopilotHandler(baseConfig, async () => new Response('{"error":{"code":"invalid_api_key"}}', { status: 401 }))
+  const badKeyBody = await (await fetch(await startTestServer(badKey, t), { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: settlementBody })).text()
+  assert.equal(badKeyBody.includes('rejected the server API key'), true)
+  assert.equal(badKeyBody.includes('test-only-key'), false)
+
+  const badModel = createCopilotHandler(baseConfig, async () => new Response('{"error":{"code":"model_not_found"}}', { status: 404 }))
+  const badModelBody = await (await fetch(await startTestServer(badModel, t), { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: settlementBody })).text()
+  assert.equal(badModelBody.includes('model is unavailable'), true)
+
+  const emptyResponse = createCopilotHandler(baseConfig, async () => new Response('{"choices":[]}', { status: 200 }))
+  const emptyBody = await (await fetch(await startTestServer(emptyResponse, t), { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: settlementBody })).text()
+  assert.equal(emptyBody.includes('no usable explanation'), true)
+
+  const throwing = createCopilotHandler(baseConfig, async () => { throw new Error('network down') })
+  const throwBody = await (await fetch(await startTestServer(throwing, t), { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: settlementBody })).text()
+  assert.equal(throwBody.includes('could not be reached'), true)
+  assert.equal(throwBody.includes('network down'), false)
 })

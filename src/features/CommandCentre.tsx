@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { AlertTriangle, ArrowDownToLine, ArrowUpRight, Bot, Boxes, CircleHelp, FlaskConical, Gauge, GitCompareArrows, Wallet } from 'lucide-react'
-import { buildCopilotContext, calculateCommandCentreSummary } from '../domain/commandCentre'
+import { buildCopilotContext, buildWorkspaceFacts, calculateCommandCentreSummary } from '../domain/commandCentre'
 import type { CopilotTopic } from '../domain/commandCentre'
-import { getCopilotAvailability, requestCopilotExplanation } from '../services/copilot'
+import { getCopilotHealth, requestCopilotExplanation } from '../services/copilot'
+import type { CopilotHealth } from '../services/copilot'
 import type { SharedBusinessData } from '../types/data'
 
 const money = (minor: number | null | undefined) => minor === null || minor === undefined
@@ -20,18 +21,44 @@ const copilotTopics: Array<{ id: CopilotTopic; label: string }> = [
 export default function CommandCentre({ data }: { data: SharedBusinessData | null }) {
   const summary = useMemo(() => data ? calculateCommandCentreSummary(data) : null, [data])
   const [topic, setTopic] = useState<CopilotTopic>('settlement')
+  const [copilotHealth, setCopilotHealth] = useState<CopilotHealth | null>(null)
   const [copilotAvailable, setCopilotAvailable] = useState<boolean | null>(null)
   const [copilotLoading, setCopilotLoading] = useState(false)
   const [copilotMessage, setCopilotMessage] = useState('')
   const [copilotError, setCopilotError] = useState('')
+  const [question, setQuestion] = useState('')
+  const [askLoading, setAskLoading] = useState(false)
+  const [askMessage, setAskMessage] = useState('')
+  const [askError, setAskError] = useState('')
 
   useEffect(() => {
     let active = true
-    void getCopilotAvailability()
-      .then((available) => { if (active) setCopilotAvailable(available) })
+    void getCopilotHealth()
+      .then((health) => { if (active) { setCopilotHealth(health); setCopilotAvailable(health.available) } })
       .catch(() => { if (active) setCopilotAvailable(false) })
     return () => { active = false }
   }, [])
+
+  const ask = async () => {
+    if (!data) return
+    const trimmed = question.trim()
+    if (trimmed.length < 3) {
+      setAskError('Type a question about your business records first.')
+      setAskMessage('')
+      return
+    }
+    setAskLoading(true)
+    setAskError('')
+    setAskMessage('')
+    try {
+      const context = buildWorkspaceFacts(data, trimmed)
+      setAskMessage(await requestCopilotExplanation(context))
+    } catch (error) {
+      setAskError(error instanceof Error ? error.message : 'The Copilot answer could not be loaded.')
+    } finally {
+      setAskLoading(false)
+    }
+  }
 
   const context = summary ? buildCopilotContext(summary, topic) : null
   const explain = async () => {
@@ -162,10 +189,32 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
       <section className="command-copilot" aria-labelledby="copilot-title">
         <div className="command-copilot-icon"><Bot size={18} /></div>
         <div className="command-copilot-content">
-          <div className="command-panel-heading"><span className="section-kicker">OPTIONAL EXPLANATION</span><h3 id="copilot-title">Business Copilot</h3></div>
-          <p>AI-generated explanation only. It does not calculate financial results or change records. Clicking Explain sends the selected aggregate figures to the configured AI provider; no raw files or customer contact details are included.</p>
+          <div className="command-panel-heading"><span className="section-kicker">READ-ONLY AI ASSISTANT</span><h3 id="copilot-title">Business Copilot</h3></div>
+          <p>Ask a question about your saved business records. The app calculates the figures itself, sends only a minimal anonymised summary and your question to the configured AI provider, and displays the explanation. The Copilot is read-only — it cannot create, edit, delete or verify records, and it never receives raw files, bank statements or customer contact details.</p>
+
+          <div className="copilot-ask">
+            <label htmlFor="copilot-question">Ask about your business</label>
+            <div className="copilot-ask-row">
+              <input
+                id="copilot-question"
+                type="text"
+                value={question}
+                maxLength={500}
+                placeholder="e.g. How many courier settlement amounts remain unpaid?"
+                onChange={(event) => setQuestion(event.target.value)}
+                onKeyDown={(event) => { if (event.key === 'Enter' && !askLoading && copilotAvailable === true) void ask() }}
+              />
+              <button type="button" className="button-primary" disabled={askLoading || copilotAvailable !== true || !data} onClick={() => void ask()}>
+                {askLoading ? 'Asking…' : 'Ask Copilot'}
+              </button>
+            </div>
+            <p className="copilot-privacy-note">Your question and the necessary summarised workspace context are sent to the configured AI provider. No raw files or personal contact data are included.</p>
+            {askMessage && <div className="copilot-response"><strong>AI-generated answer</strong><p>{askMessage}</p></div>}
+            {askError && <p className="copilot-error" role="alert">{askError}</p>}
+          </div>
+
           <div className="copilot-controls">
-            <label htmlFor="copilot-topic">Explain</label>
+            <label htmlFor="copilot-topic">Explain a summary</label>
             <select id="copilot-topic" value={topic} onChange={(event) => {
               const selectedTopic = copilotTopics.find((item) => item.id === event.target.value)
               if (selectedTopic) setTopic(selectedTopic.id)
@@ -178,7 +227,8 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
               {copilotLoading ? 'Explaining…' : 'Explain with Copilot'}
             </button>
           </div>
-          {copilotAvailable === false && <p className="copilot-config-note" role="status">Copilot is not connected. Configure the server-only OPENROUTER_API_KEY and allowed app origin; the rest of the Command Centre remains available.</p>}
+          {copilotAvailable === false && <p className="copilot-config-note" role="status">Copilot is not connected. Configure the server-only GROQ_API_KEY and GROQ_MODEL plus the allowed app origin; the rest of the Command Centre remains available.</p>}
+          {copilotAvailable === true && copilotHealth?.model && <p className="copilot-config-note" role="status">Connected to the configured AI provider{` (${copilotHealth.model})`}. Responses are AI-generated and read-only.</p>}
           {copilotMessage && <div className="copilot-response"><strong>AI-generated explanation</strong><p>{copilotMessage}</p></div>}
           {copilotError && <p className="copilot-error" role="alert">{copilotError}</p>}
         </div>

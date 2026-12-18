@@ -21,7 +21,7 @@
 - Never invent transactions, courier reports, official documents, tax facts, credit decisions, or eligibility.
 - Do not present Karobar Score as a credit score or loan outcome.
 - Send only the minimum necessary summarized/anonymized context. Do not send raw statements, spreadsheets, private customer details, or credentials.
-- Send a summary to an external provider only after the user explicitly requests an explanation. Use a server-side endpoint with a strict topic/field allowlist, bounded request/response sizes, origin checks, and rate limits.
+- Send a summary to an external provider only after the user explicitly asks a question or requests an explanation. Use a server-side endpoint with a strict field allowlist, bounded request/response sizes, origin checks, and rate limits. The provider is Groq (`GROQ_API_KEY`, `GROQ_MODEL`); the model id is supplied from the server environment, never guessed or hardcoded.
 - Tell users that selected aggregate figures are sent to the configured provider and label all returned explanations as AI-generated. If the endpoint/provider is unavailable, state that clearly and keep the rest of the app working.
 - AI output cannot silently create or modify financial records or allocations.
 - Never send the API credential itself as prompt content; it is used only by the server as provider authentication and is never returned to the browser or logged.

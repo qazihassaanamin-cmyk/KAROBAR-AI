@@ -74,7 +74,7 @@ At each phase, run relevant automated checks and manually inspect the browser. B
 - Verify Copilot sends a request only after the user clicks Explain. Inspect the normalized server request and confirm it contains only the chosen topic’s allowlisted aggregate fields—no customer contact data, names, notes, raw files, statements or credentials.
 - Test API status, unsupported topic/schema rejection, oversized request rejection, disallowed/missing Origin, provider failure/timeout and a successful mocked provider response. Confirm output is visibly labelled AI-generated and never persisted to shared records.
 - Confirm the key is read from `.env.local` locally or server-only Vercel environment configuration, `.env.local` is ignored, no `VITE_` secret is used, and the built frontend contains no configured credential.
-- For a public Vercel deployment, set `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, and the exact `COPILOT_ALLOWED_ORIGINS` server-side; add deployment access controls or authenticated rate limiting before broad public use.
+- For a public Vercel deployment, set `GROQ_API_KEY`, `GROQ_MODEL`, and the exact `COPILOT_ALLOWED_ORIGINS` server-side; add deployment access controls or authenticated rate limiting before broad public use. Verify the health endpoint (`GET /api/copilot`) and one live grounded question after deploying.
 
 ## Import tests (Phase 4)
 
