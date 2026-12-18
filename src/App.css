@@ -510,3 +510,21 @@
 @media (max-width: 900px) { .command-metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .command-centre { margin-top: 25px; } .command-centre-heading { align-items: flex-start; flex-direction: column; gap: 5px; } .command-detail-grid { grid-template-columns: 1fr; } .command-copilot { padding: 11px; } .command-copilot-decoration { display: none; } .copilot-controls { align-items: stretch; flex-direction: column; } .copilot-controls select { width: 100%; } .copilot-controls .secondary-button { width: 100%; } .copilot-ask-row { flex-direction: column; } .copilot-ask-row input, .copilot-ask-row .button-primary { width: 100%; } }
 @media (max-width: 360px) { .command-metric-grid { gap: 6px; } .command-metric { min-height: 100px; padding: 10px; } .command-metric > strong { font-size: 14px; } .command-metric > small { font-size: 7px; } }
+
+
+.onboarding-panel { margin-top: 18px; padding: 20px; border: 1px solid #e5ebe4; border-radius: 8px; background: #fff; }
+.onboarding-panel .section-title-row h2 { margin: 4px 0 0; }
+.onboarding-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; margin-top: 14px; }
+.onboarding-form label { display: flex; flex-direction: column; gap: 5px; color: #64746a; font-size: 9px; font-weight: 700; }
+.onboarding-form input { min-height: 36px; padding: 0 10px; border: 1px solid #dde5dd; border-radius: 5px; background: #fff; color: #405047; font-size: 10px; }
+.onboarding-form .button-primary { min-height: 36px; white-space: nowrap; }
+.onboarding-note { margin: 12px 0 0; color: #7b877e; font-size: 10px; line-height: 1.6; }
+.onboarding-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
+.onboarding-actions li { display: flex; flex-direction: column; gap: 2px; padding: 10px 11px; border: 1px solid #edf0ec; border-radius: 6px; background: #fbfcfa; }
+.onboarding-actions strong { color: #4c6956; font-size: 10px; }
+.onboarding-actions span { color: #7b877e; font-size: 9px; line-height: 1.5; }
+@media (max-width: 640px) { .onboarding-form { grid-template-columns: 1fr; } .onboarding-actions { grid-template-columns: 1fr; } }
+
+.subsection-title { margin: 14px 0 8px; color: #4c6956; font-size: 11px; font-weight: 700; }
+.checkbox-label { display: inline-flex; align-items: center; gap: 6px; color: #64746a; font-size: 9px; font-weight: 700; }
+.allocation-form input[type="date"], .allocation-form input[type="text"] { min-height: 34px; padding: 0 8px; border: 1px solid #dde5dd; border-radius: 5px; background: #fff; color: #405047; font-size: 9px; }

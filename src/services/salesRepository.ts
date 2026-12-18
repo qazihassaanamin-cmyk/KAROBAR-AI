@@ -1,5 +1,5 @@
 import { getAllBusinessData, replaceAllBusinessData } from './database'
-import type { Customer, Invoice, Order, OrderItem, Product, SharedBusinessData } from '../types/data'
+import type { BusinessProfile, Customer, Invoice, Order, OrderItem, Product, SharedBusinessData } from '../types/data'
 import { calculateLineTotal, calculateOrderSubtotal, calculateInvoiceStatus, canDeleteProduct } from '../domain/sales'
 
 const createId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`
@@ -60,6 +60,31 @@ export async function deleteProduct(productId: string): Promise<void> {
     if (!canDeleteProduct(productId, data)) throw new Error('This product is linked to an order, invoice or stock movement. It cannot be deleted safely.')
     data.products = data.products.filter((product) => product.id !== productId)
   })
+}
+
+export async function createEmptyBusiness(name: string, businessType = 'business'): Promise<BusinessProfile> {
+  const trimmed = name.trim()
+  if (!trimmed) throw new Error('Business name is required.')
+  let created: BusinessProfile
+  await mutate((data) => {
+    if (data.businessProfiles.length) {
+      throw new Error('A business already exists in this workspace. Restore a backup or reset to replace it.')
+    }
+    const timestamp = now()
+    created = {
+      id: createId('business'),
+      name: trimmed,
+      countryCode: 'PK',
+      baseCurrency: 'PKR',
+      businessType: businessType.trim() || 'business',
+      snapshotDate: timestamp.slice(0, 10),
+      provenance: 'manual',
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    }
+    data.businessProfiles.push(created)
+  })
+  return created!
 }
 
 export async function saveCustomer(customer: Omit<Customer, 'id' | 'countryCode' | 'provenance' | 'createdAt' | 'updatedAt'> & { id?: string }): Promise<Customer> {

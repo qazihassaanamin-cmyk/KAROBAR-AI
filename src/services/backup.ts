@@ -51,10 +51,21 @@ export const sharedDataSchema = z.object({
   financialObligations: currencyRecordArray,
   exportInvoices: fxInvoiceArray,
   fxPayouts: fxPayoutArray,
+  fxPayoutAllocations: recordArray.optional(),
   prcRecords: recordArray,
   evidenceDocuments: recordArray,
   importBatches: recordArray,
   reconciliationIssues: currencyRecordArray,
+  courierPartners: recordArray.optional(),
+  courierRateCards: recordArray.optional(),
+  matchAuditLog: recordArray.optional(),
+  sourceDocuments: recordArray.optional(),
+  documentBlobs: recordArray.optional(),
+  suppliers: recordArray.optional(),
+  supplierBills: currencyRecordArray.optional(),
+  paymentAllocations: currencyRecordArray.optional(),
+  ledgerAdjustments: currencyRecordArray.optional(),
+  recurringObligations: recordArray.optional(),
   profitabilityPlans: currencyRecordArray,
   cashFlowScenarios: currencyRecordArray,
 }).strict()
@@ -126,5 +137,18 @@ export function validateSharedBusinessData(data: unknown): SharedBusinessData {
     throw new Error('Saved KAROBAR IQ data contains more than one business profile.')
   }
 
-  return result.data as unknown as SharedBusinessData
+  return {
+    ...(result.data as unknown as SharedBusinessData),
+    courierPartners: (result.data as { courierPartners?: SharedBusinessData['courierPartners'] }).courierPartners ?? [],
+    courierRateCards: (result.data as { courierRateCards?: SharedBusinessData['courierRateCards'] }).courierRateCards ?? [],
+    matchAuditLog: (result.data as { matchAuditLog?: SharedBusinessData['matchAuditLog'] }).matchAuditLog ?? [],
+    sourceDocuments: (result.data as { sourceDocuments?: SharedBusinessData['sourceDocuments'] }).sourceDocuments ?? [],
+    documentBlobs: (result.data as { documentBlobs?: SharedBusinessData['documentBlobs'] }).documentBlobs ?? [],
+    suppliers: (result.data as { suppliers?: SharedBusinessData['suppliers'] }).suppliers ?? [],
+    supplierBills: (result.data as { supplierBills?: SharedBusinessData['supplierBills'] }).supplierBills ?? [],
+    paymentAllocations: (result.data as { paymentAllocations?: SharedBusinessData['paymentAllocations'] }).paymentAllocations ?? [],
+    ledgerAdjustments: (result.data as { ledgerAdjustments?: SharedBusinessData['ledgerAdjustments'] }).ledgerAdjustments ?? [],
+    recurringObligations: (result.data as { recurringObligations?: SharedBusinessData['recurringObligations'] }).recurringObligations ?? [],
+    fxPayoutAllocations: (result.data as { fxPayoutAllocations?: SharedBusinessData['fxPayoutAllocations'] }).fxPayoutAllocations ?? [],
+  }
 }

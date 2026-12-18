@@ -1,9 +1,9 @@
 # KAROBAR IQ — Product Specification
 
-**Tagline:** Understand your business. Control your money. Predict your future.  
-**Primary demo:** Ahsan Clothing Store, a fictional Pakistani online COD clothing seller.  
-**Product status:** Hackathon prototype; spreadsheet/manual entry first.  
-**Snapshot date for fixed cash-flow demo:** 17 December 2026.
+**Product:** KAROBAR IQ — business finance and operations management.  
+**Optional sample workspace:** Ahsan Clothing Store, a fictional Pakistani online COD clothing seller, used only as clearly labelled sample data. A new customer workspace starts empty.  
+**Release status:** local, browser-based workspace (no user accounts, cloud sync or bank/courier connections).  
+**Sample snapshot date (for the sample cash-flow workspace):** 17 December 2026.
 
 ## Product purpose
 
@@ -15,7 +15,7 @@ Primary users are Pakistani online sellers, small business owners, freelancers/e
 
 ## Product boundaries
 
-KAROBAR IQ is not a bank, payment gateway, courier integration, lending/loan-approval platform, official credit-rating agency, tax-filing system, ePRC issuer, or replacement for an accountant. It does not automatically access bank accounts. All hackathon records are fictional. Screens must distinguish recorded/imported data, estimates, projections, and demonstration records. No cloud synchronization is implied by local browser storage.
+KAROBAR IQ is not a bank, payment gateway, courier integration, lending/loan-approval platform, official credit-rating agency, tax-filing system, ePRC issuer, or replacement for an accountant. It does not automatically access bank accounts. Any sample records are fictional and clearly marked as sample data. Screens must distinguish recorded/imported data, estimates, projections, and sample records. No cloud synchronization is implied by local browser storage.
 
 ## Modules and requirements
 
@@ -40,18 +40,21 @@ ePRC details are a manually maintained reference and status register only. KAROB
 ### Profitability Lab
 For each product calculate contribution = selling price − variable costs and contribution margin. Include packaging, delivery, COD/payment fees, discounts, returns/other variable costs. Include monthly fixed expenses, sales mix and what-if inputs. Calculate weighted selling price, weighted variable cost and contribution, break-even equivalent units/revenue, target-profit quantity, and margin of safety. Label equivalent units theoretical and distinguish rounded whole-product mix outcomes. Demo monthly fixed expenses: rent 40,000; salaries 60,000; utilities 15,000; other 15,000; total PKR 130,000. Product and sales-mix figures are in DATA_DICTIONARY.md.
 
+### Receipt & Source-Document Verification (Document Verification)
+Attach receipts, supplier bills, purchase invoices and payment confirmations to business records. Accepted file types: JPG, JPEG, PNG, WebP and PDF (checked by extension and content magic bytes), maximum 10 MB. The original file is stored unchanged as a binary blob in IndexedDB and is never overwritten. A document may be linked to an existing expense (no duplicate expense record); a new ledger expense is posted only from a document that is already `verified`. Statuses are exactly `verified`, `needs_review` and `flagged`. Extraction (vendor, date, reference, currency, subtotal, tax, fee, total, line items) is suggestive only and must be reviewed and confirmed by a user; a document is never marked verified automatically. Validation checks missing required fields, subtotal/tax/fee vs total, line-item mismatch, negative values, duplicate reference, duplicate file (hash) and currency inconsistency. Every upload, edit, status change, confirmation and link is recorded in an audit trail. Verification means the information was checked and confirmed — it does not guarantee document authenticity. OCR is not bundled; a lightweight filename suggestion helper is provided as non-authoritative assistance.
+
 ### Sales & Inventory Manager
 Manage products/SKUs, purchase costs/prices, stock, customers, multi-item orders, discounts, shipping, order/payment status, invoices, returns and damaged goods. Invoice output supports printing/PDF through browser facilities and manually entered tax where applicable; do not claim comprehensive Pakistan legal/tax compliance. Invoice is not proof of payment. Stock lifecycle: confirmed order reserves stock; dispatch reduces physical stock; pre-dispatch cancellation releases reservation; only received and confirmed sellable returns restore saleable stock. Damaged goods remain unavailable. A linked invoice must never cause a second stock deduction.
 
-### Business Copilot (optional, Phase 9)
-Explain verified app calculations in plain language. It is not the financial source of truth. Users explicitly request each explanation; only allowlisted aggregate values for settlement, cash flow, profitability or readiness are sent to the configured model provider. Do not send customer contact fields, business notes, raw statements, uploaded files or credentials. The model cannot create or change records and must not recalculate amounts, invent facts, make lending claims or present Karobar Score as a credit rating. AI-generated text is clearly labelled and the core product remains usable when the server or provider is unavailable.
+### Business Copilot
+Read-only workspace assistant running on Groq. It explains verified app calculations in plain language. It is not the financial source of truth. Users explicitly request each answer; the app calculates figures and sends only allowlisted computed facts (and the question) to the configured model provider. Do not send customer contact fields, business notes, raw statements, uploaded files or credentials. The model cannot create or change records and must not recalculate amounts, invent facts, make lending claims or present Karobar Score as a credit rating. AI-generated text is clearly labelled and the core product remains usable when the server or provider is unavailable.
 
-### Command Centre (Phase 9)
+### Command Centre
 Upgrade the home Dashboard into a connected overview using the existing shared IndexedDB snapshot. Show recorded dispatched order value, settlement reconciliation, cash forecast and upcoming events, stock at/below its existing reorder threshold, shared profitability calculations, Karobar Score and FXTRACE record counts. Clearly distinguish recorded amounts from forecasts and planning figures. Every summary links to its source module; unavailable source records use explicit empty/unavailable states. Reuse the domain functions and do not duplicate financial formulas, create dashboard-only records or add decorative/fabricated charts. Refresh when shared records change and when returning to the tab.
 
-## Fixed demonstration business
+## Optional sample business
 
-Ahsan Clothing Store; Pakistan; PKR; online COD clothing; all demo records fictional. Product catalogue: Black Shirt (SH-BLK), price 2,500, purchase 1,200, packaging 100, delivery 150, other variable 50, total variable 1,500, opening stock 100; Blue Trousers (TR-BLU), price 3,500, purchase 1,600, packaging 100, delivery 200, other 100, total 2,000, opening stock 60; Black Jacket (JK-BLK), price 6,000, purchase 3,000, packaging 150, delivery 250, other 100, total 3,500, opening stock 20. Currency is PKR throughout unless specified.
+The sample workspace (Ahsan Clothing Store; Pakistan; PKR; online COD clothing; all sample records fictional) is opt-in only. A new customer workspace starts empty and is created from the Dashboard onboarding form. Product catalogue: Black Shirt (SH-BLK), price 2,500, purchase 1,200, packaging 100, delivery 150, other variable 50, total variable 1,500, opening stock 100; Blue Trousers (TR-BLU), price 3,500, purchase 1,600, packaging 100, delivery 200, other 100, total 2,000, opening stock 60; Black Jacket (JK-BLK), price 6,000, purchase 3,000, packaging 150, delivery 250, other 100, total 3,500, opening stock 20. Currency is PKR throughout unless specified.
 
 Orders: O-101 two Black Shirts, gross 5,000, courier fee 250, expected net 4,750; O-102 two Blue Trousers, gross 7,000, fee 250, expected net 6,750; O-103 one Blue Trousers, gross 3,500, fee 250, expected net 3,250. All dispatched. Stock after dispatch: shirts 98, trousers 57, jackets 20. Courier reports O-101 4,750, O-102 6,250 (unexplained additional deduction 500), O-103 3,250. Bank B-01 PKR 11,000 covers O-101 and reported O-102; B-02 PKR 3,000 covers PKR 3,000 of O-103's reported PKR 3,250.
 
@@ -65,4 +68,4 @@ Every amount has a currency. Prefer integer minor units internally (PKR paisa, U
 
 ## Acceptance principles
 
-A feature is accepted only after it is tested against documented examples, the browser preview is inspected at required widths, build/lint/tests are run where available, and both team members approve. Do not proceed to a later phase before current phase acceptance.
+A feature is accepted only after it is tested against documented examples, the browser preview is inspected at required widths, and build/lint/tests are run where available.

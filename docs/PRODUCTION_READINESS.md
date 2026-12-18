@@ -7,6 +7,45 @@
 
 ---
 
+## Release Readiness Report (latest — after Priorities 1–10)
+
+**Classification: a working local demo / local limited beta. NOT a multi-user production application.**
+
+### What works now (implemented and covered by automated tests)
+- Shared IndexedDB workspace with validated persistence and versioned JSON backup/restore.
+- Onboarding (create an empty business; sample business is opt-in and labelled); professional wording; consistent KAROBAR IQ identity.
+- Sales & Inventory (products, customers, orders, stock lifecycle, invoices, payments).
+- Imports (CSV/XLSX/XLS, column mapping, dedupe, formula/macro rejection).
+- Settlement Detective: **deterministic order→courier→bank matching**, review queue, manual correction with audit, courier partners + effective-dated rate cards, courier fee/return variance, reports.
+- Cash Flow Radar: 30-day forecast, min cash buffer, runway, lowest balance/date, scenarios (delayed receivable, unexpected expense, changed supplier date), recurring obligations generated once into the schedule.
+- Khata & Aging: customer/supplier ledgers, payment allocation (no over-allocation/double posting), aging buckets, adjustments/reversals.
+- Receipt/document verification: attachment (JPG/JPEG/PNG/WebP/PDF, 10 MB), original blob stored, validation, manual confirmation, audit; statuses `verified`/`needs_review`/`flagged`.
+- Profitability Lab: weighted mix/break-even + per-SKU unit economics (landed cost, fees, return cost, contribution, margins, return rate, actual vs estimated, moving weighted average).
+- Karobar Score (explainable readiness index), Command Centre, FXTRACE (fees vs FX spread, partial/pooled payouts).
+- Business Copilot on **Groq** (read-only grounded Q&A + field-level health endpoint).
+- CSV/XLSX exports for orders, invoices, customer/supplier ledgers, receivables/payables aging, settlement discrepancies, courier fee variance, expenses, product profitability, inventory, stock movements, FXTRACE, audit history, and workspace backup — with filters and formula-injection protection.
+
+### Checks actually performed (latest run)
+- `npm run lint` — passed.
+- `npm run test` — **146 Vitest tests across 13 files passed + 8 Node Copilot tests passed.**
+- `npm run build` — succeeded.
+- Local Copilot health (`GET http://127.0.0.1:3001/api/copilot`) — `available: true`, `provider: groq`, `keyConfigured: true`, `modelConfigured: true`, `providerReachable: true`, `modelAvailable: true` (key never returned).
+
+### Not verified / cannot be claimed here
+- **Vercel deployment not verified** — the Vercel CLI is not available in this environment, so the deployed URL, Vercel function logs, SPA refresh on a nested route, and Copilot on the deployed domain were **not** tested. (No claim they work; configure env vars, redeploy, then check `GET /api/copilot` and one live question.)
+- Manual browser click-through at 320/360/390/430/768/1024/1440px and invoice printing were **not** run in this environment.
+- UI entry controls for some newer data (editing product landed-cost fields; adding partial/pooled FX payouts via forms; recurring occurrence generation is on-demand, no scheduler) are limited — the underlying data/repository and displays exist.
+
+### Still missing for a genuine multi-user production application
+- Authentication, business workspaces + membership/roles, cloud database with workspace-level isolation/RLS, secure object storage, centralised backups, cross-device sync & conflict handling, migration from IndexedDB.
+- Distributed/authenticated rate limiting, request logging infrastructure.
+
+**Required environment variables (server-side only, never `VITE_`):** `GROQ_API_KEY`, `GROQ_MODEL`, `COPILOT_ALLOWED_ORIGINS` (optional for same-origin Vercel; set to the exact deployed origin if cross-origin).
+
+> The sections below are the original audit assessment and remain a valid record of the starting state.
+
+---
+
 ## 0. Release-status statement (honest)
 
 KAROBAR IQ today is a **browser-local, single-user beta** — it is **not** a production-ready multi-user SaaS platform, and it is **not yet** the connected platform in the upgrade specification. It can be shown as a **demo after the Priority 1–2 fixes below**, because the existing modules work on real entered/imported data _within one browser_. It cannot be launched as a shared production product until authentication, cloud storage, workspace isolation, and backups exist (see §5).

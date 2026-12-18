@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, CheckCircle2, FlaskConical, RotateCcw, Scale } from 'lucide-react'
 import { calculateProfitability, calculateWholeMixIllustration, nextExactMixUnits } from '../domain/profitability'
 import type { ProfitabilityInputs, ProfitabilityProductInput } from '../domain/profitability'
+import { calculateSkuProfitability } from '../domain/skuProfitability'
 import { getAllBusinessData } from '../services/database'
 import type { SharedBusinessData } from '../types/data'
 
@@ -85,10 +86,11 @@ function ProfitabilityLabPage() {
 
   const baselineResult = useMemo(() => baseline ? calculateProfitability(toCalculation(baseline)) : null, [baseline])
   const scenarioResult = useMemo(() => scenario ? calculateProfitability(toCalculation(scenario)) : null, [scenario])
+  const skuResult = useMemo(() => data && data.products.length ? calculateSkuProfitability(data) : null, [data])
 
   if (loading) return <div className="page-content profitability-page"><p className="empty-copy">Loading shared product and expense records…</p></div>
   if (error) return <div className="page-content profitability-page"><div className="data-status" role="alert"><AlertTriangle size={16} />{error}</div></div>
-  if (!data || !data.businessProfiles.length || !scenario || !baseline || !baselineResult || !scenarioResult) return <div className="page-content profitability-page"><div className="cash-empty-state"><FlaskConical size={22} /><h2>Load a business to start</h2><p>Profitability Lab uses shared product costs and monthly expenses. Load the Ahsan Clothing Store demo from Dashboard.</p></div></div>
+  if (!data || !data.businessProfiles.length || !scenario || !baseline || !baselineResult || !scenarioResult) return <div className="page-content profitability-page"><div className="cash-empty-state"><FlaskConical size={22} /><h2>Create a business workspace to start</h2><p>Profitability Lab uses your shared product costs and monthly expenses. Create a business from the Dashboard, then add products and fixed expenses.</p></div></div>
 
   const mixTotal = scenarioResult.mixTotalPercent
   const setProduct = (id: string, patch: Partial<ProfitabilityProductInput>) => setScenario((current) => current ? ({ ...current, products: current.products.map((product) => product.id === id ? { ...product, ...patch } : product) }) : current)
@@ -98,11 +100,11 @@ function ProfitabilityLabPage() {
   return (
     <div className="page-content profitability-page">
       <div className="page-heading">
-        <div><div className="eyebrow"><span className="eyebrow-line" />PHASE 6 · PRODUCT ECONOMICS</div><h1>Profitability Lab</h1><p className="page-description">Explore each product’s per-unit contribution and the monthly sales volume required to cover Ahsan Clothing Store’s costs.</p></div>
+        <div><div className="eyebrow"><span className="eyebrow-line" />PRODUCT ECONOMICS</div><h1>Profitability Lab</h1><p className="page-description">Explore each product’s per-unit contribution and the monthly sales volume required to cover your fixed costs.</p></div>
         <span className="preview-badge"><span />Planning model · PKR</span>
       </div>
 
-      <section className="profit-source-note"><CheckCircle2 size={15} /><span>Starts with shared product costs, fixed expenses and the saved Ahsan sales mix. Fee and discount assumptions start at Rs 0 because the demo has no separate fee/discount values. If a COD fee is already included in Other variable, do not enter it again under Payment fee.</span></section>
+      <section className="profit-source-note"><CheckCircle2 size={15} /><span>Starts with your shared product costs, fixed expenses and saved sales mix. Fee and discount assumptions start at Rs 0 until you enter them. If a COD fee is already included in Other variable, do not enter it again under Payment fee.</span></section>
 
       <section className="profit-section" aria-labelledby="product-inputs-heading">
         <div className="sales-section-header"><div><span className="section-kicker">PRODUCT INPUTS</span><h2 id="product-inputs-heading">Price, variable costs and sales mix</h2></div><button className="secondary-button" type="button" onClick={reset}><RotateCcw size={13} /> Reset to demo</button></div>
@@ -190,6 +192,37 @@ function ProfitabilityLabPage() {
           })}
         </tbody></table></div>
       </section>
+      {skuResult && (
+        <section className="profit-section" aria-labelledby="sku-economics-heading">
+          <div className="sales-section-header"><div><span className="section-kicker">SKU UNIT ECONOMICS</span><h2 id="sku-economics-heading">Per-SKU landed cost, contribution and return rate</h2></div><span className="section-aside">Inventory cost method: moving weighted average</span></div>
+          <p className="profit-source-note"><CheckCircle2 size={15} /><span>Actual recorded costs (purchase, packaging, delivery as entered on the product, recorded sales quantity and return counts) are shown separately from estimated/configured landed-cost fields. Courier fees are not counted twice when delivery already includes them.</span></p>
+          <div className="responsive-table"><table>
+            <thead><tr><th>SKU</th><th>Price</th><th>Landed cost</th><th>Fees</th><th>Return cost</th><th>Net contribution</th><th>Margin</th><th>Gross margin</th><th>Sales qty</th><th>Return rate</th><th>Cost source</th></tr></thead>
+            <tbody>
+              {skuResult.rows.map((row) => (
+                <tr key={row.productId}>
+                  <td><strong>{row.sku}</strong><br /><small>{row.name}</small></td>
+                  <td>{money(row.effectiveSellingPriceMinor)}</td>
+                  <td>{money(row.landedCostMinor)}</td>
+                  <td>{money(row.courierAndPaymentFeesMinor)}<br /><small>{row.courierSource.replace(/_/g, ' ')}</small></td>
+                  <td>{money(row.returnCostAllocatedMinor)}</td>
+                  <td className={row.netContributionMinor < 0 ? 'cash-out' : ''}>{money(row.netContributionMinor)}</td>
+                  <td>{row.contributionMarginPercent === null ? '—' : `${row.contributionMarginPercent.toFixed(1)}%`}</td>
+                  <td>{row.grossMarginPercent === null ? '—' : `${row.grossMarginPercent.toFixed(1)}%`}</td>
+                  <td>{row.salesQuantity}</td>
+                  <td>{row.actualReturnRatePercent === null ? `${row.estimatedReturnRatePercent.toFixed(0)}% (assumed)` : `${row.actualReturnRatePercent.toFixed(1)}% (actual)`}</td>
+                  <td>{row.costSource}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+          <div className="profit-result-grid">
+            <ResultValue label="Total contribution" value={money(skuResult.totalContributionMinor)} note="Net contribution × recorded dispatched sales quantity" warning={skuResult.totalContributionMinor < 0} />
+            <ResultValue label="Lowest-margin SKU" value={skuResult.lowestMarginSku ? `${skuResult.lowestMarginSku.sku}` : '—'} note={skuResult.lowestMarginSku?.contributionMarginPercent === null || !skuResult.lowestMarginSku ? 'No SKU with a valid margin' : `${skuResult.lowestMarginSku.contributionMarginPercent.toFixed(1)}% contribution margin`} />
+            <ResultValue label="Loss-making SKUs" value={String(skuResult.lossMakingSkus.length)} note={skuResult.lossMakingSkus.length ? skuResult.lossMakingSkus.map((row) => row.sku).join(', ') : 'No SKU has negative net contribution'} warning={skuResult.lossMakingSkus.length > 0} />
+          </div>
+        </section>
+      )}
       <p className="profit-footnote"><Scale size={13} /> Planning illustration only. Contribution is selling price less entered purchase, packaging, delivery and other variable costs; it is not accounting net profit. Actual outcomes depend on returns, discounts, taxes, financing and realized sales.</p>
     </div>
   )

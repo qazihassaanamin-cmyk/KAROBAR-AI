@@ -234,10 +234,10 @@ type CopilotFocusTopic = 'overview' | 'settlement' | 'orders' | 'inventory' | 'c
 function detectFocusTopic(question: string): CopilotFocusTopic {
   const q = question.toLowerCase()
   if (/(courier|settlement|bank credit|unpaid settlement|reconcil|discrepan|deduct)/.test(q)) return 'settlement'
-  if (/(order|dispatch|invoice|receivab|who owes|customer)/.test(q)) return 'orders'
-  if (/(stock|inventory|product|sku|low stock|reorder)/.test(q)) return 'inventory'
-  if (/(cash|forecast|runway|obligation|expense|rent|salary|payable|supplier)/.test(q)) return 'cashflow'
   if (/(profit|margin|break-even|break even|contribution|unit econom)/.test(q)) return 'profitability'
+  if (/(order|dispatch|invoice|receivab|who owes|customer)/.test(q)) return 'orders'
+  if (/(stock|inventory|low stock|reorder|product|sku)/.test(q)) return 'inventory'
+  if (/(cash|forecast|runway|obligation|expense|rent|salary|payable|supplier)/.test(q)) return 'cashflow'
   if (/(karobar|readiness|score|health)/.test(q)) return 'readiness'
   if (/(foreign|fx|export|payout|e?prc|usd|eur|gbp|aed|exchange)/.test(q)) return 'fxtrace'
   return 'overview'
@@ -314,6 +314,32 @@ export function buildWorkspaceFacts(data: SharedBusinessData, question: string):
     }
   }
 
+  if (topic === 'profitability' || topic === 'inventory' || topic === 'overview') {
+    if (data.products.length) {
+      const marginByProduct = data.products
+        .filter((product) => product.active && product.sellingPriceMinor > 0)
+        .map((product) => {
+          const variable = product.purchaseCostMinor + product.packagingCostMinor + product.deliveryCostMinor + product.otherVariableCostMinor
+          const contribution = product.sellingPriceMinor - variable
+          const marginPercent = (contribution / product.sellingPriceMinor) * 100
+          return { name: product.name, sku: product.sku, contribution, marginPercent }
+        })
+        .sort((left, right) => right.marginPercent - left.marginPercent)
+      if (marginByProduct.length) {
+        add('Product count with valid margin data', String(marginByProduct.length))
+        for (const product of marginByProduct.slice(0, 5)) {
+          add(`Highest-margin product: ${product.name} (${product.sku})`, `${product.marginPercent.toFixed(1)}% contribution margin, ${formatMinor(product.contribution)} per unit`)
+        }
+        const lowest = [...marginByProduct].reverse().slice(0, 5)
+        for (const product of lowest) {
+          add(`Lowest-margin product: ${product.name} (${product.sku})`, `${product.marginPercent.toFixed(1)}% contribution margin, ${formatMinor(product.contribution)} per unit`)
+        }
+      }
+    }
+    // Receipt/document verification is not yet implemented. State this honestly.
+    add('Receipt verification queue', 'Not available yet — document verification (verified / needs_review / flagged) is not implemented in this version.')
+  }
+
   if (topic === 'overview' || topic === 'cashflow') {
     if (summary.cashFlow) {
       add('30-day forecast opening cash', formatMinor(summary.cashFlow.openingMinor))
@@ -322,6 +348,15 @@ export function buildWorkspaceFacts(data: SharedBusinessData, question: string):
       add('Forecast planned outgoing', formatMinor(summary.cashFlow.outgoingMinor))
       add('First low-balance date', summary.cashFlow.firstLowBalanceDate ?? 'none within horizon')
       add('First negative-balance date', summary.cashFlow.firstNegativeDate ?? 'none within horizon')
+      const upcomingOutgoing = summary.cashFlow.events.filter((event) => event.kind === 'outgoing').slice(0, 8)
+      if (upcomingOutgoing.length) {
+        add('Upcoming outgoing cash events (next 30 days)', String(summary.cashFlow.events.filter((event) => event.kind === 'outgoing').length))
+        for (const event of upcomingOutgoing) {
+          add(`Upcoming outgoing: ${event.label}`, `${event.date} · ${formatMinor(event.amountMinor)} (${event.certainty})`)
+        }
+      } else {
+        add('Upcoming outgoing cash events', 'None recorded in the 30-day forecast.')
+      }
       sources.push({ label: 'Cash Flow Radar', path: '/cash-flow' })
     } else {
       add('Cash-flow forecast', 'Unavailable until an opening balance or historical payments are recorded.')
@@ -357,6 +392,12 @@ export function buildWorkspaceFacts(data: SharedBusinessData, question: string):
     if (data.exportInvoices.length) {
       add('Total foreign provider fees recorded (foreign currency minor units)', String(totalForeignFees))
       add('Total recorded PKR bank credits from FX payouts', formatMinor(totalBankCredits))
+      for (const invoice of data.exportInvoices.slice(0, 8)) {
+        const payout = data.fxPayouts.find((entry) => entry.exportInvoiceId === invoice.id)
+        const realised = payout?.realizedRateMinorPerUnit !== undefined ? `PKR ${(payout.realizedRateMinorPerUnit / 100).toFixed(2)}/${invoice.invoiceCurrency}` : 'unavailable'
+        const benchmarkDiff = payout?.differenceAgainstBenchmarkMinor !== undefined ? formatMinor(payout.differenceAgainstBenchmarkMinor) : 'unavailable'
+        add(`FX invoice ${invoice.reference}`, `${(invoice.invoiceAmountMinor / 100).toFixed(2)} ${invoice.invoiceCurrency} gross, fee ${(invoice.providerFeeMinor / 100).toFixed(2)} ${invoice.invoiceCurrency}, net ${(invoice.netPayoutMinor / 100).toFixed(2)} ${invoice.invoiceCurrency}; realised rate ${realised}; benchmark difference ${benchmarkDiff}`)
+      }
     }
     sources.push({ label: 'FXTRACE', path: '/fxtrace' })
   }

@@ -1,5 +1,5 @@
-import { calculateFxPayout, isSupportedFxCurrency } from '../domain/fxtrace'
-import type { FXPayout, ExportInvoice, PRCRecord, SharedBusinessData } from '../types/data'
+import { calculateFxBreakdown, calculateFxPayout, isSupportedFxCurrency, validatePartialPayout, allocatePooledPayout } from '../domain/fxtrace'
+import type { FXPayout, ExportInvoice, FxPayoutAllocation, PRCRecord, SharedBusinessData } from '../types/data'
 import { getAllBusinessData, replaceAllBusinessData } from './database'
 
 export interface FxRecordDraft {
@@ -11,6 +11,11 @@ export interface FxRecordDraft {
   invoiceAmountMinor: number
   provider: string
   providerFeeMinor: number
+  platformFeeMinor?: number
+  transferFeeMinor?: number
+  conversionFeeMinor?: number
+  otherFeeMinor?: number
+  appliedExchangeRateMinorPerUnit?: number | null
   payoutDate: string
   bankCreditMinor: number | null
   bankCreditDate: string
@@ -64,13 +69,33 @@ export async function saveFxRecord(draft: FxRecordDraft): Promise<SharedBusiness
     throw new Error('Enter the bank credit date when a bank credit amount is recorded.')
   }
 
-  const calculationResult = calculateFxPayout({
+  const breakdownResult = calculateFxBreakdown({
     invoiceCurrency: draft.invoiceCurrency,
     invoiceAmountMinor: draft.invoiceAmountMinor,
     providerFeeMinor: draft.providerFeeMinor,
+    platformFeeMinor: draft.platformFeeMinor,
+    transferFeeMinor: draft.transferFeeMinor,
+    conversionFeeMinor: draft.conversionFeeMinor,
+    otherFeeMinor: draft.otherFeeMinor,
+    appliedExchangeRateMinorPerUnit: draft.appliedExchangeRateMinorPerUnit ?? undefined,
     bankCreditMinor: draft.bankCreditMinor,
     benchmarkRateMinorPerUnit: draft.benchmarkRateMinorPerUnit,
   })
+  if (!breakdownResult.valid) throw new Error(breakdownResult.error)
+  const breakdown = breakdownResult.calculation
+  // Keep calculating via the original single-fee calculator for the stored payout fields
+  // (provider fee only net payout when no extra fees). When extra fees are present, the
+  // breakdown net payout is authoritative.
+  const hasExtraFees = Boolean(draft.platformFeeMinor || draft.transferFeeMinor || draft.conversionFeeMinor || draft.otherFeeMinor)
+  const calculationResult = hasExtraFees
+    ? { valid: true as const, calculation: { netPayoutMinor: breakdown.netForeignPayoutMinor, realizedRateMinorPerUnit: breakdown.realisedRateMinorPerUnit, benchmarkValueMinor: breakdown.expectedPkrAtBenchmarkMinor, differenceAgainstBenchmarkMinor: breakdown.fxDifferenceVsBenchmarkMinor } }
+    : calculateFxPayout({
+      invoiceCurrency: draft.invoiceCurrency,
+      invoiceAmountMinor: draft.invoiceAmountMinor,
+      providerFeeMinor: draft.providerFeeMinor,
+      bankCreditMinor: draft.bankCreditMinor,
+      benchmarkRateMinorPerUnit: draft.benchmarkRateMinorPerUnit,
+    })
   if (!calculationResult.valid) throw new Error(calculationResult.error)
 
   const existingInvoice = draft.id ? data.exportInvoices.find((invoice) => invoice.id === draft.id) : undefined
@@ -92,6 +117,11 @@ export async function saveFxRecord(draft: FxRecordDraft): Promise<SharedBusiness
     provider,
     providerFeeMinor: draft.providerFeeMinor,
     providerFeeCurrency: draft.invoiceCurrency,
+    ...(draft.platformFeeMinor ? { platformFeeMinor: draft.platformFeeMinor } : {}),
+    ...(draft.transferFeeMinor ? { transferFeeMinor: draft.transferFeeMinor } : {}),
+    ...(draft.conversionFeeMinor ? { conversionFeeMinor: draft.conversionFeeMinor } : {}),
+    ...(draft.otherFeeMinor ? { otherFeeMinor: draft.otherFeeMinor } : {}),
+    ...(typeof draft.appliedExchangeRateMinorPerUnit === 'number' ? { appliedExchangeRateMinorPerUnit: draft.appliedExchangeRateMinorPerUnit } : {}),
     netPayoutMinor: calculation.netPayoutMinor,
     netPayoutCurrency: draft.invoiceCurrency,
     ...(existingInvoice?.referenceNumber ? { referenceNumber: existingInvoice.referenceNumber } : {}),
@@ -150,10 +180,134 @@ export async function deleteFxRecord(invoiceId: string): Promise<SharedBusinessD
   const evidenceDocumentIds = new Set(prcRecords.flatMap((record) => record.evidenceDocumentId ? [record.evidenceDocumentId] : []))
   data.exportInvoices = data.exportInvoices.filter((invoice) => invoice.id !== invoiceId)
   data.fxPayouts = data.fxPayouts.filter((payout) => payout.exportInvoiceId !== invoiceId)
+  data.fxPayoutAllocations = data.fxPayoutAllocations.filter((allocation) => allocation.exportInvoiceId !== invoiceId)
   data.prcRecords = data.prcRecords.filter((record) => record.exportInvoiceId !== invoiceId)
   const remainingEvidenceIds = new Set(data.prcRecords.flatMap((record) => record.evidenceDocumentId ? [record.evidenceDocumentId] : []))
   data.evidenceDocuments = data.evidenceDocuments.filter((document) =>
     !evidenceDocumentIds.has(document.id) || remainingEvidenceIds.has(document.id))
   await replaceAllBusinessData(data)
   return data
+}
+
+
+// --- Partial payouts (multiple payouts per invoice) --------------------------
+
+export interface PartialPayoutInput {
+  exportInvoiceId: string
+  /** Foreign-currency amount this payout covers (same currency as invoice). */
+  payoutAmountMinor: number
+  bankCreditMinor?: number
+  receivedAt?: string
+  benchmarkRateMinorPerUnit?: number
+  benchmarkRateDate?: string
+  benchmarkRateSource?: string
+  providerReference?: string
+  bankReference?: string
+}
+
+/**
+ * Records a partial payout for an invoice. Multiple payouts may cover one
+ * invoice; the sum of partial payouts may never exceed the invoice net payout.
+ */
+export async function recordPartialPayout(input: PartialPayoutInput): Promise<FXPayout> {
+  const data = await getAllBusinessData()
+  const invoice = data.exportInvoices.find((item) => item.id === input.exportInvoiceId)
+  if (!invoice) throw new Error('The FX invoice could not be found.')
+  if (!Number.isSafeInteger(input.payoutAmountMinor) || input.payoutAmountMinor <= 0) throw new Error('Partial payout amount must be a positive amount.')
+
+  const existingPartial = data.fxPayouts
+    .filter((payout) => payout.exportInvoiceId === invoice.id && typeof payout.payoutAmountMinor === 'number')
+    .reduce((sum, payout) => sum + (payout.payoutAmountMinor ?? 0), 0)
+  const validation = validatePartialPayout(existingPartial, invoice.netPayoutMinor, input.payoutAmountMinor)
+  if (!validation.valid) throw new Error(validation.error ?? 'The partial payout is invalid.')
+
+  const bankCreditMinor = input.bankCreditMinor
+  if (typeof bankCreditMinor === 'number' && (!Number.isSafeInteger(bankCreditMinor) || bankCreditMinor < 0)) {
+    throw new Error('Pakistani bank credit must be zero or a positive PKR amount.')
+  }
+  const realizedRate = typeof bankCreditMinor === 'number'
+    ? Math.round(bankCreditMinor * 100 / input.payoutAmountMinor)
+    : null
+
+  const payout: FXPayout = {
+    id: createId('fx-payout'),
+    exportInvoiceId: invoice.id,
+    bankCreditCurrency: 'PKR',
+    payoutAmountMinor: input.payoutAmountMinor,
+    ...(typeof bankCreditMinor === 'number' ? { bankCreditMinor, receivedAt: input.receivedAt } : {}),
+    ...(typeof input.benchmarkRateMinorPerUnit === 'number' ? { benchmarkRateMinorPerUnit: input.benchmarkRateMinorPerUnit } : {}),
+    ...(input.benchmarkRateDate ? { benchmarkRateDate: input.benchmarkRateDate } : {}),
+    ...(input.benchmarkRateSource ? { benchmarkRateSource: input.benchmarkRateSource } : {}),
+    ...(realizedRate !== null ? { realizedRateMinorPerUnit: realizedRate } : {}),
+    ...(input.providerReference ? { providerReference: input.providerReference } : {}),
+    ...(input.bankReference ? { bankReference: input.bankReference } : {}),
+    provenance: 'manual',
+  }
+  data.fxPayouts.push(payout)
+  await replaceAllBusinessData(data)
+  return payout
+}
+
+// --- Pooled payouts (one payout allocated to multiple invoices) --------------
+
+export interface PooledPayoutInput {
+  /** Total PKR bank credit received for this pooled payout. */
+  totalBankCreditMinor: number
+  receivedAt?: string
+  bankReference?: string
+  providerReference?: string
+  benchmarkRateMinorPerUnit?: number
+  benchmarkRateDate?: string
+  benchmarkRateSource?: string
+  /** Invoices and how much of each invoice's net payout the pooled payout covers. */
+  invoices: Array<{ exportInvoiceId: string; foreignAmountMinor: number }>
+}
+
+/**
+ * Records one PKR payout that covers several invoices, allocating the bank
+ * credit proportionally to each invoice's foreign amount. Allocations are
+ * stored in `fxPayoutAllocations`; explicit currencies are enforced.
+ */
+export async function recordPooledPayout(input: PooledPayoutInput): Promise<{ payout: FXPayout; allocations: FxPayoutAllocation[] }> {
+  const data = await getAllBusinessData()
+  if (!Number.isSafeInteger(input.totalBankCreditMinor) || input.totalBankCreditMinor <= 0) throw new Error('Total bank credit must be a positive PKR amount.')
+  if (!input.invoices.length) throw new Error('Select at least one invoice for a pooled payout.')
+  for (const entry of input.invoices) {
+    const invoice = data.exportInvoices.find((item) => item.id === entry.exportInvoiceId)
+    if (!invoice) throw new Error('An invoice in the pooled payout could not be found.')
+    if (!Number.isSafeInteger(entry.foreignAmountMinor) || entry.foreignAmountMinor <= 0) throw new Error('Each invoice amount must be positive.')
+    if (entry.foreignAmountMinor > invoice.netPayoutMinor) throw new Error('A pooled payout cannot cover more than an invoice net payout.')
+  }
+  const payoutId = createId('fx-payout')
+  const shares = allocatePooledPayout(input.totalBankCreditMinor, input.invoices)
+  const allocations: FxPayoutAllocation[] = shares.map((share) => {
+    const invoice = data.exportInvoices.find((item) => item.id === share.exportInvoiceId)!
+    return {
+      id: createId('fx-allocation'),
+      payoutId,
+      exportInvoiceId: share.exportInvoiceId,
+      foreignAmountMinor: share.foreignAmountMinor,
+      bankCreditMinor: share.bankCreditMinor,
+      currency: invoice.invoiceCurrency,
+      createdAt: new Date().toISOString(),
+    }
+  })
+  const payout: FXPayout = {
+    id: payoutId,
+    exportInvoiceId: input.invoices[0].exportInvoiceId,
+    bankCreditCurrency: 'PKR',
+    bankCreditMinor: input.totalBankCreditMinor,
+    isPooledPayout: true,
+    ...(input.receivedAt ? { receivedAt: input.receivedAt } : {}),
+    ...(input.bankReference ? { bankReference: input.bankReference } : {}),
+    ...(input.providerReference ? { providerReference: input.providerReference } : {}),
+    ...(typeof input.benchmarkRateMinorPerUnit === 'number' ? { benchmarkRateMinorPerUnit: input.benchmarkRateMinorPerUnit } : {}),
+    ...(input.benchmarkRateDate ? { benchmarkRateDate: input.benchmarkRateDate } : {}),
+    ...(input.benchmarkRateSource ? { benchmarkRateSource: input.benchmarkRateSource } : {}),
+    provenance: 'manual',
+  }
+  data.fxPayouts.push(payout)
+  data.fxPayoutAllocations.push(...allocations)
+  await replaceAllBusinessData(data)
+  return { payout, allocations }
 }

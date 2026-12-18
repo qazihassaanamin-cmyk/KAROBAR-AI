@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarClock, RotateCcw, 
 import { buildCashFlowForecast, createScenarioOverrides, getDefaultScenarioOverrides, getUpcomingEvents } from '../domain/cashFlow'
 import type { CashFlowForecast, CashFlowScenarioOverrides, ForecastCertainty } from '../domain/cashFlow'
 import { getAllBusinessData } from '../services/database'
+import { setMinCashBuffer } from '../services/khataRepository'
 import type { SharedBusinessData } from '../types/data'
 
 const money = (minor: number) => new Intl.NumberFormat('en-PK', { style: 'currency', currency: 'PKR', maximumFractionDigits: 0 }).format(minor / 100)
@@ -54,6 +55,8 @@ function CashFlowRadarPage() {
   const [error, setError] = useState('')
   const [overrides, setOverrides] = useState<CashFlowScenarioOverrides | null>(null)
   const [compare, setCompare] = useState(true)
+  const [bufferInput, setBufferInput] = useState('')
+  const [message, setMessage] = useState('')
 
   useEffect(() => {
     let active = true
@@ -61,6 +64,7 @@ function CashFlowRadarPage() {
       if (!active) return
       setData(businessData)
       setOverrides(getDefaultScenarioOverrides(businessData))
+      setBufferInput(String(Math.round((businessData.businessProfiles[0]?.minCashBufferMinor ?? 0) / 100)))
     }).catch((reason: unknown) => {
       if (active) setError(reason instanceof Error ? reason.message : 'Saved business data could not be loaded.')
     }).finally(() => { if (active) setLoading(false) })
@@ -73,7 +77,7 @@ function CashFlowRadarPage() {
 
   if (loading) return <div className="page-content cash-flow-page"><p className="empty-copy">Loading the shared cash records…</p></div>
   if (error) return <div className="page-content cash-flow-page"><div className="data-status" role="alert"><AlertTriangle size={16} />{error}</div></div>
-  if (!data || !normal || !changed || !overrides || !data.businessProfiles.length) return <div className="page-content cash-flow-page"><div className="cash-empty-state"><Wallet size={22} /><h2>Load the Ahsan Clothing Store demo</h2><p>Cash Flow Radar uses the shared business data. Load a business from the Dashboard to start forecasting.</p></div></div>
+  if (!data || !normal || !changed || !overrides || !data.businessProfiles.length) return <div className="page-content cash-flow-page"><div className="cash-empty-state"><Wallet size={22} /><h2>Create a business workspace to start</h2><p>Cash Flow Radar uses your shared business records. Create a business from the Dashboard, then add opening cash and upcoming obligations.</p></div></div>
 
   const targetObligation = data.financialObligations.find((obligation) => obligation.id === overrides.obligationId)
   const firstWarning = changed.firstNegativeDate
@@ -84,17 +88,44 @@ function CashFlowRadarPage() {
 
   const update = (patch: Partial<CashFlowScenarioOverrides>) => setOverrides((current) => current ? createScenarioOverrides(current, patch) : current)
   const reset = () => setOverrides(getDefaultScenarioOverrides(data))
+  const saveBuffer = async () => {
+    try {
+      await setMinCashBuffer(Math.max(0, Math.round(Number(bufferInput || 0) * 100)))
+      const refreshed = await getAllBusinessData()
+      setData(refreshed)
+      setBufferInput(String(Math.round((refreshed.businessProfiles[0]?.minCashBufferMinor ?? 0) / 100)))
+      setMessage('Minimum cash buffer saved.')
+    } catch (failure) {
+      setMessage(failure instanceof Error ? failure.message : 'The buffer could not be saved.')
+    }
+  }
 
   return (
     <div className="page-content cash-flow-page">
       <div className="page-heading">
-        <div><div className="eyebrow"><span className="eyebrow-line" />PHASE 5 · 30-DAY PLANNING</div><h1>Cash Flow Radar</h1><p className="page-description">See how upcoming payments, receivables and estimated costs could change available cash for {data.businessProfiles[0].name}.</p></div>
+        <div><div className="eyebrow"><span className="eyebrow-line" />30-DAY CASH PLANNING</div><h1>Cash Flow Radar</h1><p className="page-description">See how upcoming payments, receivables and estimated costs could change available cash for {data.businessProfiles[0].name}.</p></div>
         <span className="preview-badge"><span />Forecast · PKR</span>
       </div>
 
       <section className="cash-warning" aria-live="polite">
         <span className={`cash-warning-icon ${changed.firstNegativeDate ? 'negative' : changed.firstLowBalanceDate ? 'low' : 'healthy'}`}><AlertTriangle size={17} /></span>
         <div><strong>{changed.firstNegativeDate ? 'Negative cash balance forecast' : changed.firstLowBalanceDate ? 'Low cash balance forecast' : 'Cash outlook'}</strong><p>{firstWarning} Figures include actual opening cash, scheduled expected amounts, and estimated expenses.</p></div>
+      </section>
+
+      <section className="cash-panel runway-panel" aria-label="Cash runway">
+        <div className="cash-panel-heading"><div><span className="section-kicker">RUNWAY &amp; LOW-CASH ALERTS</span><h2>Cash runway</h2></div></div>
+        <div className="reconciliation-summary">
+          <div><span>Minimum cash buffer</span><strong>{money(normal.lowBalanceThresholdMinor)}</strong></div>
+          <div><span>Lowest projected balance</span><strong>{money(changed.runway.lowestBalanceMinor)}</strong></div>
+          <div><span>Date of lowest balance</span><strong>{shortDate(changed.runway.lowestBalanceDate)}</strong></div>
+          <div><span>Estimated runway (days)</span><strong>{changed.runway.runwayDays === null ? 'No outgoing' : changed.runway.runwayDays}</strong></div>
+          <div><span>Days until negative</span><strong>{changed.runway.daysUntilNegative === null ? 'Not in 30 days' : changed.runway.daysUntilNegative}</strong></div>
+        </div>
+        <div className="allocation-form">
+          <label>Minimum cash buffer (Rs)<input type="number" min="0" step="100" value={bufferInput} onChange={(event) => setBufferInput(event.target.value)} /></label>
+          <button type="button" className="secondary-button" onClick={() => void saveBuffer()}>Save buffer</button>
+        </div>
+        {message && <p className="empty-copy" role="status">{message}</p>}
       </section>
 
       <section className="cash-summary" aria-label="Forecast totals">
@@ -121,6 +152,9 @@ function CashFlowRadarPage() {
           <label>Expected payment amount (Rs)<input type="number" min="0" step="100" value={Math.round((overrides.expectedAmountMinor ?? targetObligation?.amountMinor ?? 0) / 100)} onChange={(event) => update({ expectedAmountMinor: Math.max(0, Math.round(Number(event.target.value || 0) * 100)) })} /></label>
           <label>Scenario expense date<input type="date" value={overrides.expenseDate} onChange={(event) => update({ expenseDate: event.target.value })} /></label>
           <label>Scenario expense amount (Rs)<input type="number" min="0" step="100" value={Math.round(overrides.expenseAmountMinor / 100)} onChange={(event) => update({ expenseAmountMinor: Math.max(0, Math.round(Number(event.target.value || 0) * 100)) })} /></label>
+          <label>Supplier payment to change<select value={overrides.supplierObligationId ?? ''} onChange={(event) => update({ supplierObligationId: event.target.value || undefined, supplierDate: undefined, supplierDelayDays: 0 })}><option value="">None</option>{data.financialObligations.filter((obligation) => obligation.kind === 'supplier' && obligation.status !== 'paid' && obligation.status !== 'received').map((obligation) => <option key={obligation.id} value={obligation.id}>{obligation.name}</option>)}</select></label>
+          <label>Supplier payment new date<input type="date" value={overrides.supplierDate ?? ''} onChange={(event) => update({ supplierDate: event.target.value })} /></label>
+          <label>Supplier payment delay (days)<input type="number" min="0" max="90" value={overrides.supplierDelayDays ?? 0} onChange={(event) => update({ supplierDelayDays: Math.max(0, Number(event.target.value) || 0) })} /></label>
         </div>
         <div className="scenario-delta"><span>Changed scenario closing</span><strong>{money(changed.closingMinor)}</strong><span>Difference vs normal</span><strong className={changed.closingMinor - normal.closingMinor < 0 ? 'cash-out' : 'cash-in'}>{money(changed.closingMinor - normal.closingMinor)}</strong></div>
       </section>

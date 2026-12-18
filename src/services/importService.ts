@@ -118,8 +118,8 @@ export function normalizeHeader(value: string): string {
 export function guessMappings(headers: string[], target: ImportTarget): Record<string, string> {
   const mappings: Record<string, string> = {}
   const required = target === 'courierSettlementLines'
-    ? ['order_id', 'reported_net', 'expected_net', 'currency', 'courier_name', 'settlement_date', 'batch_reference']
-    : ['bank_reference', 'posted_date', 'amount', 'currency', 'direction']
+    ? ['order_id', 'reported_net', 'expected_net', 'currency', 'courier_name', 'settlement_date', 'batch_reference', 'tracking_number', 'consignment_number', 'settlement_reference', 'actual_courier_fee', 'actual_return_fee']
+    : ['bank_reference', 'posted_date', 'amount', 'currency', 'direction', 'settlement_reference']
 
   headers.forEach((header) => {
     const normalized = normalizeHeader(header)
@@ -161,18 +161,18 @@ export function stringReference(value: unknown): string {
 export type ImportTemplateType = 'orders' | 'courierSettlementLines' | 'bankTransactions'
 
 export const STANDARD_IMPORT_HEADERS: Record<ImportTemplateType, string[]> = {
-  orders: ['order_id', 'order_date', 'customer_reference', 'product_sku', 'quantity', 'unit_price', 'currency', 'discount', 'shipping', 'order_status'],
-  courierSettlementLines: ['order_id', 'expected_net', 'reported_net', 'currency', 'courier_name', 'settlement_date', 'batch_reference'],
-  bankTransactions: ['bank_reference', 'posted_date', 'amount', 'currency', 'direction'],
+  orders: ['order_id', 'order_date', 'customer_reference', 'product_sku', 'quantity', 'unit_price', 'currency', 'discount', 'shipping', 'order_status', 'tracking_number', 'consignment_number', 'courier_partner', 'dispatch_date', 'delivery_date'],
+  courierSettlementLines: ['order_id', 'expected_net', 'reported_net', 'currency', 'courier_name', 'settlement_date', 'batch_reference', 'tracking_number', 'consignment_number', 'settlement_reference', 'actual_courier_fee', 'actual_return_fee'],
+  bankTransactions: ['bank_reference', 'posted_date', 'amount', 'currency', 'direction', 'settlement_reference'],
 }
 
 export function createStandardImportCsv(type: ImportTemplateType): string {
   const headers = STANDARD_IMPORT_HEADERS[type]
   const example = type === 'orders'
-    ? ['O-101', '2026-12-17', '00101', 'SH-BLK', '2', '2500', 'PKR', '0', '0', 'dispatched']
+    ? ['O-101', '2026-12-17', '00101', 'SH-BLK', '2', '2500', 'PKR', '0', '0', 'dispatched', '', '', 'Demo Courier', '2026-12-17', '']
     : type === 'courierSettlementLines'
-      ? ['O-101', '4750', '4750', 'PKR', 'Demo Courier', '2026-12-17', 'COD-DEMO-DEC-2026']
-      : ['B-01', '2026-12-17', '11000', 'PKR', 'credit']
+      ? ['O-101', '4750', '4750', 'PKR', 'Demo Courier', '2026-12-17', 'COD-DEMO-DEC-2026', '', '', '', '', '']
+      : ['B-01', '2026-12-17', '11000', 'PKR', 'credit', '']
   return `${headers.join(',')}\r\n${example.join(',')}\r\n`
 }
 

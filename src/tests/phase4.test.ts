@@ -75,11 +75,18 @@ describe('Phase 4 imports and reconciliation', () => {
       bankReference: 'B-MULTI', postedDate: '2026-12-18', amountMinor: 200000,
       currency: 'PKR', direction: 'credit', sourceImportId: 'import-multi', sourceWorksheet: 'Bank', sourceRow: 2,
     }], batch('bankTransactions', 'import-multi'))
+    const courierBatch = batch('courierSettlementLines', 'import-multi-lines')
+    await importCourierRows([
+      { orderId: 'O-MULTI-1', courierName: 'Imported Courier', expectedNetMinor: 100000, reportedNetMinor: 100000, sourceImportId: courierBatch.id, sourceWorksheet: 'S', sourceRow: 2 },
+      { orderId: 'O-MULTI-2', courierName: 'Imported Courier', expectedNetMinor: 100000, reportedNetMinor: 100000, sourceImportId: courierBatch.id, sourceWorksheet: 'S', sourceRow: 3 },
+    ], courierBatch)
 
     const data = await getAllBusinessData()
     const bank = data.bankTransactions.find((transaction) => transaction.bankReference === 'B-MULTI')!
-    await createBankAllocation(bank.id, 'courier-o101', 'O-101', 100000)
-    await createBankAllocation(bank.id, 'courier-o102', 'O-102', 100000)
+    const lineA = data.courierSettlementLines.find((line) => line.orderId === 'O-MULTI-1')!
+    const lineB = data.courierSettlementLines.find((line) => line.orderId === 'O-MULTI-2')!
+    await createBankAllocation(bank.id, lineA.id, 'O-MULTI-1', 100000)
+    await createBankAllocation(bank.id, lineB.id, 'O-MULTI-2', 100000)
 
     const reloaded = await getAllBusinessData()
     const allocations = reloaded.bankAllocations.filter((allocation) => allocation.bankTransactionId === bank.id)

@@ -29,6 +29,7 @@ export interface CashFlowForecast {
   lowBalanceThresholdMinor: number
   firstLowBalanceDate?: string
   firstNegativeDate?: string
+  runway: CashFlowRunway
   days: CashFlowDay[]
   events: CashFlowEvent[]
 }
@@ -40,6 +41,20 @@ export interface CashFlowScenarioOverrides {
   expectedAmountMinor?: number
   expenseAmountMinor: number
   expenseDate: string
+  /** Optional scenario: shift a supplier obligation's date (date is the new date, or use supplierDelayDays). */
+  supplierObligationId?: string
+  supplierDate?: string
+  supplierDelayDays?: number
+}
+
+export interface CashFlowRunway {
+  /** Lowest projected closing balance and the date it occurs. */
+  lowestBalanceMinor: number
+  lowestBalanceDate: string
+  /** Number of days from the start date until projected cash first drops below zero (or null if it never does). */
+  daysUntilNegative: number | null
+  /** Days the business can cover typical outgoing (avg daily outflow) from opening cash. */
+  runwayDays: number | null
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -86,14 +101,21 @@ function buildEvents(data: SharedBusinessData, startDate: string): CashFlowEvent
 function applyScenario(events: CashFlowEvent[], overrides?: CashFlowScenarioOverrides): CashFlowEvent[] {
   if (!overrides) return events
   const selected = overrides.obligationId ? `obligation:${overrides.obligationId}` : undefined
+  const supplierSelected = overrides.supplierObligationId ? `obligation:${overrides.supplierObligationId}` : undefined
   const changed = events.map((event) => {
-    if (event.id !== selected) return event
-    const date = overrides.expectedDate || event.date
-    return {
-      ...event,
-      date: shiftDate(date, Math.max(0, overrides.delayDays)),
-      amountMinor: overrides.expectedAmountMinor ?? event.amountMinor,
+    if (event.id === selected) {
+      const date = overrides.expectedDate || event.date
+      return {
+        ...event,
+        date: shiftDate(date, Math.max(0, overrides.delayDays)),
+        amountMinor: overrides.expectedAmountMinor ?? event.amountMinor,
+      }
     }
+    if (event.id === supplierSelected) {
+      const baseDate = overrides.supplierDate || event.date
+      return { ...event, date: shiftDate(baseDate, Math.max(0, overrides.supplierDelayDays ?? 0)) }
+    }
+    return event
   })
   if (overrides.expenseAmountMinor > 0) {
     changed.push({
@@ -135,15 +157,26 @@ export function buildCashFlowForecast(
     days.push({ date, incomingMinor, outgoingMinor, closingMinor, events: dayEvents })
   }
 
-  const threshold = options.lowBalanceThresholdMinor ?? DEFAULT_LOW_BALANCE_THRESHOLD_MINOR
+  const threshold = options.lowBalanceThresholdMinor ?? data.businessProfiles[0]?.minCashBufferMinor ?? DEFAULT_LOW_BALANCE_THRESHOLD_MINOR
+  const lowestDay = days.reduce((lowest, day) => (day.closingMinor < lowest.closingMinor ? day : lowest), days[0] ?? { date: startDate, closingMinor: openingMinor } as CashFlowDay)
+  const negativeIndex = days.findIndex((day) => day.closingMinor < 0)
+  const totalOutgoing = events.filter((event) => event.kind === 'outgoing').reduce((sum, event) => sum + event.amountMinor, 0)
+  const averageDailyOutgoing = totalOutgoing / horizonDays
+  const runwayDays = averageDailyOutgoing > 0 ? Math.max(0, Math.floor(openingMinor / averageDailyOutgoing)) : null
   return {
     openingMinor,
     incomingMinor: events.filter((event) => event.kind === 'incoming').reduce((sum, event) => sum + event.amountMinor, 0),
-    outgoingMinor: events.filter((event) => event.kind === 'outgoing').reduce((sum, event) => sum + event.amountMinor, 0),
+    outgoingMinor: totalOutgoing,
     closingMinor,
     lowBalanceThresholdMinor: threshold,
     firstLowBalanceDate: days.find((day) => day.closingMinor <= threshold)?.date,
     firstNegativeDate: days.find((day) => day.closingMinor < 0)?.date,
+    runway: {
+      lowestBalanceMinor: lowestDay.closingMinor,
+      lowestBalanceDate: lowestDay.date,
+      daysUntilNegative: negativeIndex >= 0 ? negativeIndex : null,
+      runwayDays,
+    },
     days,
     events,
   }
@@ -163,6 +196,9 @@ export function getDefaultScenarioOverrides(data: SharedBusinessData): CashFlowS
     expectedAmountMinor: target?.amountMinor,
     expenseAmountMinor: additionalExpense?.amountMinor ?? 0,
     expenseDate: additionalExpense?.date ?? data.businessProfiles[0]?.snapshotDate ?? new Date().toISOString().slice(0, 10),
+    supplierObligationId: data.financialObligations.find((obligation) => obligation.kind === 'supplier' && obligation.status !== 'paid' && obligation.status !== 'received')?.id,
+    supplierDate: undefined,
+    supplierDelayDays: 0,
   }
 }
 

@@ -4,15 +4,18 @@ import type { SharedBusinessData } from '../types/data'
 import { validateSharedBusinessData } from './backup'
 
 export const DATABASE_NAME = 'karobar-iq'
-export const DATABASE_VERSION = 2
+export const DATABASE_VERSION = 6
 export const BUSINESS_DATA_UPDATED_EVENT = 'karobar-business-data-updated'
 
 export const STORE_NAMES = [
   'businessProfiles', 'customers', 'products', 'productCostHistory', 'stockMovements',
   'orders', 'orderItems', 'invoices', 'invoiceLines', 'paymentRecords',
   'courierSettlementLines', 'settlementBatches', 'bankTransactions', 'bankAllocations',
-  'expenses', 'financialObligations', 'exportInvoices', 'fxPayouts', 'prcRecords',
+  'expenses', 'financialObligations', 'exportInvoices', 'fxPayouts', 'fxPayoutAllocations', 'prcRecords',
   'evidenceDocuments', 'importBatches', 'reconciliationIssues', 'profitabilityPlans', 'cashFlowScenarios',
+  'courierPartners', 'courierRateCards', 'matchAuditLog',
+  'sourceDocuments', 'documentBlobs',
+  'suppliers', 'supplierBills', 'paymentAllocations', 'ledgerAdjustments', 'recurringObligations',
 ] as const
 
 export type StoreName = (typeof STORE_NAMES)[number]
@@ -36,12 +39,23 @@ interface KarobarDB extends DBSchema {
   financialObligations: { key: string; value: unknown }
   exportInvoices: { key: string; value: unknown }
   fxPayouts: { key: string; value: unknown }
+  fxPayoutAllocations: { key: string; value: unknown }
   prcRecords: { key: string; value: unknown }
   evidenceDocuments: { key: string; value: unknown }
   importBatches: { key: string; value: unknown }
   reconciliationIssues: { key: string; value: unknown }
   profitabilityPlans: { key: string; value: unknown }
   cashFlowScenarios: { key: string; value: unknown }
+  courierPartners: { key: string; value: unknown }
+  courierRateCards: { key: string; value: unknown }
+  matchAuditLog: { key: string; value: unknown }
+  sourceDocuments: { key: string; value: unknown }
+  documentBlobs: { key: string; value: unknown }
+  suppliers: { key: string; value: unknown }
+  supplierBills: { key: string; value: unknown }
+  paymentAllocations: { key: string; value: unknown }
+  ledgerAdjustments: { key: string; value: unknown }
+  recurringObligations: { key: string; value: unknown }
 }
 
 export async function openKarobarDatabase(): Promise<IDBPDatabase<KarobarDB>> {

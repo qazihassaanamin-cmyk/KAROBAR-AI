@@ -10,6 +10,10 @@ export interface CopilotHealth {
   modelConfigured?: boolean
   model?: string | null
   originAllowListConfigured?: boolean
+  originAllowListSize?: number
+  sameOriginAllowed?: boolean
+  providerReachable?: boolean | null
+  modelAvailable?: boolean | null
 }
 
 export async function getCopilotAvailability(): Promise<boolean> {

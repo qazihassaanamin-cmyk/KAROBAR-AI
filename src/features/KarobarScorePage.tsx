@@ -60,7 +60,7 @@ export default function KarobarScorePage() {
   return (
     <div className="page-content score-page">
       <div className="page-heading">
-        <div><div className="eyebrow"><span className="eyebrow-line" />PHASE 7 · EXPLAINABLE BUSINESS VIEW</div><h1>Karobar Score</h1><p className="page-description">A Business Readiness Index to see what is working, what needs attention and what information is missing{business ? ` for ${business.name}` : ''}.</p></div>
+        <div><div className="eyebrow"><span className="eyebrow-line" />BUSINESS READINESS INDEX</div><h1>Karobar Score</h1><p className="page-description">A Business Readiness Index to see what is working, what needs attention and what information is missing{business ? ` for ${business.name}` : ''}.</p></div>
         <span className="preview-badge"><span />Not a credit score</span>
       </div>
 

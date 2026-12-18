@@ -84,7 +84,7 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
   if (!summary) {
     return <section className="command-centre-empty" aria-label="Command Centre">
       <CircleHelp size={18} />
-      <div><strong>Command Centre is waiting for shared records.</strong><p>Load a business or restore a backup to see connected summaries here.</p></div>
+      <div><strong>Command Centre is waiting for workspace records.</strong><p>Create a business, add records, or restore a backup to see connected summaries here.</p></div>
     </section>
   }
 
@@ -98,7 +98,7 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
   return (
     <section className="command-centre" aria-labelledby="command-centre-title">
       <div className="command-centre-heading">
-        <div><span className="section-kicker">PHASE 9 · CONNECTED OVERVIEW</span><h2 id="command-centre-title">Command Centre</h2></div>
+        <div><span className="section-kicker">CONNECTED OVERVIEW</span><h2 id="command-centre-title">Command Centre</h2></div>
         <span className="section-aside">Calculated from this business’s saved records</span>
       </div>
 
@@ -124,7 +124,7 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
         <NavLink className="command-metric" to="/karobar-score">
           <span><Gauge size={15} />Karobar Score</span>
           <strong>{readiness?.score === null || readiness?.score === undefined ? 'Unavailable' : `${readiness.score} / 100`}</strong>
-          <small>{readiness ? `${readiness.validCategoryCount} of 5 components available · demonstration readiness index` : 'Add a business profile to assess records'}</small>
+          <small>{readiness ? `${readiness.validCategoryCount} of 5 components available · readiness index` : 'Add a business profile to assess records'}</small>
           <ArrowUpRight size={14} />
         </NavLink>
       </div>
@@ -227,8 +227,10 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
               {copilotLoading ? 'Explaining…' : 'Explain with Copilot'}
             </button>
           </div>
-          {copilotAvailable === false && <p className="copilot-config-note" role="status">Copilot is not connected. Configure the server-only GROQ_API_KEY and GROQ_MODEL plus the allowed app origin; the rest of the Command Centre remains available.</p>}
-          {copilotAvailable === true && copilotHealth?.model && <p className="copilot-config-note" role="status">Connected to the configured AI provider{` (${copilotHealth.model})`}. Responses are AI-generated and read-only.</p>}
+          {copilotAvailable === false && <p className="copilot-config-note" role="status">Copilot is not connected. Configure the server-only GROQ_API_KEY and GROQ_MODEL; the rest of the Command Centre remains available.</p>}
+          {copilotAvailable === true && copilotHealth?.modelAvailable === false && <p className="copilot-config-note" role="alert">The configured model “{copilotHealth.model}” is not available for this account. Set GROQ_MODEL to a model available to your Groq account.</p>}
+          {copilotAvailable === true && copilotHealth?.model && copilotHealth.modelAvailable !== false && <p className="copilot-config-note" role="status">Connected to the configured AI provider{` (${copilotHealth.model})`}. Responses are AI-generated and read-only.</p>}
+          {copilotAvailable === true && copilotHealth?.providerReachable === false && <p className="copilot-config-note" role="alert">The AI provider could not be reached. The rest of the Command Centre remains available.</p>}
           {copilotMessage && <div className="copilot-response"><strong>AI-generated explanation</strong><p>{copilotMessage}</p></div>}
           {copilotError && <p className="copilot-error" role="alert">{copilotError}</p>}
         </div>

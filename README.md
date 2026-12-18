@@ -1,14 +1,14 @@
 # KAROBAR IQ
 
-**Understand your business. Control your money. Predict your future.**
+**Business finance and operations management.**
 
-KAROBAR IQ is a financial intelligence and business management platform concept for Pakistani small businesses. It connects sales, stock, courier settlements, bank credits, expenses, cash planning, product profitability, and (for exporters) FX records using one shared business record.
+KAROBAR IQ is a business finance and operations workspace for small businesses. It connects sales, stock, courier settlements, bank credits, expenses, cash planning, product profitability, and (for exporters) FX records using one shared business record.
 
-The first demonstration is **Ahsan Clothing Store**, a fictional Pakistani online COD clothing seller. All sample records are fictional. The prototype is built in ten approved phases; do not begin a later phase until the current phase is tested and approved by both teammates.
+A new customer workspace starts **empty**. From the Dashboard you create a business workspace, then add products, customers, obligations and records, or import existing data from a spreadsheet. An optional **sample workspace** (Ahsan Clothing Store, a fictional online COD clothing seller) can be loaded from the Dashboard; it is clearly labelled as sample data and never auto-loaded.
 
 ## Important limitations
 
-This is not a bank, payment gateway, real courier/bank integration, lending or loan-approval platform, official credit-rating agency, tax-filing system, official ePRC issuer, or replacement for an accountant. The hackathon workflow is manual/spreadsheet-based. Phases 2–9 are implemented locally, including shared IndexedDB data, sales/inventory, imports/reconciliation, cash-flow planning, profitability analysis, an explainable readiness index, FXTRACE, the Command Centre and an optional server-backed explanation feature. Browser storage does not synchronize between devices.
+This is not a bank, payment gateway, real courier/bank integration, lending or loan-approval platform, official credit-rating agency, tax-filing system, official ePRC issuer, or replacement for an accountant. Data entry and imports are manual/spreadsheet-based. The local workspace includes shared IndexedDB data, sales/inventory, imports/reconciliation, cash-flow planning, profitability analysis, an explainable readiness index, FXTRACE, the Command Centre and an optional Groq-backed Business Copilot. Browser storage does not synchronize between devices and there are no user accounts yet.
 
 ## Tech stack
 
@@ -20,17 +20,35 @@ The Dashboard and Sales & Inventory route are active. Products, customers, order
 
 ## Settlement Detective
 
-Settlement Detective reads CSV and Excel imports through one shared preview workflow. It shows standard templates, mapping, accepted/rejected/duplicate rows, source provenance, demo and imported reconciliation records, and manual bank allocations. Uploaded financial files remain in the browser and are not sent to AI.
+Settlement Detective reads CSV and Excel imports through one shared preview workflow. It shows standard templates, mapping, accepted/rejected/duplicate rows, source provenance, sample and imported reconciliation records, and manual bank allocations. Uploaded financial files remain in the browser and are not sent to AI.
+
+It also runs a **deterministic matching engine** (no AI): orders are matched to courier settlement lines by exact order ID → tracking number → consignment number → settlement reference, with amount-based candidates sent to a manual review queue and a configurable date tolerance. Only unique identifier matches are auto-confirmed; allocations never exceed a bank credit or a courier line (no over-allocation, no double counting, no cross-currency matching). Manual corrections require a reason and are written to an audit log.
+
+Configurable **courier partners and effective-dated rate cards** (flat, weight, zone, COD flat/percent, return, fuel, remote, additional, tax) calculate expected courier fees and compare them with recorded actual fees to produce a fee and return variance report. A missing rate card is reported as unavailable — never zero. See [`docs/RECONCILIATION_RULES.md`](docs/RECONCILIATION_RULES.md) and [`docs/FINANCIAL_CALCULATIONS.md`](docs/FINANCIAL_CALCULATIONS.md).
+
+## Khata, Aging & Recurring Obligations
+
+The **Khata & Aging** page provides customer and supplier sub-ledgers (opening balance, invoices/bills, payments, credit/debit adjustments, running balance), partial payment allocation across multiple invoices/bills (over-allocation and duplicate posting are prevented), and due-date aging buckets (not yet due · 0–7 · 8–15 · 16–30 · 30+ days) with drill-down to the underlying records. Recurring obligations (rent, salaries, utilities, advertising, subscriptions, restocking) generate occurrences once per period into the Cash Flow Radar schedule. Cash Flow Radar adds a configurable minimum cash buffer, runway/lowest-balance alerts, and scenarios for delayed receivables, unexpected expenses and changed supplier payment dates. Balances are derived from existing records — nothing is duplicated. See [`docs/KHATA_AGING_RECURRING.md`](docs/KHATA_AGING_RECURRING.md).
+
+## Exports
+
+The **Exports** page downloads filtered **CSV or XLSX** reports from your saved records: orders, invoices, customer and supplier ledgers, receivables/payables aging, settlement discrepancies, courier fee variance, expenses, product profitability, inventory, stock movements, FXTRACE, audit history and the workspace backup. Filters cover date range, currency, status, customer, supplier, product and courier. Exports are read-only (records are never changed) and every cell is protected against spreadsheet formula injection. A JSON workspace backup/download is also available. See [`docs/TEST_PLAN.md`](docs/TEST_PLAN.md) and [`docs/PRODUCTION_READINESS.md`](docs/PRODUCTION_READINESS.md) for the release report.
+
+## Document Verification
+
+The **Document Verification** page attaches receipts, supplier bills, purchases and payment documents to your records. Accepted files (JPG, JPEG, PNG, WebP, PDF, up to 10 MB, validated by type and content) are stored unchanged in IndexedDB; a document can be linked to an existing expense without duplicating it. Statuses are exactly `verified`, `needs_review` and `flagged`. Extraction only suggests values — a document is never verified automatically, and only a verified, user-confirmed document can post an expense. Every action is audited. See [`docs/RECEIPT_VERIFICATION.md`](docs/RECEIPT_VERIFICATION.md).
 
 ## Cash Flow Radar
 
-Cash Flow Radar builds a daily 30-day forecast from the Ahsan Clothing Store snapshot, identifies actual opening cash versus expected obligations and estimated scenario costs, compares the normal and changed scenarios, and warns when projected cash falls below PKR 25,000 or below zero. Scenario edits are temporary and do not overwrite saved records. Forecasts are planning estimates, not live bank balances or guarantees.
+Cash Flow Radar builds a daily 30-day forecast from your shared records, identifies actual opening cash versus expected obligations and estimated scenario costs, compares the normal and changed scenarios, and warns when projected cash falls below PKR 25,000 or below zero. Scenario edits are temporary and do not overwrite saved records. Forecasts are planning estimates, not live bank balances or guarantees.
 
-Automated tests cover business rules and shared records across the implemented phases. The Phase 10 QA record in [docs/TEST_PLAN.md](docs/TEST_PLAN.md) distinguishes checks actually completed from items still requiring a deployment or manual print review.
+Automated tests cover business rules and shared records. See [docs/TEST_PLAN.md](docs/TEST_PLAN.md) for the test coverage.
 
 ## Profitability Lab
 
-Profitability Lab calculates product contribution, weighted sales-mix economics, break-even, target-profit units and margin of safety from shared product costs and fixed-expense records. Users can simulate product selection, prices, discounts, variable costs including explicit payment-fee assumptions, mix, monthly expenses, target profit and planned volume, then compare results with the Ahsan baseline. Fee and discount assumptions default to zero; do not enter a fee twice if already included in another variable-cost field. What-if edits are not saved as business records; results are planning illustrations, not accounting statements. The page shows exact 90-unit break-even and 160-unit target mix examples.
+Profitability Lab calculates product contribution, weighted sales-mix economics, break-even, target-profit units and margin of safety from shared product costs and fixed-expense records. Users can simulate product selection, prices, discounts, variable costs including explicit payment-fee assumptions, mix, monthly expenses, target profit and planned volume, then compare results with the baseline. Fee and discount assumptions default to zero; do not enter a fee twice if already included in another variable-cost field. What-if edits are not saved as business records; results are planning illustrations, not accounting statements.
+
+It also shows **SKU unit economics**: per-SKU landed cost (purchase, import/procurement, inbound transport, storage, packaging, outbound shipping, delivery), COD/payment-processing fees, allocated return cost, net contribution, contribution and gross margin, sales quantity, and return rate (actual from recorded returns vs. estimated). Actual recorded costs are labelled separately from estimated/configured costs; a documented moving weighted-average inventory method is used; courier fees are not double-counted when delivery already includes them; and order-level fees can be allocated by quantity, revenue, equal share or not at all. See [`docs/FINANCIAL_CALCULATIONS.md`](docs/FINANCIAL_CALCULATIONS.md).
 
 ## Karobar Score
 
@@ -38,7 +56,7 @@ Karobar Score presents a record-based Business Readiness Index from settlement r
 
 ## FXTRACE
 
-FXTRACE lets users manually create, review, edit and remove foreign invoice records using shared IndexedDB data. It supports USD, EUR, GBP and AED invoices, same-currency provider fees, optional payout and PKR bank-credit details, a user-entered benchmark, references, notes and manual ePRC status tracking. It calculates net payout, realized rate, benchmark value and benchmark-minus-actual difference with cents/paisa rounding. Missing bank credit leaves the realized rate and difference unavailable rather than showing zero. It does not connect to a bank, provider or regulator; documentation references are not issued ePRCs.
+FXTRACE lets users manually create, review, edit and remove foreign invoice records using shared IndexedDB data. It supports USD, EUR, GBP and AED invoices, same-currency provider fees (plus optional platform/transfer/conversion/other fees), a provider-applied exchange rate, optional payout and PKR bank-credit details, a user-entered benchmark (with date/source), references, notes and manual ePRC status tracking. It calculates net payout, realized rate, benchmark value, benchmark-minus-actual difference and a fee total kept **separate** from the FX-rate effect against the benchmark. Partial payouts (multiple per invoice) and pooled payouts (one bank credit allocated across several invoices) are supported, with explicit currencies. Missing bank credit leaves the realized rate and difference unavailable rather than showing zero. It does not connect to a bank, provider or regulator; no rates are invented and documentation references are not issued ePRCs.
 
 ## Command Centre and Business Copilot
 
@@ -57,13 +75,13 @@ npm run dev
 
 For local Copilot, create the ignored `.env.local` from the template (`if (!(Test-Path .env.local)) { Copy-Item .env.example .env.local }` in PowerShell), then set `GROQ_API_KEY` (server-side only) and `GROQ_MODEL` (for example `openai/gpt-oss-120b`). Never use a `VITE_` variable for a secret. All other application features work even if the key is blank.
 
-`npm run dev` starts Vite and the local API server together. Open the Vite address (normally `http://localhost:5173`) and keep the terminal running. To enable Copilot on Vercel, add `GROQ_API_KEY`, `GROQ_MODEL` and `COPILOT_ALLOWED_ORIGINS` (the exact deployed app origin) as server-only environment variables. Do not put the key in frontend code or expose it through `VITE_` variables. Copilot requests are sent to the configured provider only when a user asks a question or requests an explanation. This prototype has no user sign-in; use deployment access controls before exposing the endpoint publicly.
+`npm run dev` starts Vite and the local API server together. Open the Vite address (normally `http://localhost:5173`) and keep the terminal running. To enable Copilot on Vercel, add `GROQ_API_KEY`, `GROQ_MODEL` and `COPILOT_ALLOWED_ORIGINS` (the exact deployed app origin) as server-only environment variables. Do not put the key in frontend code or expose it through `VITE_` variables. Copilot requests are sent to the configured provider only when a user asks a question or requests an explanation. There is no user sign-in yet; use deployment access controls before exposing the endpoint publicly.
 
 ## Vercel deployment preparation
 
 The root [vercel.json](vercel.json) sets `npm run build`, the Vite output directory `dist`, and a single-page-app fallback to `index.html`. The `/api/copilot` handler is a separate Vercel Function at `api/copilot.js`; Vercel gives project files and functions precedence over rewrite rules. Confirm both a deep-linked app route and `GET /api/copilot` in a Vercel preview before promoting a deployment.
 
-The application works without AI configuration. To enable the optional Copilot, set `GROQ_API_KEY`, `GROQ_MODEL` (for example `openai/gpt-oss-120b`) and `COPILOT_ALLOWED_ORIGINS` (the exact deployed origin) as server-side Vercel environment variables. Redeploy after changing environment variables. Never use `VITE_` for secrets. `GET /api/copilot` reports a health object (`available`, `provider`, `keyConfigured`, `modelConfigured`, `originAllowListConfigured`) without ever returning the key. This prototype has no user sign-in, and Copilot's per-process rate limit is best-effort, so enable deployment access controls before making the endpoint public. No Vercel deployment has been performed from this workspace.
+The application works without AI configuration. To enable the optional Copilot, set `GROQ_API_KEY`, `GROQ_MODEL` (for example `openai/gpt-oss-120b`) and `COPILOT_ALLOWED_ORIGINS` (the exact deployed origin) as server-side Vercel environment variables. Redeploy after changing environment variables. Never use `VITE_` for secrets. `GET /api/copilot` reports a health object (`available`, `provider`, `keyConfigured`, `modelConfigured`, `originAllowListConfigured`) without ever returning the key. There is no user sign-in yet, and Copilot's per-process rate limit is best-effort, so enable deployment access controls before making the endpoint public. No Vercel deployment has been performed from this workspace.
 
 The current production dependency audit reports one high-severity advisory for `xlsx` (prototype pollution and regular-expression denial of service) and reports no available fix. Review the spreadsheet parsing risk and restrict access before accepting files from untrusted public users.
 
@@ -75,24 +93,28 @@ npm run build
 npm run test
 ```
 
-The test command runs the Vitest suite and five Node API checks. Follow [docs/TEST_PLAN.md](docs/TEST_PLAN.md) for phase-specific coverage and the current Phase 10 QA record, including the unresolved spreadsheet dependency advisory and checks that have not been verified.
+The test command runs the Vitest suite and the Node Copilot API checks. Follow [docs/TEST_PLAN.md](docs/TEST_PLAN.md) for test coverage, the unresolved spreadsheet dependency advisory and checks that have not been verified.
 
-## Team collaboration
-
-Two beginners work as Driver and Checker. One person edits the shared project at a time. Before taking over, fetch/pull the latest commit. Test and approve before commit/push; do not force-push. See [docs/PHASE_PLAN.md](docs/PHASE_PLAN.md) and Part 4 of the project documentation.
-
-## Permanent project documentation
+## Project documentation
 
 - [Product specification](docs/PRODUCT_SPEC.md)
 - [Architecture](docs/ARCHITECTURE.md)
-- [Data dictionary and fixed demo values](docs/DATA_DICTIONARY.md)
+- [Data dictionary and sample values](docs/DATA_DICTIONARY.md)
 - [Design system](docs/DESIGN_SYSTEM.md)
 - [Design research](docs/DESIGN_RESEARCH.md)
+- [AI architecture](docs/AI_ARCHITECTURE.md)
 - [AI rules](docs/AI_RULES.md)
+- [Security and privacy](docs/SECURITY.md)
 - [Test plan](docs/TEST_PLAN.md)
 - [Import formats](docs/IMPORT_FORMATS.md)
-- [Ten-phase plan](docs/PHASE_PLAN.md)
-- [Kilo Code workflow and phase prompts](docs/KILO_CODE_WORKFLOW.md)
+- [Reconciliation rules](docs/RECONCILIATION_RULES.md)
+- [Financial calculations](docs/FINANCIAL_CALCULATIONS.md)
+- [Receipt & document verification](docs/RECEIPT_VERIFICATION.md)
+- [Khata, aging & recurring obligations](docs/KHATA_AGING_RECURRING.md)
+- [Roadmap](docs/ROADMAP.md)
+- [Production readiness & release report](docs/PRODUCTION_READINESS.md)
+- [Codebase audit](docs/CODEBASE_AUDIT.md)
+- [Production readiness](docs/PRODUCTION_READINESS.md)
 - [Changelog](docs/CHANGELOG.md)
 
-The documentation covers the product brief, demonstration data, collaboration and GitHub workflow, and phase-by-phase Kilo Code instructions. This repository is developed sequentially; only use the prompt for the active phase.
+The documentation covers the product, architecture, data and sample values, and the priority-based roadmap.

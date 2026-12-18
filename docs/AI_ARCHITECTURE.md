@@ -28,6 +28,7 @@
 7. The UI displays it clearly labelled **AI-generated**, alongside the deterministic figures it was given. The Copilot is **read-only** and cannot open/modify records.
 
 There are two request shapes:
+
 - **Grounded Q&A** (`mode: 'ask'`): `{ question, topic, facts[], sources[] }` — used by the question box.
 - **Topic explanation** (legacy): one of four fixed topics (`settlement`, `cashflow`, `profitability`, `readiness`) with a validated aggregate summary.
 
@@ -44,11 +45,18 @@ There are two request shapes:
   "modelConfigured": true,
   "model": "openai/gpt-oss-120b",
   "originAllowListConfigured": true,
-  "originAllowListSize": 4
+  "originAllowListSize": 4,
+  "sameOriginAllowed": true,
+  "providerReachable": true,
+  "modelAvailable": true
 }
 ```
 
-`available` is `true` only when key + model + a non-empty origin allow-list are configured. A successful health response does **not** prove a live conversation works — use a real question to verify that.
+`available` is `true` when the key and model are configured. `providerReachable` and `modelAvailable` come from a safe, non-secret call to the Groq models endpoint (`GET https://api.groq.com/openai/v1/models`) using the configured key; they report whether the provider is reachable and whether `GROQ_MODEL` is among the models available to that account. A successful health response does **not** prove a full conversation works — use a real question to verify that.
+
+**Origins:** same-origin requests (frontend and API on the same domain, as on Vercel) are allowed automatically. Cross-origin browser requests are allowed only when their `Origin` is in `COPILOT_ALLOWED_ORIGINS`; local development origins (`localhost`/`127.0.0.1` on Vite ports) are included by default. `COPILOT_ALLOWED_ORIGINS` is therefore optional for a same-domain Vercel deployment but must contain the exact deployed origin if the frontend calls the API from a different origin.
+
+**Model selection:** the API key does not select a model. The owner must set `GROQ_MODEL` to a model ID currently available to their Groq account (check the model list in the Groq console). The server sends `GROQ_MODEL` explicitly in every request and never hardcodes a model. `GET /api/copilot` reports `modelAvailable` so a misconfigured model is visible.
 
 ## 4. What is sent to the model (privacy)
 

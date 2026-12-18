@@ -6,6 +6,7 @@ const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000
 const RATE_LIMIT_REQUESTS = 20
 const MAX_RESPONSE_CHARS = 4000
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions'
+const GROQ_MODELS_URL = 'https://api.groq.com/openai/v1/models'
 const REQUEST_TIMEOUT_MS = 20000
 
 function isSafeNumber(value, { integer = true, min = -1e15, max = 1e15 } = {}) {
@@ -217,6 +218,16 @@ function requestIp(request) {
   return request.socket?.remoteAddress ?? 'unknown'
 }
 
+// Reconstructs the origin (protocol://host) of the incoming request so a
+// same-origin browser call is recognised even when the Origin header is absent.
+function requestOriginOf(request) {
+  const host = request.headers['x-forwarded-host'] || request.headers.host
+  if (!host || typeof host !== 'string') return null
+  const forwardedProto = (request.headers['x-forwarded-proto'] || '').split(',')[0].trim()
+  const proto = forwardedProto || (request.socket?.encrypted ? 'https' : 'http')
+  return `${proto}://${host}`
+}
+
 function buildProviderRequest(context, config) {
   const userContent = context.mode === 'ask' ? askUserContent(context) : JSON.stringify(providerContext(context))
   const system = context.mode === 'ask' ? askSystemPrompt() : systemPrompt(context.topic)
@@ -254,9 +265,32 @@ export function createCopilotHandler(getConfig, fetchImpl = globalThis.fetch) {
     ]
     const keyConfigured = Boolean(config.apiKey)
     const modelConfigured = Boolean(config.model)
-    const providerAvailable = keyConfigured && modelConfigured && allowedOrigins.length > 0
+    const providerAvailable = keyConfigured && modelConfigured
 
     if (request.method === 'GET') {
+      // A safe, non-secret provider reachability check: call the Groq models
+      // endpoint with the configured key/model. Never returns credentials.
+      let providerReachable = null
+      let modelAvailable = null
+      if (keyConfigured) {
+        try {
+          const modelsResponse = await fetchImpl(GROQ_MODELS_URL, {
+            method: 'GET',
+            headers: { authorization: `Bearer ${config.apiKey}` },
+            signal: AbortSignal.timeout(8000),
+          })
+          providerReachable = modelsResponse.ok
+          if (modelsResponse.ok && modelConfigured) {
+            try {
+              const models = await modelsResponse.json()
+              const ids = Array.isArray(models?.data) ? models.data.map((m) => m?.id).filter(Boolean) : []
+              modelAvailable = ids.includes(config.model)
+            } catch { modelAvailable = null }
+          }
+        } catch {
+          providerReachable = false
+        }
+      }
       sendJson(response, 200, {
         available: providerAvailable,
         provider: 'groq',
@@ -266,6 +300,9 @@ export function createCopilotHandler(getConfig, fetchImpl = globalThis.fetch) {
         model: modelConfigured ? config.model : null,
         originAllowListConfigured: allowedOrigins.length > 0,
         originAllowListSize: allowedOrigins.length,
+        sameOriginAllowed: true,
+        providerReachable,
+        modelAvailable,
       })
       return
     }
@@ -274,8 +311,19 @@ export function createCopilotHandler(getConfig, fetchImpl = globalThis.fetch) {
       return
     }
 
+    // Prefer same-origin requests (frontend and API on the same domain, as on
+    // Vercel). Allow the configured exact origins plus local development origins.
+    // Browser requests always carry an Origin header; if one is present it must
+    // be allow-listed. Same-origin calls are allowed even without an Origin header.
     const origin = request.headers.origin
-    if (!origin || !allowedOrigins.includes(origin)) {
+    const requestOrigin = requestOriginOf(request)
+    const originAllowed = (candidate) => allowedOrigins.includes(candidate)
+    if (origin) {
+      if (!originAllowed(origin) && origin !== requestOrigin) {
+        sendJson(response, 403, { error: 'This origin is not allowed to use the Copilot endpoint.' })
+        return
+      }
+    } else if (!requestOrigin) {
       sendJson(response, 403, { error: 'This origin is not allowed to use the Copilot endpoint.' })
       return
     }

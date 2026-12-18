@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, ArrowDownToLine, ArrowUpRight, CircleHelp, FileText, Plus, Save, Trash2, X } from 'lucide-react'
-import { calculateFxPayout, FX_CURRENCIES } from '../domain/fxtrace'
+import { calculateFxPayout, calculateFxBreakdown, FX_CURRENCIES } from '../domain/fxtrace'
 import { deleteFxRecord, saveFxRecord } from '../services/fxRepository'
 import type { FxRecordDraft } from '../services/fxRepository'
 import { getAllBusinessData } from '../services/database'
@@ -15,6 +15,11 @@ interface FxForm {
   invoiceAmount: string
   provider: string
   providerFee: string
+  platformFee: string
+  transferFee: string
+  conversionFee: string
+  otherFee: string
+  appliedExchangeRate: string
   payoutDate: string
   bankCredit: string
   bankCreditDate: string
@@ -38,6 +43,11 @@ const emptyForm = (): FxForm => ({
   invoiceAmount: '',
   provider: '',
   providerFee: '',
+  platformFee: '',
+  transferFee: '',
+  conversionFee: '',
+  otherFee: '',
+  appliedExchangeRate: '',
   payoutDate: '',
   bankCredit: '',
   bankCreditDate: '',
@@ -82,6 +92,11 @@ function formFromRecord(invoice: ExportInvoice, payout: FXPayout | undefined, pr
     invoiceAmount: formatInputAmount(invoice.invoiceAmountMinor),
     provider: invoice.provider,
     providerFee: formatInputAmount(invoice.providerFeeMinor),
+    platformFee: formatInputAmount(invoice.platformFeeMinor),
+    transferFee: formatInputAmount(invoice.transferFeeMinor),
+    conversionFee: formatInputAmount(invoice.conversionFeeMinor),
+    otherFee: formatInputAmount(invoice.otherFeeMinor),
+    appliedExchangeRate: invoice.appliedExchangeRateMinorPerUnit === undefined ? '' : formatRate(invoice.appliedExchangeRateMinorPerUnit),
     payoutDate: invoice.payoutDate ?? invoice.paymentDate ?? '',
     bankCredit: formatInputAmount(payout?.bankCreditMinor),
     bankCreditDate: payout?.receivedAt ?? '',
@@ -108,6 +123,11 @@ function toDraft(form: FxForm): FxRecordDraft {
     invoiceAmountMinor: parseMinor(form.invoiceAmount),
     provider: form.provider,
     providerFeeMinor: parseMinor(form.providerFee),
+    platformFeeMinor: parseOptionalMinor(form.platformFee) ?? undefined,
+    transferFeeMinor: parseOptionalMinor(form.transferFee) ?? undefined,
+    conversionFeeMinor: parseOptionalMinor(form.conversionFee) ?? undefined,
+    otherFeeMinor: parseOptionalMinor(form.otherFee) ?? undefined,
+    appliedExchangeRateMinorPerUnit: parseOptionalMinor(form.appliedExchangeRate),
     payoutDate: form.payoutDate,
     bankCreditMinor: parseOptionalMinor(form.bankCredit),
     bankCreditDate: form.bankCreditDate,
@@ -139,6 +159,19 @@ function RecordSummary({ invoice, payout, prc, onEdit, onDelete }: {
     benchmarkRateMinorPerUnit: payout?.benchmarkRateMinorPerUnit,
   })
   const result = calculation.valid ? calculation.calculation : null
+  const breakdown = calculateFxBreakdown({
+    invoiceCurrency: invoice.invoiceCurrency,
+    invoiceAmountMinor: invoice.invoiceAmountMinor,
+    providerFeeMinor: invoice.providerFeeMinor,
+    platformFeeMinor: invoice.platformFeeMinor,
+    transferFeeMinor: invoice.transferFeeMinor,
+    conversionFeeMinor: invoice.conversionFeeMinor,
+    otherFeeMinor: invoice.otherFeeMinor,
+    appliedExchangeRateMinorPerUnit: invoice.appliedExchangeRateMinorPerUnit,
+    bankCreditMinor: payout?.bankCreditMinor,
+    benchmarkRateMinorPerUnit: payout?.benchmarkRateMinorPerUnit,
+  })
+  const split = breakdown.valid ? breakdown.calculation : null
 
   return (
     <article className="fx-record-card">
@@ -156,7 +189,7 @@ function RecordSummary({ invoice, payout, prc, onEdit, onDelete }: {
 
       <div className="fx-journey" aria-label="Foreign payment stages">
         <article><span>Gross invoice</span><strong>{formatMoney(invoice.invoiceCurrency, invoice.invoiceAmountMinor)}</strong><small>{invoice.invoiceCurrency} · invoice date {invoice.invoiceDate}</small></article>
-        <article><span>Provider fee</span><strong>− {formatMoney(invoice.providerFeeCurrency ?? invoice.invoiceCurrency, invoice.providerFeeMinor)}</strong><small>{invoice.provider}</small></article>
+        <article><span>Foreign fees</span><strong>− {formatMoney(invoice.providerFeeCurrency ?? invoice.invoiceCurrency, split?.totalForeignFeesMinor ?? invoice.providerFeeMinor)}</strong><small>{invoice.provider}{split && split.totalForeignFeesMinor !== invoice.providerFeeMinor ? ` · includes platform/transfer/conversion fees` : ''}</small></article>
         <article><span>Net payout</span><strong>{formatMoney(invoice.netPayoutCurrency, result?.netPayoutMinor ?? invoice.netPayoutMinor)}</strong><small>{invoice.payoutDate ?? invoice.paymentDate ? `Payout date ${invoice.payoutDate ?? invoice.paymentDate}` : 'Payout date not recorded'}</small></article>
         <article><span>Pakistani bank credit</span><strong>{formatMoney('PKR', payout?.bankCreditMinor)}</strong><small>{payout?.receivedAt ? `Credit date ${payout.receivedAt}` : 'Awaiting bank credit details'}</small></article>
       </div>
@@ -167,6 +200,15 @@ function RecordSummary({ invoice, payout, prc, onEdit, onDelete }: {
         <div><span>Benchmark value</span><strong>{formatMoney('PKR', result?.benchmarkValueMinor)}</strong><small>Net payout × benchmark rate</small></div>
         <div><span>Benchmark minus actual</span><strong>{formatMoney('PKR', result?.differenceAgainstBenchmarkMinor)}</strong><small>{result?.differenceAgainstBenchmarkMinor === null || result?.differenceAgainstBenchmarkMinor === undefined ? 'Needs both benchmark and bank credit' : result.differenceAgainstBenchmarkMinor > 0 ? 'Actual credit is below the entered benchmark value' : 'Compared with the entered benchmark; not a guaranteed gain or loss'}</small></div>
       </div>
+
+      {split && (
+        <div className="fx-comparison-grid" aria-label="Fees versus FX-rate effect">
+          <div><span>Total foreign fees</span><strong>{formatMoney(invoice.invoiceCurrency, split.totalForeignFeesMinor)}</strong><small>Provider + platform + transfer + conversion + other</small></div>
+          <div><span>PKR at applied rate</span><strong>{formatMoney('PKR', split.pkrAtAppliedRateMinor)}</strong><small>{split.appliedExchangeRateMinorPerUnit === null ? 'Applied rate not recorded' : `Applied ${formatRate(split.appliedExchangeRateMinorPerUnit)} PKR/${invoice.invoiceCurrency}`}</small></div>
+          <div><span>FX-rate effect vs benchmark</span><strong>{formatMoney('PKR', split.fxRateEffectMinor)}</strong><small>(benchmark − realised) × net foreign payout; fees kept separate</small></div>
+          <div><span>Total spread vs benchmark</span><strong>{formatMoney('PKR', split.totalSpreadVsBenchmarkMinor)}</strong><small>Expected at benchmark − actual bank credit</small></div>
+        </div>
+      )}
 
       <footer className="fx-record-footer">
         <span>Provider ref: {payout?.providerReference || 'Not recorded'}</span>
@@ -264,13 +306,13 @@ export default function FXTracePage() {
   const invoices = [...data.exportInvoices].sort((a, b) => b.invoiceDate.localeCompare(a.invoiceDate))
 
   if (!business) {
-    return <div className="page-content fxtrace-page"><div className="cash-empty-state"><CircleHelp size={22} /><h2>Load a business to start tracking</h2><p>FXTRACE saves invoices, payouts and documentation references in the shared business record. Load the fictional demo or restore a business backup from Dashboard.</p></div></div>
+    return <div className="page-content fxtrace-page"><div className="cash-empty-state"><CircleHelp size={22} /><h2>Create a business workspace to start tracking</h2><p>FXTRACE saves invoices, payouts and documentation references in your shared business record. Create a business from the Dashboard to begin.</p></div></div>
   }
 
   return (
     <div className="page-content fxtrace-page">
       <div className="page-heading">
-        <div><div className="eyebrow"><span className="eyebrow-line" />PHASE 8 · MANUAL FOREIGN-PAYMENT TRACKING</div><h1>FXTRACE</h1><p className="page-description">Follow foreign invoice value through provider fees to the Pakistani bank credit for {business.name}.</p></div>
+        <div><div className="eyebrow"><span className="eyebrow-line" />FOREIGN-PAYMENT TRACKING</div><h1>FXTRACE</h1><p className="page-description">Follow foreign invoice value through provider fees to the Pakistani bank credit for {business.name}.</p></div>
         <span className="preview-badge"><span />Manual records · no live connections</span>
       </div>
 
@@ -296,6 +338,11 @@ export default function FXTracePage() {
               <label>Gross invoice amount ({form.invoiceCurrency})<input required type="number" min="0.01" step="0.01" value={form.invoiceAmount} onChange={(event) => updateForm({ invoiceAmount: event.target.value })} /></label>
               <label>Payment provider<input required value={form.provider} onChange={(event) => updateForm({ provider: event.target.value })} /></label>
               <label>Provider fee ({form.invoiceCurrency})<input required type="number" min="0" step="0.01" value={form.providerFee} onChange={(event) => updateForm({ providerFee: event.target.value })} /></label>
+              <label>Platform fee ({form.invoiceCurrency}) <span className="fx-optional">(optional)</span><input type="number" min="0" step="0.01" value={form.platformFee} onChange={(event) => updateForm({ platformFee: event.target.value })} /></label>
+              <label>Transfer fee ({form.invoiceCurrency}) <span className="fx-optional">(optional)</span><input type="number" min="0" step="0.01" value={form.transferFee} onChange={(event) => updateForm({ transferFee: event.target.value })} /></label>
+              <label>Conversion fee ({form.invoiceCurrency}) <span className="fx-optional">(optional)</span><input type="number" min="0" step="0.01" value={form.conversionFee} onChange={(event) => updateForm({ conversionFee: event.target.value })} /></label>
+              <label>Other fee ({form.invoiceCurrency}) <span className="fx-optional">(optional)</span><input type="number" min="0" step="0.01" value={form.otherFee} onChange={(event) => updateForm({ otherFee: event.target.value })} /></label>
+              <label>Provider-applied exchange rate (PKR per 1 {form.invoiceCurrency}) <span className="fx-optional">(optional)</span><input type="number" min="0.0001" step="0.01" value={form.appliedExchangeRate} onChange={(event) => updateForm({ appliedExchangeRate: event.target.value })} /></label>
               <label>Payout date <span className="fx-optional">(optional)</span><input type="date" value={form.payoutDate} onChange={(event) => updateForm({ payoutDate: event.target.value })} /></label>
               <label>Provider reference <span className="fx-optional">(optional)</span><input value={form.providerReference} onChange={(event) => updateForm({ providerReference: event.target.value })} /></label>
               <label>Pakistani bank credit (PKR) <span className="fx-optional">(leave blank until received)</span><input type="number" min="0" step="0.01" value={form.bankCredit} onChange={(event) => updateForm({ bankCredit: event.target.value })} /></label>

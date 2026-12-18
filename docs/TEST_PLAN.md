@@ -1,8 +1,33 @@
 # Test Plan
 
-## Phase gate
+## Automated test inventory (latest run — 2026-12-18)
 
-At each phase, run relevant automated checks and manually inspect the browser. Both teammates approve before the next phase. Report created/changed items, working behavior, commands/checks run, build status, unresolved issues, and exact browser actions to verify.
+| Suite | File | Focus |
+|---|---|---|
+| Core data/stock | `phase2.test.ts`, `phase3.test.ts` | shared data, backups, stock lifecycle |
+| Imports/matching | `phase4.test.ts`, `matching.test.ts` | import parsing/dedupe, deterministic matching, courier fees |
+| Cash flow | `phase5.test.ts`, `khata.test.ts` | forecast, runway, buffer, recurring, Khata/aging |
+| Profitability/score | `phase6.test.ts`, `phase7.test.ts` | mix/break-even, SKU economics, Karobar Score |
+| FX | `phase8.test.ts`, `skuFx.test.ts` | FX math, fee-vs-spread, partial/pooled payouts |
+| Copilot | `phase9.test.ts`, `server/copilot-core-check.mjs` | context allow-listing, Groq API tests |
+| Documents | `documents.test.ts` | attachment validation, verification workflow, audit |
+| Exports | `exports.test.ts` | formula injection, filters, totals, read-only |
+
+**Last run result:** `npm run test` → **146 Vitest tests passed (13 files) + 8 Node Copilot tests passed.** `npm run lint` passed. `npm run build` succeeded.
+
+### Exports
+- Formula-injection cells (`=`, `+`, `-`, `@`, tab, CR) are prefixed with `'` in CSV and XLSX.
+- Filters (date range, currency, status, customer, supplier, product, courier) restrict rows correctly.
+- Exported totals match interface calculations; empty reports emit headers only; special characters kept; identifiers kept as text.
+- Exporting never mutates the shared snapshot (verified by a JSON before/after comparison).
+
+## Manual checks still required (not run in this environment)
+- Browser click-through at 320/360/390/430/768/1024/1440px, keyboard focus, and invoice print preview.
+- Deployed Vercel URL: SPA refresh on a nested route, `GET /api/copilot`, one live Copilot question, Vercel function logs.
+
+## How to test a change
+
+For each change, run the relevant automated checks and manually inspect the browser. Report created/changed items, working behavior, commands/checks run, build status, unresolved issues, and exact browser actions to verify.
 
 ## Foundation and UI
 
@@ -10,9 +35,9 @@ At each phase, run relevant automated checks and manually inspect the browser. B
 - Start `npm run dev`; verify the page loads and hot reload continues.
 - Check 320, 360, 390, 430, 768, 1024, and 1440px widths for overflow, clipping, unusable controls, and contrast.
 - Verify keyboard navigation and visible focus.
-- Phase 1 must not claim storage, calculations, imports, integration, or functional module completion.
+- A new workspace starts empty; the optional sample workspace is loaded only on request and is clearly labelled as sample data.
 
-## Deterministic business rules (planned)
+## Deterministic business rules
 
 ### Seed and stock
 - Demo load/reset is repeatable and has explicit confirmation for destructive reset.

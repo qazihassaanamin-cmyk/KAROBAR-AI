@@ -13,9 +13,11 @@ async function startTestServer(handler, t) {
 
 const baseConfig = { apiKey: 'test-only-key', model: 'test-model', allowedOrigins: ['http://localhost:5173'] }
 const origin = 'http://localhost:5173'
+const modelsOk = async () => new Response(JSON.stringify({ data: [{ id: 'test-model' }, { id: 'other-model' }] }), { status: 200, headers: { 'content-type': 'application/json' } })
 
-test('Copilot health reports configuration fields without disclosing credentials', async (t) => {
-  const handler = createCopilotHandler(baseConfig)
+test('Copilot health reports configuration and provider reachability without disclosing credentials', async (t) => {
+  let healthUrl
+  const handler = createCopilotHandler(baseConfig, async (url) => { healthUrl = url; return modelsOk() })
   const response = await fetch(await startTestServer(handler, t), { method: 'GET' })
   const body = await response.text()
   const parsed = JSON.parse(body)
@@ -27,21 +29,30 @@ test('Copilot health reports configuration fields without disclosing credentials
   assert.equal(parsed.keyConfigured, true)
   assert.equal(parsed.modelConfigured, true)
   assert.equal(parsed.model, 'test-model')
+  assert.equal(parsed.providerReachable, true)
+  assert.equal(parsed.modelAvailable, true)
+  assert.equal(healthUrl, 'https://api.groq.com/openai/v1/models')
   assert.equal(body.includes('test-only-key'), false)
 })
 
-test('Copilot health reports missing key or model clearly', async (t) => {
+test('Copilot health reports missing key or model clearly and a failed provider check', async (t) => {
   const missingKey = createCopilotHandler({ apiKey: '', model: 'test-model', allowedOrigins: [origin] })
   const keyBody = await (await fetch(await startTestServer(missingKey, t), { method: 'GET' })).json()
   assert.equal(keyBody.available, false)
   assert.equal(keyBody.keyConfigured, false)
   assert.equal(keyBody.modelConfigured, true)
+  assert.equal(keyBody.providerReachable, null)
 
-  const missingModel = createCopilotHandler({ apiKey: 'test-only-key', model: '', allowedOrigins: [origin] })
+  const missingModel = createCopilotHandler({ apiKey: 'test-only-key', model: '', allowedOrigins: [origin] }, modelsOk)
   const modelBody = await (await fetch(await startTestServer(missingModel, t), { method: 'GET' })).json()
   assert.equal(modelBody.available, false)
   assert.equal(modelBody.modelConfigured, false)
   assert.equal(modelBody.model, null)
+
+  const providerDown = createCopilotHandler(baseConfig, async () => { throw new Error('offline') })
+  const downBody = await (await fetch(await startTestServer(providerDown, t), { method: 'GET' })).json()
+  assert.equal(downBody.available, true)
+  assert.equal(downBody.providerReachable, false)
 })
 
 test('Copilot rejects cross-origin requests before calling the provider', async (t) => {
@@ -58,6 +69,25 @@ test('Copilot rejects cross-origin requests before calling the provider', async 
 
   assert.equal(response.status, 403)
   assert.equal(providerCalled, false)
+})
+
+test('Copilot allows a same-origin request without a configured allow-list', async (t) => {
+  let providerPayload
+  const handler = createCopilotHandler({ apiKey: 'test-only-key', model: 'test-model', allowedOrigins: [] }, async (_url, options) => {
+    providerPayload = JSON.parse(options.body)
+    return new Response(JSON.stringify({ choices: [{ message: { content: 'Same-origin answer.' } }] }), { status: 200, headers: { 'content-type': 'application/json' } })
+  })
+  const baseUrl = await startTestServer(handler, t)
+  const response = await fetch(baseUrl, {
+    method: 'POST',
+    headers: { origin: baseUrl, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      topic: 'settlement',
+      summary: { expectedMinor: 100, courierReportedMinor: 100, bankReceivedMinor: 100, unexpectedCourierDeductionMinor: 0, bankOutstandingMinor: 0, openIssueCount: 0 },
+    }),
+  })
+  assert.equal(response.status, 200)
+  assert.equal(providerPayload.model, 'test-model')
 })
 
 test('Copilot sends only normalized aggregate fields to Groq and returns an explanation with a request id', async (t) => {
