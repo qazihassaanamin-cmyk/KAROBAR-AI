@@ -60,6 +60,8 @@ describe('Shop Overview selectors (Workstream B)', () => {
 
   it('calculates real sales, gross profit, separate product rankings, and stock health from shared records', () => {
     const data = createDemoBusinessData()
+    data.products[0].category = 'Tops'
+    data.products[1].category = 'Bottoms'
     const overview = buildShopOverview(data, { preset: '30d', comparePrevious: true })
 
     expect(overview.hasBusiness).toBe(true)
@@ -84,10 +86,36 @@ describe('Shop Overview selectors (Workstream B)', () => {
     expect(overview.channels).toHaveLength(1)
     expect(overview.channels[0]?.channel).toBe('cod')
     expect(overview.channels[0]?.sharePercent).toBe(100)
+    expect(overview.categories.map(({ label, netSalesMinor }) => [label, netSalesMinor])).toEqual([
+      ['Bottoms', 1_050_000],
+      ['Tops', 500_000],
+    ])
+    expect(overview.availableCategories).toContainEqual({ value: 'all', label: 'All categories' })
 
     // Stock health: 98 + 57 + 20 = 175 units
     expect(overview.stockHealth.totalSellableUnits).toBe(175)
     expect(overview.stockHealth.lowStockItems).toHaveLength(0)
+  })
+
+  it('filters overview sales, product rankings, and inventory to the selected category', () => {
+    const data = createDemoBusinessData()
+    data.products[0].category = 'Tops'
+    data.products[1].category = 'Bottoms'
+    data.products[2].category = 'Outerwear'
+
+    const overview = buildShopOverview(data, {
+      preset: '30d',
+      category: 'Tops',
+      comparePrevious: false,
+    })
+
+    expect(overview.kpis.netSalesMinor).toBe(500_000)
+    expect(overview.kpis.orderCount).toBe(1)
+    expect(overview.topByUnits.map((row) => row.sku)).toEqual(['SH-BLK'])
+    expect(overview.stockHealth.totalActiveProducts).toBe(1)
+    expect(overview.categories).toEqual([
+      expect.objectContaining({ category: 'Tops', orderCount: 1, unitsSold: 2, netSalesMinor: 500_000, sharePercent: 100 }),
+    ])
   })
 
   it('tracks sellable returns and damaged write-offs separately and respects product/date filters', () => {

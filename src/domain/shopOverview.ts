@@ -11,6 +11,7 @@ export interface ShopOverviewFilter {
   customEnd?: string
   channel?: string
   productId?: string
+  category?: string
   comparePrevious?: boolean
 }
 
@@ -91,6 +92,15 @@ export interface ChannelMixRow {
   sharePercent: number
 }
 
+export interface CategoryMixRow {
+  category: string
+  label: string
+  orderCount: number
+  unitsSold: number
+  netSalesMinor: number
+  sharePercent: number
+}
+
 export interface StockHealthSummary {
   totalActiveProducts: number
   totalSellableUnits: number
@@ -131,6 +141,7 @@ export interface ShopOverviewResult {
   topByContribution: ProductPerformanceRow[]
   highestUnitContribution: ProductPerformanceRow | null
   channels: ChannelMixRow[]
+  categories: CategoryMixRow[]
   stockHealth: StockHealthSummary
   commandSummary: CommandCentreSummary
   receivablesAging: AgingReport
@@ -145,6 +156,7 @@ export interface ShopOverviewResult {
   }
   recentActivity: RecentActivityItem[]
   availableChannels: Array<{ value: string; label: string }>
+  availableCategories: Array<{ value: string; label: string }>
 }
 
 const FIXED_EXPENSE_CATEGORIES = new Set(['rent', 'salaries', 'utilities', 'other_fixed'])
@@ -181,6 +193,14 @@ function orderChannel(order: Order): string {
 
 function labelForChannel(channel: string): string {
   return CHANNEL_LABELS[channel] ?? channel.toUpperCase()
+}
+
+function categoryForProduct(product: Product | undefined): string {
+  return product?.category?.trim() || 'uncategorized'
+}
+
+function labelForCategory(category: string): string {
+  return category === 'uncategorized' ? 'Uncategorized' : category
 }
 
 export function resolveOverviewWindow(data: SharedBusinessData, filter: ShopOverviewFilter): ResolvedDateWindow {
@@ -251,6 +271,7 @@ interface PeriodComputation {
   dailyMap: Map<string, DailySalesProfitPoint>
   productRows: ProductPerformanceRow[]
   channels: ChannelMixRow[]
+  categories: CategoryMixRow[]
 }
 
 function computePeriodPerformance(
@@ -260,6 +281,7 @@ function computePeriodPerformance(
   dayCount: number,
   channelFilter?: string,
   productFilter?: string,
+  categoryFilter?: string,
 ): PeriodComputation {
   const productsById = new Map<string, Product>(data.products.map((product) => [product.id, product]))
   const itemsByOrder = new Map<string, OrderItem[]>()
@@ -282,7 +304,11 @@ function computePeriodPerformance(
     if (channelFilter && channelFilter !== 'all' && orderChannel(order) !== channelFilter) return false
     if (productFilter && productFilter !== 'all') {
       const items = itemsByOrder.get(order.id) ?? []
-      return items.some((item) => item.productId === productFilter)
+      if (!items.some((item) => item.productId === productFilter)) return false
+    }
+    if (categoryFilter && categoryFilter !== 'all') {
+      const items = itemsByOrder.get(order.id) ?? []
+      if (!items.some((item) => categoryForProduct(productsById.get(item.productId)) === categoryFilter)) return false
     }
     return true
   })
@@ -297,6 +323,7 @@ function computePeriodPerformance(
     variableOtherMinor: number
   }>()
   const channelAccum = new Map<string, { orderCount: number; unitsSold: number; netSalesMinor: number }>()
+  const categoryAccum = new Map<string, { orderCount: number; unitsSold: number; netSalesMinor: number }>()
 
   let grossMerchandiseSalesMinor = 0
   let discountsMinor = 0
@@ -310,13 +337,16 @@ function computePeriodPerformance(
     const relevantItems = productFilter && productFilter !== 'all'
       ? allItems.filter((item) => item.productId === productFilter)
       : allItems
+    const categoryItems = categoryFilter && categoryFilter !== 'all'
+      ? relevantItems.filter((item) => categoryForProduct(productsById.get(item.productId)) === categoryFilter)
+      : relevantItems
 
     const orderItemsSubtotal = allItems.reduce((sum, item) => sum + calculateLineTotal(item.unitPriceMinor, item.quantity, item.discountMinor), 0)
-    const relevantPreDiscount = relevantItems.reduce((sum, item) => sum + item.unitPriceMinor * item.quantity, 0)
-    const relevantLineDiscounts = relevantItems.reduce((sum, item) => sum + item.discountMinor, 0)
-    const relevantSubtotal = relevantItems.reduce((sum, item) => sum + calculateLineTotal(item.unitPriceMinor, item.quantity, item.discountMinor), 0)
+    const relevantPreDiscount = categoryItems.reduce((sum, item) => sum + item.unitPriceMinor * item.quantity, 0)
+    const relevantLineDiscounts = categoryItems.reduce((sum, item) => sum + item.discountMinor, 0)
+    const relevantSubtotal = categoryItems.reduce((sum, item) => sum + calculateLineTotal(item.unitPriceMinor, item.quantity, item.discountMinor), 0)
 
-    const orderRatio = orderItemsSubtotal > 0 ? relevantSubtotal / orderItemsSubtotal : (relevantItems.length ? 1 / allItems.length : 0)
+    const orderRatio = orderItemsSubtotal > 0 ? relevantSubtotal / orderItemsSubtotal : (categoryItems.length ? 1 / allItems.length : 0)
     const allocatedOrderDiscount = Math.round(order.discountMinor * orderRatio)
     const orderNetSales = Math.max(0, relevantSubtotal - allocatedOrderDiscount)
 
@@ -328,7 +358,7 @@ function computePeriodPerformance(
     let orderDeliveryFallback = 0
     let orderUnits = 0
 
-    for (const item of relevantItems) {
+    for (const item of categoryItems) {
       const product = productsById.get(item.productId)
       const itemNetShare = relevantSubtotal > 0 ? (calculateLineTotal(item.unitPriceMinor, item.quantity, item.discountMinor) / relevantSubtotal) : 0
       const itemOrderDiscount = Math.round(allocatedOrderDiscount * itemNetShare)
@@ -389,6 +419,23 @@ function computePeriodPerformance(
     channelEntry.unitsSold += orderUnits
     channelEntry.netSalesMinor += orderNetSales
     channelAccum.set(channelKey, channelEntry)
+
+    const categoryItemsByKey = new Map<string, OrderItem[]>()
+    for (const item of categoryItems) {
+      const key = categoryForProduct(productsById.get(item.productId))
+      const categoryItemsList = categoryItemsByKey.get(key) ?? []
+      categoryItemsList.push(item)
+      categoryItemsByKey.set(key, categoryItemsList)
+    }
+    for (const [category, items] of categoryItemsByKey) {
+      const categorySubtotal = items.reduce((sum, item) => sum + calculateLineTotal(item.unitPriceMinor, item.quantity, item.discountMinor), 0)
+      const categoryDiscount = relevantSubtotal > 0 ? Math.round(allocatedOrderDiscount * categorySubtotal / relevantSubtotal) : 0
+      const categoryEntry = categoryAccum.get(category) ?? { orderCount: 0, unitsSold: 0, netSalesMinor: 0 }
+      categoryEntry.orderCount += 1
+      categoryEntry.unitsSold += items.reduce((sum, item) => sum + item.quantity, 0)
+      categoryEntry.netSalesMinor += Math.max(0, categorySubtotal - categoryDiscount)
+      categoryAccum.set(category, categoryEntry)
+    }
   }
 
   let returnsMinor = 0
@@ -400,12 +447,16 @@ function computePeriodPerformance(
     if (!inDateRange(movement.occurredAt, startDate, endDate)) continue
     if (productFilter && productFilter !== 'all' && movement.productId !== productFilter) continue
     const product = productsById.get(movement.productId)
+    if (categoryFilter && categoryFilter !== 'all' && categoryForProduct(product) !== categoryFilter) continue
     if (movement.kind === 'sellable_return') {
       returnedUnits += movement.quantity
       const returnRevenue = (product?.sellingPriceMinor ?? 0) * movement.quantity
       const returnCogs = (product?.purchaseCostMinor ?? 0) * movement.quantity
       returnsMinor += returnRevenue
       returnedCogsMinor += returnCogs
+      const categoryEntry = categoryAccum.get(categoryForProduct(product)) ?? { orderCount: 0, unitsSold: 0, netSalesMinor: 0 }
+      categoryEntry.netSalesMinor -= returnRevenue
+      categoryAccum.set(categoryForProduct(product), categoryEntry)
       const existingProd = productAccum.get(movement.productId)
       if (existingProd) {
         existingProd.returnedUnits += movement.quantity
@@ -492,6 +543,18 @@ function computePeriodPerformance(
     }))
     .sort((left, right) => right.netSalesMinor - left.netSalesMinor)
 
+  const categorySalesTotal = Array.from(categoryAccum.values()).reduce((sum, item) => sum + item.netSalesMinor, 0)
+  const categories: CategoryMixRow[] = Array.from(categoryAccum.entries())
+    .map(([category, item]) => ({
+      category,
+      label: labelForCategory(category),
+      orderCount: item.orderCount,
+      unitsSold: item.unitsSold,
+      netSalesMinor: item.netSalesMinor,
+      sharePercent: categorySalesTotal > 0 ? (item.netSalesMinor / categorySalesTotal) * 100 : 0,
+    }))
+    .sort((left, right) => right.netSalesMinor - left.netSalesMinor)
+
   return {
     kpis: {
       grossMerchandiseSalesMinor,
@@ -521,6 +584,7 @@ function computePeriodPerformance(
     dailyMap,
     productRows,
     channels,
+    categories,
   }
 }
 
@@ -623,6 +687,7 @@ export function buildShopOverview(
     window.dayCount,
     filter.channel,
     filter.productId,
+    filter.category,
   )
 
   const previous = filter.comparePrevious
@@ -633,6 +698,7 @@ export function buildShopOverview(
       window.dayCount,
       filter.channel,
       filter.productId,
+      filter.category,
     )
     : null
 
@@ -647,7 +713,9 @@ export function buildShopOverview(
     }
     : null
 
-  const activeProducts = data.products.filter((product) => product.active)
+  const activeProducts = data.products.filter((product) =>
+    product.active && (!filter.category || filter.category === 'all' || categoryForProduct(product) === filter.category),
+  )
   const activeRows = current.productRows.filter((row) => activeProducts.some((product) => product.id === row.productId))
 
   const topByUnits = [...activeRows].filter((row) => row.netUnitsSold > 0 || row.unitsSold > 0).sort((a, b) => b.unitsSold - a.unitsSold)
@@ -676,6 +744,12 @@ export function buildShopOverview(
     { value: 'all', label: 'All channels' },
     ...channelKeys.map((value) => ({ value, label: labelForChannel(value) })),
   ]
+  const categoryKeys = Array.from(new Set(data.products.map(categoryForProduct)))
+    .sort((left, right) => labelForCategory(left).localeCompare(labelForCategory(right)))
+  const availableCategories = [
+    { value: 'all', label: 'All categories' },
+    ...categoryKeys.map((value) => ({ value, label: labelForCategory(value) })),
+  ]
 
   const receivablesAging = buildReceivablesAging(data, snapshotDate)
   const payablesAging = buildPayablesAging(data, snapshotDate)
@@ -699,6 +773,7 @@ export function buildShopOverview(
     topByContribution,
     highestUnitContribution,
     channels: current.channels,
+    categories: current.categories,
     stockHealth,
     commandSummary: calculateCommandCentreSummary(data),
     receivablesAging,
@@ -713,5 +788,6 @@ export function buildShopOverview(
     },
     recentActivity: buildRecentActivity(data),
     availableChannels,
+    availableCategories,
   }
 }

@@ -231,6 +231,7 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
     comparePrevious: true,
   })
   const [rankingMode, setRankingMode] = useState<RankingMode>('units')
+  const [mixMode, setMixMode] = useState<'channel' | 'category'>('channel')
   const [topic, setTopic] = useState<CopilotTopic>('settlement')
   const [copilotHealth, setCopilotHealth] = useState<CopilotHealth | null>(null)
   const [copilotAvailable, setCopilotAvailable] = useState<boolean | null>(null)
@@ -408,7 +409,19 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
             </select>
           </label>
 
-          <label className="compare-toggle" style={{ minHeight: 38 }}>
+          <label className="overview-filter-field">
+            Category
+            <select
+              value={filter.category ?? 'all'}
+              onChange={(event) => setFilter((current) => ({ ...current, category: event.target.value }))}
+            >
+              {overview.availableCategories.map((entry) => (
+                <option key={entry.value} value={entry.value}>{entry.label}</option>
+              ))}
+            </select>
+          </label>
+
+          <label className="compare-toggle">
             <input
               type="checkbox"
               checked={Boolean(filter.comparePrevious)}
@@ -525,30 +538,31 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
         <section className="overview-panel" aria-labelledby="channel-mix-title">
           <div className="overview-panel-header">
             <div>
-              <span className="section-kicker">SALES CHANNELS</span>
-              <h3 id="channel-mix-title">Sales by channel</h3>
+              <span className="section-kicker">SALES MIX</span>
+              <h3 id="channel-mix-title">Sales by {mixMode}</h3>
             </div>
-            <NavLink className="command-text-link" to="/sales-inventory" style={{ marginTop: 0 }}>
-              View orders <ArrowUpRight size={14} />
-            </NavLink>
+            <div className="pill-tabs mix-tabs" aria-label="Sales mix dimension">
+              <button type="button" className={mixMode === 'channel' ? 'pill-tab active' : 'pill-tab'} aria-pressed={mixMode === 'channel'} onClick={() => setMixMode('channel')}>Channel</button>
+              <button type="button" className={mixMode === 'category' ? 'pill-tab active' : 'pill-tab'} aria-pressed={mixMode === 'category'} onClick={() => setMixMode('category')}>Category</button>
+            </div>
           </div>
-          {overview.channels.length ? (
+          {(mixMode === 'channel' ? overview.channels : overview.categories).length ? (
             <div className="channel-bar-list">
-              {overview.channels.map((channel) => (
-                <div className="channel-bar-row" key={channel.channel}>
+              {(mixMode === 'channel' ? overview.channels : overview.categories).map((entry) => (
+                <div className="channel-bar-row" key={`${mixMode}-${entry.label}`}>
                   <div className="channel-bar-top">
-                    <span>{channel.label}</span>
-                    <strong>{money(channel.netSalesMinor)} ({channel.sharePercent.toFixed(1)}%)</strong>
+                    <span>{entry.label}</span>
+                    <strong>{money(entry.netSalesMinor)} ({entry.sharePercent.toFixed(1)}%)</strong>
                   </div>
                   <div className="channel-bar-track">
-                    <div className="channel-bar-fill" style={{ width: `${Math.min(100, Math.max(2, channel.sharePercent))}%` }} />
+                    <div className="channel-bar-fill" style={{ width: `${Math.min(100, Math.max(0, entry.sharePercent))}%` }} />
                   </div>
-                  <span className="channel-bar-meta">{channel.orderCount} order(s) · {channel.unitsSold} unit(s)</span>
+                  <span className="channel-bar-meta">{entry.orderCount} order(s) · {entry.unitsSold} unit(s)</span>
                 </div>
               ))}
             </div>
           ) : (
-            <p className="command-empty-copy">No recorded sales channels in the selected period.</p>
+            <p className="command-empty-copy">No {mixMode === 'channel' ? 'channel' : 'category'} sales in the selected period.</p>
           )}
         </section>
       </div>

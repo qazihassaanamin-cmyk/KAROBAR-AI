@@ -147,6 +147,7 @@ const onboardingActions: OnboardingAction[] = [
 
 function Dashboard() {
   const [businessData, setBusinessData] = useState<SharedBusinessData | null>(null)
+  const [dataLoadError, setDataLoadError] = useState('')
   const [status, setStatus] = useState('')
   const [loading, setLoading] = useState(true)
   const [businessName, setBusinessName] = useState('')
@@ -158,8 +159,11 @@ function Dashboard() {
     setLoading(true)
     try {
       setBusinessData(await getAllBusinessData())
+      setDataLoadError('')
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : 'The browser database could not be opened.')
+      const message = error instanceof Error ? error.message : 'The browser database could not be opened.'
+      setDataLoadError(message)
+      setStatus(message)
     } finally {
       setLoading(false)
     }
@@ -170,9 +174,16 @@ function Dashboard() {
     const loadLatestData = async () => {
       try {
         const data = await getAllBusinessData()
-        if (active) setBusinessData(data)
+        if (active) {
+          setBusinessData(data)
+          setDataLoadError('')
+        }
       } catch (error) {
-        if (active) setStatus(error instanceof Error ? error.message : 'The browser database could not be opened.')
+        if (active) {
+          const message = error instanceof Error ? error.message : 'The browser database could not be opened.'
+          setDataLoadError(message)
+          setStatus(message)
+        }
       } finally {
         if (active) setLoading(false)
       }
@@ -271,8 +282,8 @@ function Dashboard() {
       <div className="page-heading">
         <div>
           <div className="eyebrow"><span className="eyebrow-line" />SHOP OVERVIEW</div>
-          <h1>Shop operations and financial overview</h1>
-          <p className="page-description">Track sales, gross and operating profit, best-selling products, stock health, cash flow and reconciliation from one shared business record.</p>
+          <h1>Shop Overview</h1>
+          <p className="page-description">A clear view of sales, stock, cash flow and the operational work that needs attention.</p>
         </div>
         <span className="preview-badge"><span />Local workspace</span>
       </div>
@@ -299,7 +310,7 @@ function Dashboard() {
         </div>
       </section>
 
-      {!loading && !hasBusiness && (
+      {!loading && !dataLoadError && !hasBusiness && (
         <section className="onboarding-panel" aria-labelledby="onboarding-title">
           <div className="section-title-row">
             <div><span className="section-kicker">GET STARTED</span><h2 id="onboarding-title">Create your business workspace</h2></div>
@@ -324,7 +335,17 @@ function Dashboard() {
         </section>
       )}
 
-      <CommandCentre data={businessData} />
+      {loading ? (
+        <section className="workspace-state-card" role="status" aria-live="polite">
+          <span className="workspace-state-indicator" />
+          <div><strong>Opening your workspace</strong><p>Loading saved business records from this device…</p></div>
+        </section>
+      ) : dataLoadError && !businessData ? (
+        <section className="workspace-state-card workspace-state-error" role="alert">
+          <div><strong>Couldn’t open this workspace</strong><p>{dataLoadError}</p></div>
+          <button className="secondary-button" type="button" onClick={() => void refreshBusinessData()}>Try again</button>
+        </section>
+      ) : <CommandCentre data={businessData} />}
 
       <section className="data-actions" aria-labelledby="data-actions-title">
         <div className="section-title-row">
@@ -377,6 +398,8 @@ function PageNotFound() {
 
 function ApplicationShell() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const mobileNavRef = useRef<HTMLElement>(null)
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
   const location = useLocation()
   const currentPage = modules.find((module) => module.path === location.pathname)
   const pageTitle = currentPage?.label ?? (location.pathname === '/' ? 'Shop Overview' : 'Workspace')
@@ -385,17 +408,39 @@ function ApplicationShell() {
 
   useEffect(() => {
     if (!mobileNavOpen) return
+    const menuButton = menuButtonRef.current
+    const focusableSelector = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    const firstFocusable = mobileNavRef.current?.querySelector<HTMLElement>(focusableSelector)
+    firstFocusable?.focus()
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMobileNavOpen(false)
+      if (event.key === 'Escape') {
+        setMobileNavOpen(false)
+        return
+      }
+      if (event.key !== 'Tab' || !mobileNavRef.current) return
+      const focusable = Array.from(mobileNavRef.current.querySelectorAll<HTMLElement>(focusableSelector))
+      if (!focusable.length) return
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
     }
     window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      menuButton?.focus()
+    }
   }, [mobileNavOpen])
 
   return (
     <div className="app-shell">
       {mobileNavOpen && <button className="nav-backdrop" aria-label="Close navigation" onClick={closeMobileNav} />}
-      <aside className={`sidebar${mobileNavOpen ? ' sidebar-open' : ''}`} aria-label="Main navigation">
+      <aside ref={mobileNavRef} className={`sidebar${mobileNavOpen ? ' sidebar-open' : ''}`} aria-label="Main navigation">
         {mobileNavOpen && <button className="sidebar-close" type="button" aria-label="Close navigation" onClick={closeMobileNav}><X size={18} /></button>}
         <NavLink className="brand" to="/" onClick={closeMobileNav}>
           <span className="brand-mark" aria-hidden="true">K</span>
@@ -420,7 +465,7 @@ function ApplicationShell() {
       <main className="main-panel">
         <header className="topbar">
           <div className="topbar-left">
-            <button className="menu-toggle" type="button" aria-label={mobileNavOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(!mobileNavOpen)}>
+            <button ref={menuButtonRef} className="menu-toggle" type="button" aria-label={mobileNavOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(!mobileNavOpen)}>
               {mobileNavOpen ? <X size={19} /> : <Menu size={19} />}
             </button>
             <div className="breadcrumb"><span>Workspace</span><span className="breadcrumb-slash">/</span><strong>{pageTitle}</strong></div>
