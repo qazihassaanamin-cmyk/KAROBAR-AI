@@ -183,6 +183,8 @@ test('Copilot rejects invalid topics, invalid ask payloads and missing server co
     body: JSON.stringify({ topic: 'settlement', summary: {} }),
   })
   assert.equal(missingKeyResponse.status, 503)
+  const missingKeyBody = await missingKeyResponse.json()
+  assert.match(missingKeyBody.error, /GROQ_API_KEY and GROQ_MODEL/)
 })
 
 test('Copilot maps provider errors (rate limit, key, model, outage) without exposing details or the key', async (t) => {

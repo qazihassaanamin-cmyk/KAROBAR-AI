@@ -328,7 +328,7 @@ export function createCopilotHandler(getConfig, fetchImpl = globalThis.fetch) {
       return
     }
     if (!providerAvailable) {
-      sendJson(response, 503, { error: 'Copilot is not configured on the server.' })
+      sendJson(response, 503, { error: 'Copilot is not configured on the server. Set GROQ_API_KEY and GROQ_MODEL in the server environment.' })
       return
     }
 

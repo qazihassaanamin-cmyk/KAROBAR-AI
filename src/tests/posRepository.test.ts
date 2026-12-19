@@ -84,7 +84,7 @@ const emptyData = (): SharedBusinessData => ({
   documentBlobs: [],
 })
 
-const baseVariants: SharedBusinessData['productVariants'] = [
+const baseVariants: NonNullable<SharedBusinessData['productVariants']> = [
   {
     id: 'variant-shirt-m',
     productId: 'product-shirt',
@@ -112,7 +112,6 @@ const baseVariants: SharedBusinessData['productVariants'] = [
     displayName: 'Black Shirt - L',
     attributes: { size: 'L', color: 'Black' },
     sku: 'SH-BLK-L',
-    barcode: undefined,
     currency: 'PKR' as const,
     sellingPriceMinor: 250000,
     purchaseCostMinor: 120000,
@@ -129,14 +128,18 @@ const baseVariants: SharedBusinessData['productVariants'] = [
   },
 ]
 
+const productVariants = (data: SharedBusinessData) => data.productVariants ??= []
+const stockBalances = (data: SharedBusinessData) => data.stockBalances ??= []
+const cashDrawerSessions = (data: SharedBusinessData) => data.cashDrawerSessions ??= []
+
 const baseData = (): SharedBusinessData => {
   const data = emptyData()
   data.products.push(
     { id: 'product-shirt', sku: 'SH-BLK', name: 'Black Shirt', currency: 'PKR', sellingPriceMinor: 250000, purchaseCostMinor: 120000, packagingCostMinor: 10000, deliveryCostMinor: 15000, otherVariableCostMinor: 5000, totalVariableCostMinor: 150000, openingStock: 15, physicalStock: 15, reservedStock: 0, reorderLevel: 5, active: true, provenance: 'demo', updatedAt: '' },
     { id: 'product-no-variant', sku: 'NV-001', name: 'No Variant Item', currency: 'PKR', sellingPriceMinor: 100000, purchaseCostMinor: 50000, packagingCostMinor: 0, deliveryCostMinor: 0, otherVariableCostMinor: 0, totalVariableCostMinor: 50000, openingStock: 20, physicalStock: 20, reservedStock: 0, reorderLevel: 2, active: true, provenance: 'demo', updatedAt: '' },
   )
-  data.productVariants!.push(...(baseVariants ?? []))
-  data.stockBalances!.push(
+  productVariants(data).push(...baseVariants)
+  stockBalances(data).push(
     { id: 'sb-shirt-m', variantId: 'variant-shirt-m', productId: 'product-shirt', locationId: 'loc-1', onHand: 10, reserved: 0, incoming: 0, inTransit: 0, damagedQuarantined: 0, returnedAwaitingInspection: 0, updatedAt: '' },
     { id: 'sb-shirt-l', variantId: 'variant-shirt-l', productId: 'product-shirt', locationId: 'loc-1', onHand: 5, reserved: 0, incoming: 0, inTransit: 0, damagedQuarantined: 0, returnedAwaitingInspection: 0, updatedAt: '' },
     { id: 'sb-novariant', variantId: '', productId: 'product-no-variant', locationId: 'loc-1', onHand: 20, reserved: 0, incoming: 0, inTransit: 0, damagedQuarantined: 0, returnedAwaitingInspection: 0, updatedAt: '' },
@@ -261,7 +264,7 @@ describe('cash drawer sessions', () => {
 
   it('rejects opening a second session while one is open', async () => {
     const data = baseData()
-    data.cashDrawerSessions!.push({ id: 'cd-1', staffId: 'staff-1', openedAt: '2026-12-17T00:00:00.000Z', openingCashMinor: 10000, status: 'open' })
+    cashDrawerSessions(data).push({ id: 'cd-1', staffId: 'staff-1', openedAt: '2026-12-17T00:00:00.000Z', openingCashMinor: 10000, status: 'open' as const })
     mockGetAllBusinessData.mockResolvedValue(data)
 
     await expect(openCashDrawerSession('staff-2', 20000)).rejects.toThrow('already open')
@@ -270,7 +273,7 @@ describe('cash drawer sessions', () => {
   it('closes a cash drawer session', async () => {
     const data = baseData()
     const session = { id: 'cd-1', staffId: 'staff-1', openedAt: '2026-12-17T00:00:00.000Z', openingCashMinor: 50000, status: 'open' as const }
-    data.cashDrawerSessions!.push(session)
+    cashDrawerSessions(data).push(session)
     mockGetAllBusinessData.mockResolvedValue(data)
 
     const closed = await closeCashDrawerSession('cd-1', 52000)
@@ -288,7 +291,7 @@ describe('cash drawer sessions', () => {
 
   it('rejects closing an already closed session', async () => {
     const data = baseData()
-    data.cashDrawerSessions!.push({ id: 'cd-1', staffId: 'staff-1', openedAt: '2026-12-17T00:00:00.000Z', openingCashMinor: 10000, closedAt: '2026-12-17T01:00:00.000Z', closingCashMinor: 10000, status: 'closed' })
+    cashDrawerSessions(data).push({ id: 'cd-1', staffId: 'staff-1', openedAt: '2026-12-17T00:00:00.000Z', openingCashMinor: 10000, closedAt: '2026-12-17T01:00:00.000Z', closingCashMinor: 10000, status: 'closed' as const })
     mockGetAllBusinessData.mockResolvedValue(data)
 
     await expect(closeCashDrawerSession('cd-1', 10000)).rejects.toThrow('already closed')
@@ -297,8 +300,8 @@ describe('cash drawer sessions', () => {
   it('returns the open session', async () => {
     const data = baseData()
     const openSession = { id: 'cd-1', staffId: 'staff-1', openedAt: '2026-12-17T00:00:00.000Z', openingCashMinor: 50000, status: 'open' as const }
-    data.cashDrawerSessions!.push(openSession)
-    data.cashDrawerSessions!.push({ id: 'cd-2', staffId: 'staff-2', openedAt: '2026-12-17T00:00:00.000Z', openingCashMinor: 10000, closedAt: '2026-12-17T01:00:00.000Z', closingCashMinor: 10000, status: 'closed' })
+    cashDrawerSessions(data).push(openSession)
+    cashDrawerSessions(data).push({ id: 'cd-2', staffId: 'staff-2', openedAt: '2026-12-17T00:00:00.000Z', openingCashMinor: 10000, closedAt: '2026-12-17T01:00:00.000Z', closingCashMinor: 10000, status: 'closed' as const })
     mockGetAllBusinessData.mockResolvedValue(data)
 
     const result = await getOpenCashDrawerSession()
@@ -377,7 +380,7 @@ describe('postSaleAtomic', () => {
 
     await postSaleAtomic(baseInput())
     const written = capturedWrittenData!
-    const balance = written.stockBalances!.find((b: { variantId: string }) => b.variantId === 'variant-shirt-m')
+    const balance = stockBalances(written).find((b) => b.variantId === 'variant-shirt-m')
     expect(balance?.onHand).toBe(9)
   })
 
@@ -538,6 +541,7 @@ describe('recordSaleReturn', () => {
       inspectionResult: 'sellable',
       reason: 'Customer changed mind',
       refundAmountMinor: 250000,
+      staffId: 'staff-1',
     })
 
     expect(result.id).toMatch(/^sale-return-/)
@@ -551,7 +555,7 @@ describe('recordSaleReturn', () => {
     expect(movements[0].variantId).toBe(variantId)
     expect(movements[0].quantity).toBe(1)
 
-    const balance = written.stockBalances!.find((b: { variantId: string }) => b.variantId === variantId)
+    const balance = stockBalances(written).find((b) => b.variantId === variantId)
     expect(balance?.onHand).toBe(10)
   })
 
@@ -577,7 +581,7 @@ describe('recordSaleReturn', () => {
     const movements = written.stockMovements.filter((m: { kind: string }) => m.kind === 'damaged_return')
     expect(movements).toHaveLength(1)
 
-    const balance = written.stockBalances!.find((b: { variantId: string }) => b.variantId === variantId)
+    const balance = stockBalances(written).find((b) => b.variantId === variantId)
     expect(balance?.damagedQuarantined).toBe(1)
     expect(balance?.onHand).toBe(9)
   })
@@ -684,7 +688,7 @@ describe('unified order fulfilment lifecycle', () => {
       discountMinor: 0, shippingMinor: 0, status: 'confirmed',
     })
     await changeOrderStatus(order.id, 'cancelled')
-    expect(data.stockBalances!.find((balance) => balance.variantId === 'variant-shirt-m')?.reserved).toBe(0)
+    expect(stockBalances(data).find((balance) => balance.variantId === 'variant-shirt-m')?.reserved).toBe(0)
     expect(data.stockMovements.filter((movement) => movement.kind === 'release')).toHaveLength(1)
   })
 })
