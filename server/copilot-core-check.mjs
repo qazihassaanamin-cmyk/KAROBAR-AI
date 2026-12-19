@@ -204,6 +204,26 @@ test('Copilot grounded-ask sends the question and supplied facts and cannot muta
     assert.equal(providerPayload.messages[0].content.includes('never claim it was saved'), true)
   })
 
+  test('Copilot supports customer and supplier-bill draft schemas', async (t) => {
+    const schemaPrompts = []
+    const handler = createCopilotHandler(baseConfig, async (_url, options) => {
+      const request = JSON.parse(options.body)
+      schemaPrompts.push(request.messages[0].content)
+      return new Response(JSON.stringify({ choices: [{ message: { content: '{"title":"Proposal"}' } }] }), { status: 200 })
+    })
+    const baseUrl = await startTestServer(handler, t)
+    for (const draftType of ['customer_setup', 'supplier_bill']) {
+      const response = await fetch(baseUrl, {
+        method: 'POST', headers: { origin, 'content-type': 'application/json' },
+        body: JSON.stringify({ mode: 'draft', draftType, request: 'Prepare a proposal', facts: [] }),
+      })
+      assert.equal(response.status, 200)
+      assert.equal((await response.json()).draft, '{"title":"Proposal"}')
+    }
+    assert.equal(schemaPrompts.some((prompt) => prompt.includes('customer_setup')) , true)
+    assert.equal(schemaPrompts.some((prompt) => prompt.includes('supplier_bill')) , true)
+  })
+
 test('Copilot rejects invalid topics, invalid ask payloads and missing server configuration', async (t) => {
   const invalidHandler = createCopilotHandler(baseConfig)
   const invalidResponse = await fetch(await startTestServer(invalidHandler, t), {
@@ -259,4 +279,14 @@ test('Copilot maps provider errors (rate limit, key, model, outage) without expo
   const throwBody = await (await fetch(await startTestServer(throwing, t), { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: settlementBody })).text()
   assert.equal(throwBody.includes('could not be reached'), true)
   assert.equal(throwBody.includes('network down'), false)
+
+  const chatFailure = createCopilotHandler(baseConfig, async () => { throw new Error('private provider diagnostic') })
+  const chatResponse = await fetch(await startTestServer(chatFailure, t), {
+    method: 'POST', headers: { origin, 'content-type': 'application/json' },
+    body: JSON.stringify({ mode: 'chat', messages: [{ role: 'user', content: 'Explain photosynthesis.' }], facts: [], sources: [] }),
+  })
+  const chatError = await chatResponse.text()
+  assert.equal(chatResponse.status, 502)
+  assert.match(chatError, /could not be reached/)
+  assert.equal(chatError.includes('private provider diagnostic'), false)
 })

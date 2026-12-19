@@ -44,12 +44,22 @@ export function validateCopilotDraft(data: SharedBusinessData, kind: CopilotDraf
       packagingCostMinor: integer(raw.packagingCostMinor ?? 0, 'Packaging cost'), deliveryCostMinor: integer(raw.deliveryCostMinor ?? 0, 'Delivery cost'),
       otherVariableCostMinor: integer(raw.otherVariableCostMinor ?? 0, 'Other variable cost'), reorderLevel: integer(raw.reorderLevel ?? 0, 'Reorder level', 0, 1_000_000),
     }
+  } else if (kind === 'customer_setup') {
+    payload = { displayName: text(raw.displayName, 'Customer name') }
   } else if (kind === 'purchase_order' || kind === 'reorder_list') {
     const supplierId = text(raw.supplierId, 'Supplier ID', 120)
     const locationId = text(raw.locationId, 'Location ID', 120)
     if (!data.suppliers.some((supplier) => supplier.id === supplierId)) throw new Error('Draft supplier is not in this workspace.')
     if (!(data.locations ?? []).some((location) => location.id === locationId && location.active)) throw new Error('Draft location is not an active workspace location.')
     payload = { supplierId, locationId, orderDate: date(raw.orderDate ?? data.businessProfiles[0]?.snapshotDate, 'Order date'), lines: assertKnownLines(data, raw.lines) }
+  } else if (kind === 'supplier_bill') {
+    const supplierId = text(raw.supplierId, 'Supplier ID', 120)
+    const billNumber = text(raw.billNumber, 'Bill number', 100)
+    if (!data.suppliers.some((supplier) => supplier.id === supplierId)) throw new Error('Draft supplier is not in this workspace.')
+    if (data.supplierBills.some((bill) => bill.supplierId === supplierId && bill.billNumber.toLowerCase() === billNumber.toLowerCase())) throw new Error('That bill number is already recorded for this supplier.')
+    const currency = raw.currency
+    if (!['PKR', 'USD', 'EUR', 'GBP', 'AED'].includes(String(currency))) throw new Error('Bill currency must be PKR, USD, EUR, GBP, or AED.')
+    payload = { supplierId, billNumber, issueDate: date(raw.issueDate, 'Issue date'), dueDate: raw.dueDate ? date(raw.dueDate, 'Due date') : null, amountMinor: integer(raw.amountMinor, 'Bill amount', 1), currency, note: raw.note === undefined || raw.note === '' ? '' : text(raw.note, 'Bill note', 500) }
   } else if (kind === 'customer_reminder') {
     const customerId = text(raw.customerId, 'Customer ID', 120)
     if (!data.customers.some((customer) => customer.id === customerId)) throw new Error('Draft customer is not in this workspace.')

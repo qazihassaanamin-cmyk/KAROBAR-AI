@@ -1,6 +1,5 @@
 import * as XLSX from "xlsx";
 import type { Product, ProductVariant, SharedBusinessData } from "../types/data";
-import { calculateReconciliationSummary } from "../domain/settlement";
 import { calculateCourierFeeVariances } from "../domain/courierFees";
 import {
   buildCustomerLedger,
@@ -376,6 +375,8 @@ export interface ExportTable {
 // --- Formula injection protection --------------------------------------------
 
 /** Characters that a spreadsheet may treat as the start of a formula. */
+// Control characters are intentionally included so leading tabs/newlines cannot bypass formula neutralization.
+// eslint-disable-next-line no-control-regex
 const FORMULA_PREFIX = /^[\u0000-\u0020]*[=+\-@]/;
 
 export function protectFormulaValue(value: unknown): string {
@@ -389,6 +390,16 @@ function minorToAmount(minor: number | null | undefined): string | number {
   if (minor === null || minor === undefined || !Number.isFinite(minor))
     return "";
   return (minor / 100).toFixed(2);
+}
+
+function summarizeCurrencyAmounts(rows: Array<Record<string, string | number | null>>, amountColumn: string, emptyCurrency?: string): string {
+  const totals = new Map<string, number>()
+  for (const row of rows) {
+    const currency = String(row.currency ?? 'PKR')
+    const amount = Number(row[amountColumn])
+    if (Number.isFinite(amount)) totals.set(currency, (totals.get(currency) ?? 0) + Math.round(amount * 100))
+  }
+  return [...totals.entries()].map(([currency, amount]) => `${currency} ${(amount / 100).toFixed(2)}`).join(' + ') || (emptyCurrency ? `${emptyCurrency} 0.00` : 'no amounts')
 }
 
 function inDateRange(
@@ -473,14 +484,11 @@ export function buildExportTable(
           dispatch_date: order.dispatchDate ?? "",
           location: protectFormulaValue([...new Set(data.orderItems.filter((item) => item.orderId === order.id && (!filters.locationId || item.locationId === filters.locationId)).map((item) => data.locations?.find((location) => location.id === item.locationId)?.name ?? item.locationId ?? ""))].join("; ")),
         }));
-      const total = data.orders
-        .filter((order) => inDateRange(order.orderDate, filters) && matchesCurrency(order.currency, filters) && (!filters.status || order.status === filters.status || order.fulfilmentStatus === filters.status) && (!filters.customerId || order.customerId === filters.customerId) && (!filters.channel || order.channel === filters.channel) && (!filters.courierName || order.courierPartner === filters.courierName) && orderMatchesProduct(order.id) && (!filters.locationId || data.orderItems.some((item) => item.orderId === order.id && item.locationId === filters.locationId)))
-        .reduce((sum, order) => sum + order.grossTotalMinor, 0);
       return {
         columns,
         rows,
         rowCount: rows.length,
-        summary: `${rows.length} orders · gross total PKR ${(total / 100).toFixed(2)}`,
+        summary: `${rows.length} orders · gross total ${summarizeCurrencyAmounts(rows, "gross_total", filters.currency ?? "PKR")}`,
       };
     }
     case "sales_by_channel": {
@@ -681,7 +689,7 @@ export function buildExportTable(
         columns,
         rows,
         rowCount: rows.length,
-        summary: `${isReceivable ? "Receivables" : "Payables"} aging · ${rows.length} item(s) · ${Object.entries(report.totalsByCurrency).map(([currency, amount]) => `${currency} ${(amount / 100).toFixed(2)}`).join(' + ')}`,
+        summary: `${isReceivable ? "Receivables" : "Payables"} aging · ${rows.length} item(s) · ${summarizeCurrencyAmounts(rows, "outstanding")}`,
       };
     }
     case "settlement_discrepancies": {
@@ -736,12 +744,11 @@ export function buildExportTable(
           currency: issue.currency,
           explanation: protectFormulaValue(issue.explanation),
         }));
-      const summary = calculateReconciliationSummary(data);
       return {
         columns,
         rows,
         rowCount: rows.length,
-        summary: `${rows.length} issue(s) · total difference PKR ${(summary.totalDifferenceMinor / 100).toFixed(2)}`,
+        summary: `${rows.length} issue(s) · selected amounts ${summarizeCurrencyAmounts(rows, "amount")}`,
       };
     }
     case "courier_fee_variance": {
@@ -820,18 +827,17 @@ export function buildExportTable(
           status: expense.status,
           provenance: expense.provenance,
         }));
-      const total = data.expenses
-        .filter((expense) => inDateRange(expense.date, filters))
-        .reduce((sum, expense) => sum + expense.amountMinor, 0);
       return {
         columns,
         rows,
         rowCount: rows.length,
-        summary: `${rows.length} expenses · total PKR ${(total / 100).toFixed(2)}`,
+        summary: `${rows.length} expenses · total ${summarizeCurrencyAmounts(rows, "amount", filters.currency ?? "PKR")}`,
       };
     }
     case "product_profitability": {
       const columns = [
+        "product_id",
+        "variant_id",
         "sku",
         "product_name",
         "selling_price",
@@ -852,6 +858,8 @@ export function buildExportTable(
           (row) => (!filters.productId || row.productId === filters.productId) && (!filters.variantId || row.variantId === filters.variantId),
         )
         .map((row) => ({
+          product_id: protectFormulaValue(row.productId),
+          variant_id: protectFormulaValue(row.variantId ?? ""),
           sku: protectFormulaValue(row.sku),
           product_name: protectFormulaValue(row.name),
           selling_price: minorToAmount(row.effectiveSellingPriceMinor),
@@ -963,6 +971,7 @@ export function buildExportTable(
       const columns = [
         "movement_id",
         "product_id",
+        "variant_id",
         "sku",
         "kind",
         "quantity",
@@ -985,6 +994,7 @@ export function buildExportTable(
         .map((movement) => ({
           movement_id: protectFormulaValue(movement.id),
           product_id: protectFormulaValue(movement.productId),
+          variant_id: protectFormulaValue(movement.variantId ?? ""),
           sku: protectFormulaValue(
             variantById.get(movement.variantId ?? "")?.sku ?? productById.get(movement.productId)?.sku ?? "",
           ),

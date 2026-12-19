@@ -4,7 +4,7 @@ import { buildPayablesAging, buildReceivablesAging } from './khata'
 import { calculateFxBreakdown } from './fxtrace'
 import { calculateReconciliationSummary } from './settlement'
 import { calculateSkuProfitability } from './skuProfitability'
-import { buildShopOverview } from './shopOverview'
+import { buildShopOverview, type DateRangePreset } from './shopOverview'
 import { calculateCustomerRfm, resolveAnalyticsWindow } from './shopAnalytics'
 import type { SharedBusinessData } from '../types/data'
 
@@ -19,6 +19,11 @@ export interface CopilotToolResult {
   sources: Array<{ label: string; path: string }>
 }
 
+export function describeCopilotContext(tools: CopilotToolName[], workspaceAvailable: boolean): string {
+  if (tools.length) return `Business context used · ${[...new Set(tools)].join(', ')}`
+  return workspaceAvailable ? 'General response · no workspace facts sent' : 'General response · workspace unavailable; no workspace facts sent'
+}
+
 const money = (minor: number | null | undefined, currency = 'PKR') =>
   minor === null || minor === undefined || !Number.isFinite(minor)
     ? 'unavailable'
@@ -26,12 +31,21 @@ const money = (minor: number | null | undefined, currency = 'PKR') =>
 
 const hits = (question: string, expression: RegExp) => expression.test(question)
 
-function runTool(data: SharedBusinessData, tool: CopilotToolName): CopilotToolResult {
+function salesPreset(question: string): DateRangePreset {
+  if (/\b(last|previous) month\b/.test(question)) return 'prev_month'
+  if (/\b(this month|month to date|mtd)\b/.test(question)) return 'mtd'
+  if (/\b(today|this day)\b/.test(question)) return 'today'
+  if (/\b(last 7 days|past week|this week)\b/.test(question)) return '7d'
+  if (/\b(all time|ever|since the beginning)\b/.test(question)) return 'all'
+  return '30d'
+}
+
+function runTool(data: SharedBusinessData, tool: CopilotToolName, question: string): CopilotToolResult {
   const facts: CopilotToolResult['facts'] = []
   const sources: CopilotToolResult['sources'] = []
   const add = (label: string, value: string) => facts.push({ label, value })
   if (tool === 'sales_summary' || tool === 'top_products') {
-    const overview = buildShopOverview(data, { preset: '30d', comparePrevious: false })
+    const overview = buildShopOverview(data, { preset: salesPreset(question), comparePrevious: false })
     if (tool === 'sales_summary') {
       add('Sales window', `${overview.window.startDate} through ${overview.window.endDate}`)
       add('Net sales', money(overview.kpis.netSalesMinor))
@@ -153,7 +167,7 @@ export function selectCopilotTools(question: string): CopilotToolName[] {
 
 export function executeCopilotTools(data: SharedBusinessData, question: string): CopilotToolResult[] {
   return selectCopilotTools(question).map((tool) => {
-    try { return runTool(data, tool) }
+    try { return runTool(data, tool, question.toLowerCase()) }
     catch { return { tool, facts: [{ label: `${tool} tool status`, value: 'Calculation unavailable because required workspace records are incomplete or invalid.' }], sources: [] } }
   })
 }

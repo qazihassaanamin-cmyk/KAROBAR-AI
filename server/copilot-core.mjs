@@ -71,7 +71,7 @@ function normalizeContext(body) {
   return { mode: 'topic', topic: body.topic, summary: { score: summary.score, components } }
 }
 
-const draftTypes = new Set(['product_setup', 'purchase_order', 'reorder_list', 'customer_reminder', 'cash_flow_scenario', 'report_definition'])
+const draftTypes = new Set(['product_setup', 'customer_setup', 'purchase_order', 'supplier_bill', 'reorder_list', 'customer_reminder', 'cash_flow_scenario', 'report_definition'])
 
 function normalizeChatBody(body) {
   const messages = Array.isArray(body.messages) ? body.messages.slice(-12) : []
@@ -208,7 +208,9 @@ function chatSystemPrompt(context) {
 function draftSystemPrompt(draftType) {
   const schemas = {
     product_setup: '{"title":"...","sku":"...","name":"...","sellingPriceMinor":number,"purchaseCostMinor":number,"packagingCostMinor":number,"deliveryCostMinor":number,"otherVariableCostMinor":number,"reorderLevel":integer}',
+    customer_setup: '{"title":"...","displayName":"..."}',
     purchase_order: '{"title":"...","supplierId":"existing ID","locationId":"existing ID","orderDate":"YYYY-MM-DD","lines":[{"variantId":"existing ID","orderedQty":integer,"unitCostMinor":integer,"discountMinor":integer}]}',
+    supplier_bill: '{"title":"...","supplierId":"existing ID","billNumber":"...","issueDate":"YYYY-MM-DD","dueDate":"YYYY-MM-DD or null","amountMinor":positive integer,"currency":"PKR, USD, EUR, GBP or AED","note":"optional"}',
     reorder_list: '{"title":"...","supplierId":"existing ID","locationId":"existing ID","orderDate":"YYYY-MM-DD","lines":[{"variantId":"existing ID","orderedQty":integer,"unitCostMinor":integer,"discountMinor":integer}]}',
     customer_reminder: '{"title":"...","customerId":"existing ID","message":"...","dueDate":"YYYY-MM-DD or null","invoiceIds":["existing invoice IDs"]}',
     cash_flow_scenario: '{"title":"...","snapshotDate":"YYYY-MM-DD","openingCashMinor":integer,"horizonDays":integer,"kind":"base or stress","changes":[{"kind":"delay_inflow or add_expense","obligationId":"existing ID or null","date":"YYYY-MM-DD","amountMinor":integer}]}',

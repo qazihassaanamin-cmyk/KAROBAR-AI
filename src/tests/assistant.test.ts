@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createDemoBusinessData } from '../data/demoData'
-import { executeCopilotTools, selectCopilotTools } from '../domain/copilotTools'
+import { describeCopilotContext, executeCopilotTools, selectCopilotTools } from '../domain/copilotTools'
 import { approveCopilotDraft, validateCopilotDraft } from '../services/copilotDrafts'
 import { getAllBusinessData, replaceAllBusinessData } from '../services/database'
 import type { SharedBusinessData } from '../types/data'
@@ -29,6 +29,15 @@ beforeEach(async () => replaceAllBusinessData(createDemoBusinessData()))
 describe('general + workspace assistant tools', () => {
   it('does not force general questions into preset business topics', () => {
     expect(selectCopilotTools('Explain compound interest using a simple example')).toEqual([])
+    const data = emptyData()
+    data.businessProfiles = []
+    expect(executeCopilotTools(data, 'Write a friendly thank-you note')).toEqual([])
+    expect(describeCopilotContext([], false)).toMatch(/General response.*workspace unavailable/)
+  })
+
+  it('clearly labels when business facts are being used', () => {
+    expect(describeCopilotContext(['settlement_issues', 'courier_variance'], true)).toBe('Business context used · settlement_issues, courier_variance')
+    expect(describeCopilotContext([], true)).toBe('General response · no workspace facts sent')
   })
 
   it('selects and runs domain-backed business tools with source record IDs', () => {
@@ -38,6 +47,15 @@ describe('general + workspace assistant tools', () => {
     expect(results.map((result) => result.tool)).toEqual(['top_products', 'sales_summary'])
     expect(results.flatMap((result) => result.facts).some((fact) => fact.value.includes('O-101'))).toBe(true)
     expect(results.flatMap((result) => result.sources).some((source) => source.path === '/')).toBe(true)
+  })
+
+  it('applies a follow-up date modifier to application-calculated sales windows', () => {
+    const data = createDemoBusinessData()
+    const currentWindow = executeCopilotTools(data, 'Summarize sales')[0].facts.find((fact) => fact.label === 'Sales window')?.value
+    const followUpWindow = executeCopilotTools(data, 'Summarize sales last month')[0].facts.find((fact) => fact.label === 'Sales window')?.value
+    expect(followUpWindow).toBeTruthy()
+    expect(followUpWindow).not.toBe(currentWindow)
+    expect(followUpWindow?.split(' through ')[0]).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   })
 
   it('reports missing workspace data rather than fabricating a result', () => {
@@ -63,6 +81,7 @@ describe('approved assistant drafts', () => {
     expect(preview.payload.sku).toBe('SCARF-WOOL-01')
     await expect(approveCopilotDraft(preview, false)).rejects.toThrow(/approval/i)
     const productsBefore = data.products.length
+    expect((await getAllBusinessData()).copilotDrafts ?? []).toHaveLength(0)
     const saved = await approveCopilotDraft(preview, true)
     const after = await getAllBusinessData()
     expect(saved.status).toBe('approved_draft')
@@ -80,5 +99,23 @@ describe('approved assistant drafts', () => {
     expect(() => validateCopilotDraft(data, 'product_setup', {
       title: 'Duplicate product', sku: data.products[0].sku, name: 'Duplicate', sellingPriceMinor: 2000, purchaseCostMinor: 1000,
     })).toThrow(/already exists/i)
+  })
+
+  it('validates customer and supplier-bill proposals before they can be approved', () => {
+    const data = createDemoBusinessData()
+    const customer = validateCopilotDraft(data, 'customer_setup', { title: 'New customer', displayName: 'North Market' })
+    expect(customer.payload).toEqual({ displayName: 'North Market' })
+    const supplier = { id: 'draft-supplier-1', name: 'Fabric Supplier', openingBalanceMinor: 0, provenance: 'manual' as const, createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z' }
+    data.suppliers = [supplier]
+    data.supplierBills = [{ id: 'prior-bill', supplierId: supplier.id, billNumber: 'PRIOR-01', issueDate: '2026-12-01', amountMinor: 10000, currency: 'PKR', status: 'unpaid', provenance: 'manual', createdAt: supplier.createdAt, updatedAt: supplier.updatedAt }]
+    const bill = validateCopilotDraft(data, 'supplier_bill', {
+      title: 'December fabric bill', supplierId: supplier.id, billNumber: 'FAB-DEC-01',
+      issueDate: '2026-12-18', dueDate: '2026-12-30', amountMinor: 125000, currency: 'PKR',
+    })
+    expect(bill.payload).toMatchObject({ supplierId: supplier.id, billNumber: 'FAB-DEC-01', amountMinor: 125000, currency: 'PKR' })
+    expect(() => validateCopilotDraft(data, 'supplier_bill', {
+      title: 'Invalid bill', supplierId: supplier.id, billNumber: data.supplierBills[0]?.billNumber ?? '',
+      issueDate: '2026-12-18', amountMinor: 125000, currency: 'CAD',
+    })).toThrow(/bill number|currency/i)
   })
 })

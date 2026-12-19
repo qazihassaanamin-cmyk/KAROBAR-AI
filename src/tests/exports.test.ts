@@ -37,6 +37,21 @@ describe("export formula injection protection", () => {
     const rows = XLSX.utils.sheet_to_json<string[]>(sheet, { header: 1 });
     expect(rows[1]?.[1]).toBe("'=HYPERLINK(\"http://evil\")");
   });
+
+  it("keeps all spreadsheet formula prefixes as text in both downloadable formats", async () => {
+    const table = { columns: ['value'], rows: ['=1+1', '+1', '-1', '@SUM(A1:A2)'].map((value) => ({ value })), summary: '', rowCount: 4 };
+    const csv = tableToCsv(table);
+    expect(csv).toContain("'=1+1");
+    expect(csv).toContain("'+1");
+    expect(csv).toContain("'-1");
+    expect(csv).toContain("'@SUM");
+    const XLSX = await import("xlsx");
+    const workbook = XLSX.read(tableToXlsx(table), { type: "array", cellFormula: true });
+    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+    const values = XLSX.utils.sheet_to_json<string[]>(sheet, { header: 1 });
+    expect(values.slice(1).map((row) => row[0])).toEqual(["'=1+1", "'+1", "'-1", "'@SUM(A1:A2)"]);
+    expect(Object.values(sheet).some((cell) => typeof cell === 'object' && cell !== null && 'f' in cell)).toBe(false);
+  });
 });
 
 describe("export reports build from real records", () => {
@@ -123,7 +138,7 @@ describe("export filters", () => {
     expect(buildExportTable(data, "orders", { currency: "USD" }).rowCount).toBe(
       0,
     );
-    expect(buildExportTable(data, "orders", { currency: "USD" }).summary).toContain("PKR 0.00");
+    expect(buildExportTable(data, "orders", { currency: "USD" }).summary).toContain("USD 0.00");
     expect(buildExportTable(data, "orders", { currency: "PKR" }).rowCount).toBe(
       3,
     );
@@ -167,6 +182,35 @@ describe("export filters", () => {
       buildExportTable(data, "courier_fee_variance", { fromDate: "2026-12-18" })
         .rowCount,
     ).toBe(0);
+  });
+
+  it("keeps filtered preview, CSV values, and summary totals aligned", async () => {
+    const data = createDemoBusinessData();
+    const filters = { status: 'dispatched', currency: 'PKR', toDate: '2026-12-17' };
+    const preview = buildExportTable(data, 'orders', filters);
+    const expectedMinor = preview.rows.reduce((sum, row) => sum + Math.round(Number(row.gross_total) * 100), 0);
+    expect(preview.rowCount).toBe(preview.rows.length);
+    expect(preview.summary).toContain(`PKR ${(expectedMinor / 100).toFixed(2)}`);
+    const XLSX = await import('xlsx');
+    const csvSheet = XLSX.read(tableToCsv(preview), { type: 'string' }).Sheets.Sheet1;
+    const csvRows = XLSX.utils.sheet_to_json<string[]>(csvSheet, { header: 1 });
+    expect(csvRows.length).toBe(preview.rows.length + 1);
+    expect(csvRows[0]).toEqual(preview.columns);
+  });
+
+  it('exports variant SKU and auditable stock source references', () => {
+    const data = createDemoBusinessData();
+    const product = data.products[0];
+    const at = '2026-12-18T12:00:00.000Z';
+    data.productVariants = [{ id: 'variant-export-1', productId: product.id, displayName: 'Blue / M', attributes: { color: 'Blue', size: 'M' }, sku: 'EXPORT-BLUE-M', currency: 'PKR', sellingPriceMinor: 120000, purchaseCostMinor: 60000, packagingCostMinor: 0, deliveryCostMinor: 0, otherVariableCostMinor: 0, reorderLevel: 2, physicalStock: 4, reservedStock: 0, active: true, provenance: 'manual', createdAt: at, updatedAt: at }];
+    data.stockMovements.push({ id: 'movement-export-1', productId: product.id, variantId: 'variant-export-1', quantity: 2, kind: 'purchase_receipt', sourceKey: 'GRN-EXPORT-1', occurredAt: at, note: 'Received', provenance: 'manual' });
+    const inventory = buildExportTable(data, 'inventory').rows.find((row) => row.sku === 'EXPORT-BLUE-M');
+    expect(inventory).toMatchObject({ product_id: product.id, sku: 'EXPORT-BLUE-M' });
+    const movements = buildExportTable(data, 'stock_movements').rows.find((row) => row.movement_id === 'movement-export-1');
+    expect(movements).toMatchObject({ variant_id: 'variant-export-1', sku: 'EXPORT-BLUE-M', source_key: 'GRN-EXPORT-1' });
+    const profitability = buildExportTable(data, 'product_profitability');
+    expect(profitability.columns).toContain('variant_id');
+    expect(profitability.columns).toContain('cost_source');
   });
 });
 

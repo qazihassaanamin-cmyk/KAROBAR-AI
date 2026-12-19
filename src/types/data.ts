@@ -949,7 +949,7 @@ export interface CashFlowScenario {
   provenance: 'demo' | 'manual'
 }
 
-export type CopilotDraftType = 'product_setup' | 'purchase_order' | 'reorder_list' | 'customer_reminder' | 'cash_flow_scenario' | 'report_definition'
+export type CopilotDraftType = 'product_setup' | 'customer_setup' | 'purchase_order' | 'supplier_bill' | 'reorder_list' | 'customer_reminder' | 'cash_flow_scenario' | 'report_definition'
 
 export interface CopilotSavedDraft {
   id: string

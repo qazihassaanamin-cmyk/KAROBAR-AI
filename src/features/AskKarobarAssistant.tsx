@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Bot, Check, ChevronDown, MessageCircle, Send, Sparkles, X } from 'lucide-react'
-import { executeCopilotTools } from '../domain/copilotTools'
+import { describeCopilotContext, executeCopilotTools } from '../domain/copilotTools'
 import { approveCopilotDraft, validateCopilotDraft, type ValidatedCopilotDraft } from '../services/copilotDrafts'
 import { chatWithCopilot, getCopilotHealth, requestCopilotDraft, type CopilotChatMessage } from '../services/copilot'
 import { getAllBusinessData } from '../services/database'
@@ -27,7 +27,9 @@ const starters: Record<string, string[]> = {
 
 const draftOptions: Array<{ value: CopilotDraftType; label: string }> = [
   { value: 'product_setup', label: 'Product setup' },
+  { value: 'customer_setup', label: 'Customer setup' },
   { value: 'purchase_order', label: 'Purchase order' },
+  { value: 'supplier_bill', label: 'Supplier bill' },
   { value: 'reorder_list', label: 'Reorder list' },
   { value: 'customer_reminder', label: 'Customer reminder (not sent)' },
   { value: 'cash_flow_scenario', label: 'Cash-flow scenario' },
@@ -40,8 +42,11 @@ function contextualDraftFacts(data: SharedBusinessData, kind: CopilotDraftType) 
   if (kind === 'product_setup') {
     add('Existing product SKUs', data.products.map((item) => item.sku).slice(0, 100).join(', ') || 'none')
   }
-  if (kind === 'purchase_order' || kind === 'reorder_list') {
+  if (kind === 'purchase_order' || kind === 'reorder_list' || kind === 'supplier_bill') {
     add('Existing supplier IDs', data.suppliers.map((item) => item.id).slice(0, 100).join(', ') || 'none')
+    if (kind === 'supplier_bill') add('Existing supplier bill numbers', data.supplierBills.slice(0, 100).map((item) => `${item.supplierId}: ${item.billNumber}`).join('; ') || 'none')
+  }
+  if (kind === 'purchase_order' || kind === 'reorder_list') {
     add('Active location IDs', (data.locations ?? []).filter((item) => item.active).map((item) => item.id).slice(0, 30).join(', ') || 'none')
     add('Existing variants', (data.productVariants ?? []).slice(0, 150).map((item) => `${item.id} (${item.sku}, costMinor ${item.purchaseCostMinor}, reorder ${item.reorderLevel})`).join('; ') || 'none')
   }
@@ -68,6 +73,7 @@ export default function AskKarobarAssistant() {
   const path = location.pathname
   const [open, setOpen] = useState(false)
   const [healthMessage, setHealthMessage] = useState('')
+  const [contextMessage, setContextMessage] = useState('Business context is used only for relevant questions.')
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -104,13 +110,15 @@ export default function AskKarobarAssistant() {
     setMessages(next)
     setBusy(true)
     try {
-      const data = await getAllBusinessData()
-      let tools = executeCopilotTools(data, question)
+      let data: SharedBusinessData | null = null
+      try { data = await getAllBusinessData() } catch { /* General chat remains available if local workspace storage is unavailable. */ }
+      let tools = data ? executeCopilotTools(data, question) : []
       // Preserve workspace intent for short follow-ups such as “and last month?”
-      if (!tools.length && messages.length) {
-        const previousBusinessTurn = [...messages].reverse().find((message) => message.role === 'user' && executeCopilotTools(data, message.content).length)
-        if (previousBusinessTurn) tools = executeCopilotTools(data, previousBusinessTurn.content)
+      if (data && !tools.length && messages.length) {
+        const previousBusinessTurn = [...messages].reverse().find((message) => message.role === 'user' && executeCopilotTools(data!, message.content).length)
+        if (previousBusinessTurn) tools = executeCopilotTools(data, `${previousBusinessTurn.content} ${question}`)
       }
+      setContextMessage(describeCopilotContext(tools.map((tool) => tool.tool), data !== null))
       const facts = tools.flatMap((tool) => tool.facts).slice(0, 40).map((fact) => ({ label: fact.label.slice(0, 120), value: fact.value.slice(0, 600) }))
       const sourceLinks = [...new Map(tools.flatMap((tool) => tool.sources).map((source) => [source.path, source])).values()]
       const reply = await chatWithCopilot({ mode: 'chat', messages: next, context: path, facts, sources: sourceLinks })
@@ -152,7 +160,7 @@ export default function AskKarobarAssistant() {
   return <>
     <button className="ask-karobar-launcher" type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}><Bot size={17} /> Ask KAROBAR <ChevronDown size={14} /></button>
     {open && <section className="ask-karobar-panel" role="dialog" aria-label="Ask KAROBAR assistant">
-      <header className="ask-karobar-header"><div><span className="section-kicker"><Sparkles size={13} /> OPTIONAL ASSISTANT</span><h2>Ask KAROBAR</h2><p>{healthMessage || 'Checking optional AI connection…'}</p></div><button type="button" aria-label="Close assistant" onClick={() => setOpen(false)}><X size={18} /></button></header>
+      <header className="ask-karobar-header"><div><span className="section-kicker"><Sparkles size={13} /> OPTIONAL ASSISTANT</span><h2>Ask KAROBAR</h2><p>{healthMessage || 'Checking optional AI connection…'}</p><p className="ask-karobar-context" role="status">{contextMessage}</p></div><button type="button" aria-label="Close assistant" onClick={() => setOpen(false)}><X size={18} /></button></header>
       <div className="ask-karobar-prompts">{prompts.map((prompt) => <button key={prompt} type="button" disabled={busy} onClick={() => { setDraftMode(/draft|prepare/i.test(prompt)); setInput(prompt.replace(/^prepare a |^help draft /i, '')); }}>{prompt}</button>)}</div>
       <div className="ask-karobar-mode"><label><input type="checkbox" checked={draftMode} onChange={(event) => { setDraftMode(event.target.checked); setDraftPreview(null) }} /> Prepare a structured draft</label>{draftMode && <select aria-label="Draft type" value={draftType} onChange={(event) => setDraftType(event.target.value as CopilotDraftType)}>{draftOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>}</div>
       <div className="ask-karobar-thread" aria-live="polite">{messages.map((message, index) => <article className={`ask-karobar-message ${message.role}`} key={`${index}-${message.role}`}><strong>{message.role === 'user' ? 'You' : 'KAROBAR IQ · AI-generated'}</strong><p>{message.content}</p></article>)}{busy && <p className="section-aside">Working… your workspace data is not being changed.</p>}{error && <p className="ask-karobar-error" role="alert">{error}</p>}{savedNotice && <p className="ask-karobar-success" role="status"><Check size={14} />{savedNotice}</p>}{draftPreview && <article className="ask-karobar-draft"><h3>Draft preview · {draftPreview.kind.replaceAll('_', ' ')}</h3><strong>{draftPreview.title}</strong><pre>{JSON.stringify(draftPreview.payload, null, 2)}</pre><p>Review before approval. Saving stores an auditable proposal only; it does not execute this draft.</p><button className="button-primary" type="button" onClick={() => void approveDraft()}>Approve &amp; save draft</button></article>}{sources.length > 0 && <nav className="ask-karobar-sources" aria-label="Business sources">{sources.map((source) => <Link key={source.path} to={source.path}>{source.label} ↗</Link>)}</nav>}</div>

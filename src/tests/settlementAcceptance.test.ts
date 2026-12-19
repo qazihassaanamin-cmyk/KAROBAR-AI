@@ -3,6 +3,7 @@ import { createDemoBusinessData } from '../data/demoData'
 import { calculateCourierFeeVariances, summariseCourierFeeVariances } from '../domain/courierFees'
 import { calculateReconciliationSummary, refreshReconciliationIssues } from '../domain/settlement'
 import { buildPayablesAging, buildReceivablesAging } from '../domain/khata'
+import { buildExportTable } from '../services/exportService'
 import type { SharedBusinessData } from '../types/data'
 
 const r = (amount: number) => amount * 100
@@ -51,6 +52,10 @@ describe('connected four-COD-order settlement acceptance example', () => {
     expect(fees.totalVarianceMinor).toBe(r(200))
     expect(data.reconciliationIssues.find((issue) => issue.type === 'unexpected_courier_deduction' && issue.orderId === 'O-102')).toMatchObject({ amountMinor: r(200), courierSettlementLineId: 'line-102', sourceImportId: 'courier-import-1', sourceWorksheet: 'COD', sourceRow: 4 })
     expect(data.reconciliationIssues.find((issue) => issue.type === 'bank_outstanding' && issue.orderId === 'O-104')).toMatchObject({ amountMinor: r(250), courierSettlementLineId: 'line-104', bankTransactionIds: ['bank-202'] })
+    const exported = buildExportTable(data, 'settlement_discrepancies', { status: 'open', currency: 'PKR' })
+    const exportedAmountMinor = exported.rows.reduce((sum, row) => sum + Math.round(Number(row.amount) * 100), 0)
+    expect(exportedAmountMinor).toBe(r(450))
+    expect(exported.summary).toContain('PKR 450.00')
   })
 
   it('reconciles the extensive example supplier payable and customer aging to their invoice/bill records', () => {
