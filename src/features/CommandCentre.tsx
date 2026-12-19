@@ -610,7 +610,7 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
                 </thead>
                 <tbody>
                   {stockHealth.lowStockItems.map((item) => (
-                    <tr key={item.productId}>
+                    <tr key={item.variantId ?? item.productId}>
                       <td><strong>{item.name}</strong> ({item.sku})</td>
                       <td className="num-col">{item.physicalStock}</td>
                       <td className="num-col">{item.reorderLevel}</td>
@@ -696,7 +696,7 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
               </li>
             )}
             {stockHealth.lowStockItems.map((product) => (
-              <li key={product.productId}>
+              <li key={product.variantId ?? product.productId}>
                 <Boxes size={16} />
                 <span>
                   <strong>{product.name} ({product.sku}): low stock</strong>

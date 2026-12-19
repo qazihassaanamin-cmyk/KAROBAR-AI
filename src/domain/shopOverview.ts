@@ -65,6 +65,7 @@ export interface DailySalesProfitPoint {
 
 export interface ProductPerformanceRow {
   productId: string
+  variantId?: string
   sku: string
   name: string
   unitsSold: number
@@ -159,7 +160,7 @@ export interface ShopOverviewResult {
   availableCategories: Array<{ value: string; label: string }>
 }
 
-const FIXED_EXPENSE_CATEGORIES = new Set(['rent', 'salaries', 'utilities', 'other_fixed'])
+const FIXED_EXPENSE_CATEGORIES = new Set(['rent', 'salaries', 'utilities', 'internet', 'advertising', 'marketing', 'other_fixed'])
 
 const CHANNEL_LABELS: Record<string, string> = {
   cod: 'COD courier',
@@ -469,15 +470,18 @@ function computePeriodPerformance(
         dayPoint.grossProfitMinor -= returnRevenue - returnCogs
         dayPoint.contributionMinor -= returnRevenue - returnCogs
       }
-    } else if (movement.kind === 'damaged_return') {
-      damagedWriteOffMinor += (product?.purchaseCostMinor ?? 0) * movement.quantity
+    } else if (movement.kind === 'damaged_return' || (movement.kind === 'adjustment' && /damaged|write.?off/i.test(movement.note))) {
+      damagedWriteOffMinor += (movement.unitCostMinor ?? product?.purchaseCostMinor ?? 0) * movement.quantity
     }
   }
 
   const netCogsMinor = Math.max(0, cogsMinor - returnedCogsMinor)
   const netSalesMinor = Math.max(0, grossMerchandiseSalesMinor - discountsMinor - returnsMinor)
   const grossProfitMinor = netSalesMinor - netCogsMinor
-  const contributionMinor = grossProfitMinor - variableFulfilmentMinor
+  const sharedVariableExpensesMinor = data.expenses
+    .filter((expense) => expense.currency === 'PKR' && expense.date >= startDate && expense.date <= endDate && ['courier_fee', 'payment_fee', 'return_handling'].includes(expense.category))
+    .reduce((sum, expense) => sum + expense.amountMinor, 0)
+  const contributionMinor = grossProfitMinor - variableFulfilmentMinor - sharedVariableExpensesMinor
   const fixedExpensesMinor = data.expenses
     .filter((expense) => FIXED_EXPENSE_CATEGORIES.has(expense.category))
     .reduce((sum, expense) => sum + expense.amountMinor, 0)
@@ -512,6 +516,7 @@ function computePeriodPerformance(
 
     return {
       productId: product.id,
+      variantId: undefined,
       sku: product.sku,
       name: product.name,
       unitsSold: acc.unitsSold,
@@ -725,18 +730,56 @@ export function buildShopOverview(
     .filter((row) => row.unitContributionMinor !== null && (row.unitsSold > 0 || activeRows.length > 0))
     .sort((a, b) => (b.unitContributionMinor ?? 0) - (a.unitContributionMinor ?? 0))[0] ?? null
 
-  const lowStockItems = activeRows
-    .filter((row) => row.isLowStock)
+  const activeVariants = (data.productVariants ?? []).filter((variant) =>
+    variant.active && (!filter.category || filter.category === 'all' || activeProducts.some((product) => product.id === variant.productId)),
+  )
+  const variantLowStockItems: ProductPerformanceRow[] = activeVariants
+    .filter((variant) => variant.physicalStock <= variant.reorderLevel)
+    .map((variant) => {
+      const parent = data.products.find((product) => product.id === variant.productId)
+      return {
+        productId: variant.productId,
+        variantId: variant.id,
+        sku: variant.sku,
+        name: parent?.name ?? variant.displayName,
+        unitsSold: 0,
+        returnedUnits: 0,
+        netUnitsSold: 0,
+        grossRevenueMinor: 0,
+        netRevenueMinor: 0,
+        cogsMinor: 0,
+        totalVariableCostMinor: 0,
+        totalContributionMinor: 0,
+        unitContributionMinor: null,
+        contributionMarginPercent: null,
+        physicalStock: variant.physicalStock,
+        reorderLevel: variant.reorderLevel,
+        daysOfCover: null,
+        isLowStock: true,
+      }
+    })
+
+  const lowStockItems = (activeVariants.length ? variantLowStockItems : activeRows.filter((row) => row.isLowStock))
     .sort((a, b) => a.physicalStock - b.physicalStock)
 
   const stockHealth: StockHealthSummary = {
-    totalActiveProducts: activeProducts.length,
-    totalSellableUnits: activeProducts.reduce((sum, product) => sum + Math.max(0, product.physicalStock), 0),
-    totalReservedUnits: activeProducts.reduce((sum, product) => sum + Math.max(0, product.reservedStock), 0),
-    totalStockValueMinor: activeProducts.reduce((sum, product) => sum + Math.max(0, product.physicalStock) * product.purchaseCostMinor, 0),
+    totalActiveProducts: activeVariants.length || activeProducts.length,
+    totalSellableUnits: activeVariants.length
+      ? activeVariants.reduce((sum, variant) => sum + Math.max(0, variant.physicalStock), 0)
+      : activeProducts.reduce((sum, product) => sum + Math.max(0, product.physicalStock), 0),
+    totalReservedUnits: activeVariants.length
+      ? activeVariants.reduce((sum, variant) => sum + Math.max(0, variant.reservedStock), 0)
+      : activeProducts.reduce((sum, product) => sum + Math.max(0, product.reservedStock), 0),
+    totalStockValueMinor: activeVariants.length
+      ? activeVariants.reduce((sum, variant) => sum + Math.max(0, variant.physicalStock) * variant.purchaseCostMinor, 0)
+      : activeProducts.reduce((sum, product) => sum + Math.max(0, product.physicalStock) * product.purchaseCostMinor, 0),
     lowStockItems,
-    outOfStockCount: activeProducts.filter((product) => product.physicalStock <= 0).length,
-    stockoutRiskCount: activeRows.filter((row) => row.daysOfCover !== null && row.daysOfCover <= 14).length,
+    outOfStockCount: activeVariants.length
+      ? activeVariants.filter((variant) => variant.physicalStock <= 0).length
+      : activeProducts.filter((product) => product.physicalStock <= 0).length,
+    stockoutRiskCount: activeVariants.length
+      ? activeVariants.filter((variant) => variant.physicalStock <= variant.reorderLevel).length
+      : activeRows.filter((row) => row.daysOfCover !== null && row.daysOfCover <= 14).length,
   }
 
   const channelKeys = Array.from(new Set(data.orders.map((order) => orderChannel(order))))

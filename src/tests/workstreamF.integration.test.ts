@@ -4,6 +4,8 @@ import { createDemoBusinessData } from '../data/demoData'
 import { buildCashFlowForecast } from '../domain/cashFlow'
 import { calculateReadinessScore } from '../domain/readinessScore'
 import { calculateShopProfitBridge, KAROBAR_SCORE_METHOD_VERSION } from '../domain/shopFinanceIntegration'
+import { buildShopOverview } from '../domain/shopOverview'
+import { executeCopilotTools } from '../domain/copilotTools'
 import { getAllBusinessData, replaceAllBusinessData } from '../services/database'
 import { saveImportFxPayment } from '../services/importFxRepository'
 import type { SharedBusinessData } from '../types/data'
@@ -19,13 +21,23 @@ function nisaFixture(): SharedBusinessData {
     { id: 'chino', sku: 'TR-NVY-32', name: 'Everyday Chino', price: 3500, cost: 1850, pack: 90, qty: 25, discount: 2500, refund: 0, category: 'Apparel' },
     { id: 'jacket', sku: 'JK-BLK-M', name: 'Winter Jacket', price: 6000, cost: 3158, pack: 120, qty: 15, discount: 3000, refund: 0, category: 'Outerwear' },
   ]
+  data.productVariants = [
+    { id: 'variant-cs-blk-m', productId: 'shirt', displayName: 'Black / Medium', attributes: { color: 'Black', size: 'M' }, sku: 'CS-BLK-M', currency: 'PKR', sellingPriceMinor: r(2500), purchaseCostMinor: r(1250), packagingCostMinor: r(80), deliveryCostMinor: 0, otherVariableCostMinor: 0, reorderLevel: 12, physicalStock: 31, reservedStock: 0, active: true, provenance: 'manual', createdAt: timestamp, updatedAt: timestamp },
+    { id: 'variant-cs-blk-l', productId: 'shirt', displayName: 'Black / Large', attributes: { color: 'Black', size: 'L' }, sku: 'CS-BLK-L', currency: 'PKR', sellingPriceMinor: r(2500), purchaseCostMinor: r(1250), packagingCostMinor: r(80), deliveryCostMinor: 0, otherVariableCostMinor: 0, reorderLevel: 12, physicalStock: 21, reservedStock: 0, active: true, provenance: 'manual', createdAt: timestamp, updatedAt: timestamp },
+    { id: 'variant-cs-wht-m', productId: 'shirt', displayName: 'White / Medium', attributes: { color: 'White', size: 'M' }, sku: 'CS-WHT-M', currency: 'PKR', sellingPriceMinor: r(2500), purchaseCostMinor: r(1250), packagingCostMinor: r(80), deliveryCostMinor: 0, otherVariableCostMinor: 0, reorderLevel: 12, physicalStock: 22, reservedStock: 0, active: true, provenance: 'manual', createdAt: timestamp, updatedAt: timestamp },
+    { id: 'variant-cs-wht-l', productId: 'shirt', displayName: 'White / Large', attributes: { color: 'White', size: 'L' }, sku: 'CS-WHT-L', currency: 'PKR', sellingPriceMinor: r(2500), purchaseCostMinor: r(1250), packagingCostMinor: r(80), deliveryCostMinor: 0, otherVariableCostMinor: 0, reorderLevel: 12, physicalStock: 9, reservedStock: 0, active: true, provenance: 'manual', createdAt: timestamp, updatedAt: timestamp },
+    { id: 'variant-tr-nvy-32', productId: 'chino', displayName: 'Navy / 32', attributes: { color: 'Navy', size: '32' }, sku: 'TR-NVY-32', currency: 'PKR', sellingPriceMinor: r(3500), purchaseCostMinor: r(1850), packagingCostMinor: r(90), deliveryCostMinor: 0, otherVariableCostMinor: 0, reorderLevel: 10, physicalStock: 16, reservedStock: 0, active: true, provenance: 'manual', createdAt: timestamp, updatedAt: timestamp },
+    { id: 'variant-tr-nvy-34', productId: 'chino', displayName: 'Navy / 34', attributes: { color: 'Navy', size: '34' }, sku: 'TR-NVY-34', currency: 'PKR', sellingPriceMinor: r(3500), purchaseCostMinor: r(1850), packagingCostMinor: r(90), deliveryCostMinor: 0, otherVariableCostMinor: 0, reorderLevel: 10, physicalStock: 17, reservedStock: 0, active: true, provenance: 'manual', createdAt: timestamp, updatedAt: timestamp },
+    { id: 'variant-jk-blk-m', productId: 'jacket', displayName: 'Black / Medium', attributes: { color: 'Black', size: 'M' }, sku: 'JK-BLK-M', currency: 'PKR', sellingPriceMinor: r(6000), purchaseCostMinor: r(3158), packagingCostMinor: r(120), deliveryCostMinor: 0, otherVariableCostMinor: 0, reorderLevel: 8, physicalStock: 31, reservedStock: 0, active: true, provenance: 'manual', createdAt: timestamp, updatedAt: timestamp },
+    { id: 'variant-jk-blk-l', productId: 'jacket', displayName: 'Black / Large', attributes: { color: 'Black', size: 'L' }, sku: 'JK-BLK-L', currency: 'PKR', sellingPriceMinor: r(6000), purchaseCostMinor: r(3158), packagingCostMinor: r(120), deliveryCostMinor: 0, otherVariableCostMinor: 0, reorderLevel: 8, physicalStock: 26, reservedStock: 0, active: true, provenance: 'manual', createdAt: timestamp, updatedAt: timestamp },
+  ]
   data.products = products.map((item) => ({ id: item.id, sku: item.sku, name: item.name, currency: 'PKR', sellingPriceMinor: r(item.price), purchaseCostMinor: r(item.cost), packagingCostMinor: r(item.pack), deliveryCostMinor: 0, otherVariableCostMinor: 0, totalVariableCostMinor: r(item.cost + item.pack), openingStock: 0, physicalStock: 0, reservedStock: 0, reorderLevel: 0, active: true, category: item.category, provenance: 'manual', updatedAt: timestamp }))
-  data.productVariants = []
-  data.stockBalances = []
+  data.products = data.products.map((product) => ({ ...product, physicalStock: (data.productVariants ?? []).filter((variant) => variant.productId === product.id).reduce((sum, variant) => sum + variant.physicalStock, 0), reservedStock: 0, reorderLevel: 0 }))
+  data.stockBalances = data.productVariants.map((variant) => ({ id: `balance-${variant.id}`, variantId: variant.id, productId: variant.productId, locationId: 'location', onHand: variant.physicalStock, reserved: 0, incoming: 0, inTransit: 0, damagedQuarantined: 0, returnedAwaitingInspection: 0, updatedAt: timestamp }))
   data.orders = products.map((item, index) => ({ id: `nisa-order-${item.id}`, channel: (['pos', 'instagram', 'cod'] as const)[index], orderDate: '2026-12-10', status: 'confirmed', paymentMethod: index === 0 ? 'cash' : 'mixed', fulfilmentStatus: 'dispatched', currency: 'PKR', discountMinor: 0, shippingMinor: 0, grossTotalMinor: r(item.price * item.qty - item.discount), tenderTotalMinor: 0, changeDueMinor: 0, expectedCourierFeeMinor: 0, expectedNetSettlementMinor: 0, provenance: 'manual', createdAt: timestamp, updatedAt: timestamp }))
   data.orderItems = products.map((item) => ({ id: `nisa-line-${item.id}`, orderId: `nisa-order-${item.id}`, productId: item.id, sku: item.sku, quantity: item.qty, unitPriceMinor: r(item.price), discountMinor: r(item.discount), lineTotalMinor: r(item.price * item.qty - item.discount) }))
   data.stockMovements = products.map((item) => ({ id: `nisa-dispatch-${item.id}`, productId: item.id, quantity: item.qty, unitCostMinor: r(item.cost), kind: 'dispatch', sourceKey: `order:nisa-order-${item.id}:item:nisa-line-${item.id}:dispatch`, occurredAt: timestamp, note: 'Nisa test fixture dispatch', provenance: 'manual' }))
-  data.saleReturns = [{ id: 'nisa-shirt-return', originalOrderId: 'nisa-order-shirt', originalOrderItemId: 'nisa-line-shirt', variantId: 'shirt', locationId: 'location', quantity: 1, reason: 'Acceptance return', status: 'refunded', inspectionResult: 'sellable', refundAmountMinor: r(2500), refundMethod: 'cash', createdAt: timestamp }]
+  data.saleReturns = [{ id: 'nisa-shirt-return', originalOrderId: 'nisa-order-shirt', originalOrderItemId: 'nisa-line-shirt', variantId: 'variant-cs-blk-l', locationId: 'location', quantity: 1, reason: 'Acceptance return', status: 'refunded', inspectionResult: 'sellable', refundAmountMinor: r(2500), refundMethod: 'cash', createdAt: timestamp }]
   data.courierSettlementLines = [{ id: 'nisa-courier', courierName: 'Nisa courier', orderId: 'nisa-order-jacket', expectedNetMinor: r(24800), reportedNetMinor: r(24600), actualCourierFeeMinor: r(1400), currency: 'PKR', settlementDate: '2026-12-15', status: 'reported' }]
   data.expenses = [
     { id: 'nisa-pack-courier', date: '2026-12-15', category: 'courier_fee', description: 'Other channel courier cost', amountMinor: r(5300), currency: 'PKR', status: 'paid', provenance: 'manual' },
@@ -44,7 +56,11 @@ function nisaFixture(): SharedBusinessData {
   data.bankAllocations = []
   data.invoices = []
   data.orderTenders = []
-  data.stockMovements = [...data.stockMovements, { id: 'nisa-damaged-writeoff', productId: 'shirt', quantity: 2, unitCostMinor: r(1250), kind: 'adjustment', sourceKey: 'nisa-damaged', occurredAt: timestamp, note: 'Damaged/write-off acceptance amount', provenance: 'manual' }]
+  data.stockMovements = [
+    ...data.stockMovements,
+    { id: 'nisa-sellable-return', productId: 'shirt', variantId: 'variant-cs-blk-l', quantity: 1, unitCostMinor: r(1250), kind: 'sellable_return', sourceKey: 'sale-return:nisa-shirt-return', occurredAt: timestamp, note: 'Sellable shirt return restored to stock', provenance: 'manual' },
+    { id: 'nisa-damaged-writeoff', productId: 'shirt', variantId: 'variant-cs-blk-m', quantity: 2, unitCostMinor: r(1250), kind: 'adjustment', sourceKey: 'nisa-damaged', occurredAt: timestamp, note: 'Damaged/write-off acceptance amount', provenance: 'manual' },
+  ]
   return data
 }
 
@@ -181,5 +197,31 @@ describe('Workstream F shop-finance integration', () => {
     expect(forecast.events.filter((event) => event.sourceId === record?.id)).toHaveLength(2)
     expect(forecast.events.find((event) => event.id === `import-fx:${record?.id}`)?.amountMinor).toBe(r(142900))
     expect(forecast.events.find((event) => event.id === `import-fx-freight:${record?.id}`)?.amountMinor).toBe(r(15000))
+  })
+
+  it('matches the master Shop Overview closing-stock and variant reorder figures', () => {
+    const overview = buildShopOverview(nisaFixture(), { preset: 'custom', customStart: '2026-12-01', customEnd: '2026-12-15', comparePrevious: false })
+
+    expect(overview.kpis.netSalesMinor).toBe(r(306500))
+    expect(overview.kpis.grossProfitMinor).toBe(r(144130))
+    expect(overview.kpis.contributionMinor).toBe(r(126700))
+    expect(overview.kpis.operatingProfitMinor).toBe(r(24200))
+    expect(overview.kpis.grossUnitsSold).toBe(96)
+    expect(overview.kpis.netUnitsSold).toBe(95)
+    expect(overview.stockHealth.totalSellableUnits).toBe(173)
+    expect(overview.stockHealth.totalStockValueMinor).toBe(r(344806))
+    expect(overview.stockHealth.lowStockItems).toEqual(expect.arrayContaining([
+      expect.objectContaining({ variantId: 'variant-cs-wht-l', sku: 'CS-WHT-L', physicalStock: 9, reorderLevel: 12 }),
+    ]))
+  })
+
+  it('exposes exact Nisa cross-module records to Ask KAROBAR without alternate math', () => {
+    const data = nisaFixture()
+    const sales = executeCopilotTools(data, 'Summarize sales and show the top products')
+    const settlement = executeCopilotTools(data, 'Summarize settlement and courier fee variance')
+
+    expect(sales.flatMap((result) => result.facts).some((fact) => fact.value.includes('306500') || fact.value.includes('306,500'))).toBe(true)
+    expect(sales.flatMap((result) => result.sources).some((source) => source.path === '/')).toBe(true)
+    expect(settlement.flatMap((result) => result.sources).some((source) => source.path === '/settlements')).toBe(true)
   })
 })

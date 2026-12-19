@@ -150,9 +150,18 @@ export function calculateCommandCentreSummary(data: SharedBusinessData): Command
     settlement,
     cashFlow,
     upcomingEvents,
-    stockWarnings: data.products
-      .filter((product) => product.physicalStock <= product.reorderLevel)
-      .map(({ id, name, physicalStock, reorderLevel }) => ({ id, name, physicalStock, reorderLevel })),
+    stockWarnings: data.productVariants?.length
+      ? data.productVariants
+        .filter((variant) => variant.active && variant.physicalStock <= variant.reorderLevel)
+        .map((variant) => ({
+          id: variant.id,
+          name: `${data.products.find((product) => product.id === variant.productId)?.name ?? variant.displayName} (${variant.sku})`,
+          physicalStock: variant.physicalStock,
+          reorderLevel: variant.reorderLevel,
+        }))
+      : data.products
+        .filter((product) => product.physicalStock <= product.reorderLevel)
+        .map(({ id, name, physicalStock, reorderLevel }) => ({ id, name, physicalStock, reorderLevel })),
     profitability: calculateSharedProfitability(data),
     readiness: data.businessProfiles.length ? calculateReadinessScore(data) : null,
     fxTrace: {
