@@ -63,6 +63,15 @@ describe('Workstream F shop-finance integration', () => {
     expect(bridge.byParentProduct.find((row) => row.id === 'shirt')?.netSalesMinor).toBe(r(134500))
   })
 
+  it('Checkpoint 13: excludes damage write-offs from sales COGS and deducts them separately from operating profit', () => {
+    const bridge = calculateShopProfitBridge(nisaFixture(), { startDate: '2026-12-01', endDate: '2026-12-15' })
+
+    expect(bridge.cogsMinor).toBe(r(162370))
+    expect(bridge.damagedWriteOffMinor).toBe(r(2500))
+    expect(bridge.operatingProfitMinor).toBe(bridge.contributionMinor - bridge.fixedCostsMinor - bridge.damagedWriteOffMinor)
+    expect(bridge.operatingProfitMinor).not.toBe(bridge.contributionMinor - bridge.fixedCostsMinor)
+  })
+
   it('replaces an expected courier event with the matched actual future bank credit', () => {
     const data = createDemoBusinessData()
     data.businessProfiles[0].snapshotDate = '2026-12-15'
@@ -133,6 +142,21 @@ describe('Workstream F shop-finance integration', () => {
     const forecast = buildCashFlowForecast(data, { startDate: '2026-12-15', horizonDays: 30 })
     expect(forecast.events.filter((event) => event.sourceId === 'bill-one' || event.sourceId === 'bill-obligation')).toHaveLength(1)
     expect(forecast.events.some((event) => event.sourceId === 'foreign-bill')).toBe(false)
+  })
+
+  it('Checkpoint 9: counts a linked outgoing FX supplier payment once instead of duplicating its payable', () => {
+    const data = createDemoBusinessData()
+    data.businessProfiles[0].snapshotDate = '2026-12-15'
+    data.supplierBills = [{ id: 'fx-supplier-bill', supplierId: 'supplier', billNumber: 'FX-BILL-1', issueDate: '2026-12-15', dueDate: '2026-12-20', amountMinor: r(5000), currency: 'PKR', status: 'unpaid', provenance: 'manual', createdAt: timestamp, updatedAt: timestamp }]
+    data.importFxPayments = [{ id: 'fx-supplier-payment', reference: 'GOT-LINKED-1', supplierId: 'supplier', supplierBillId: 'fx-supplier-bill', currency: 'USD', principalMinor: 50000, foreignFeesMinor: 500, bankDebitMinor: r(5000), customsFreightMinor: 0, transferDate: '2026-12-18', expectedDate: '2026-12-18', status: 'planned', skuAllocations: [], provenance: 'manual', createdAt: timestamp, updatedAt: timestamp }]
+    data.financialObligations.push({ id: 'fx-supplier-payable', name: 'FX supplier payable', amountMinor: r(5000), currency: 'PKR', dueDate: '2026-12-20', kind: 'supplier', status: 'planned', certainty: 'expected', sourceKey: 'fx-supplier-bill' })
+
+    const forecast = buildCashFlowForecast(data, { startDate: '2026-12-15', horizonDays: 30 })
+    const relatedOutflows = forecast.events.filter((event) => event.kind === 'outgoing' && ['fx-supplier-bill', 'fx-supplier-payable', 'fx-supplier-payment'].includes(event.sourceId))
+
+    expect(relatedOutflows).toHaveLength(1)
+    expect(relatedOutflows[0]).toMatchObject({ sourceId: 'fx-supplier-payable', amountMinor: r(5000), date: '2026-12-20' })
+    expect(relatedOutflows.reduce((sum, event) => sum + event.amountMinor, 0)).toBe(r(5000))
   })
 
   it('exposes an explicit score methodology version without changing historical weights', () => {
