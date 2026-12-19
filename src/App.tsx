@@ -4,6 +4,7 @@ import {
   ArrowDownLeft,
   ArrowLeftRight,
   ArrowUpRight,
+  BarChart3,
   Boxes,
   Building2,
   ChartNoAxesCombined,
@@ -45,6 +46,7 @@ import CommandCentre from './features/CommandCentre'
 import CataloguePage from './features/CataloguePage'
 import PurchasesPage from './features/PurchasesPage'
 import POSPage from './features/POSPage'
+import AnalyticsPage from './features/AnalyticsPage'
 
 type ModulePage = {
   path: string
@@ -77,6 +79,12 @@ const modules: ModulePage[] = [
     label: 'Sales & Inventory',
     description: 'Manage products, customers, orders, stock and invoices.',
     icon: Boxes,
+  },
+  {
+    path: '/analytics',
+    label: 'Analytics & Segments',
+    description: 'Customer RFM, product ABC/XYZ, velocity, stock cover and supplier metrics.',
+    icon: BarChart3,
   },
   {
     path: '/settlements',
@@ -482,7 +490,7 @@ function ApplicationShell() {
 
         <Routes>
           <Route path="/" element={<Dashboard />} />
-          {modules.map((module) => <Route path={module.path} element={module.path === '/sales-inventory' ? <SalesInventoryPage /> : module.path === '/catalogue' ? <CataloguePage /> : module.path === '/purchases' ? <PurchasesPage /> : module.path === '/pos' ? <POSPage /> : module.path === '/settlements' ? <SettlementDetectivePage /> : module.path === '/cash-flow' ? <CashFlowRadarPage /> : module.path === '/profitability' ? <ProfitabilityLabPage /> : module.path === '/karobar-score' ? <KarobarScorePage /> : module.path === '/documents' ? <ReceiptVerificationPage /> : module.path === '/khata' ? <KhataPage /> : module.path === '/exports' ? <ExportsPage /> : <FXTracePage />} key={module.path} />)}
+          {modules.map((module) => <Route path={module.path} element={module.path === '/sales-inventory' ? <SalesInventoryPage /> : module.path === '/analytics' ? <AnalyticsPage /> : module.path === '/catalogue' ? <CataloguePage /> : module.path === '/purchases' ? <PurchasesPage /> : module.path === '/pos' ? <POSPage /> : module.path === '/settlements' ? <SettlementDetectivePage /> : module.path === '/cash-flow' ? <CashFlowRadarPage /> : module.path === '/profitability' ? <ProfitabilityLabPage /> : module.path === '/karobar-score' ? <KarobarScorePage /> : module.path === '/documents' ? <ReceiptVerificationPage /> : module.path === '/khata' ? <KhataPage /> : module.path === '/exports' ? <ExportsPage /> : <FXTracePage />} key={module.path} />)}
           <Route path="*" element={<PageNotFound />} />
         </Routes>
 
