@@ -36,6 +36,7 @@ export default function KhataPage() {
   const [data, setData] = useState<SharedBusinessData | null>(null)
   const [status, setStatus] = useState('')
   const [tab, setTab] = useState<Tab>('customers')
+  const [accountSearch, setAccountSearch] = useState('')
   const [agingAsOfDate, setAgingAsOfDate] = useState('')
   const [agingCustomerId, setAgingCustomerId] = useState('')
   const [agingSupplierId, setAgingSupplierId] = useState('')
@@ -107,15 +108,15 @@ export default function KhataPage() {
       <div className="page-heading">
         <div>
           <div className="eyebrow"><span className="eyebrow-line" />KHATA, AGING &amp; RECURRING OBLIGATIONS</div>
-          <h1>Customer and supplier Khata</h1>
+          <h1>Khata &amp; Aging</h1>
           <p className="page-description">Party ledgers, aging buckets and recurring obligations built from your existing invoices, bills, payments and obligations. Balances are derived from the underlying records — nothing is duplicated.</p>
         </div>
         <span className="preview-badge"><span />Subledger</span>
       </div>
 
       <div className="sales-tabs" role="tablist" aria-label="Khata sections">
-        <button type="button" role="tab" aria-selected={tab === 'customers'} className={tab === 'customers' ? 'sales-tab active' : 'sales-tab'} onClick={() => setTab('customers')}>Customers</button>
-        <button type="button" role="tab" aria-selected={tab === 'suppliers'} className={tab === 'suppliers' ? 'sales-tab active' : 'sales-tab'} onClick={() => setTab('suppliers')}>Suppliers</button>
+        <button type="button" role="tab" aria-selected={tab === 'customers'} className={tab === 'customers' ? 'sales-tab active' : 'sales-tab'} onClick={() => { setTab('customers'); setAccountSearch('') }}>Customers</button>
+        <button type="button" role="tab" aria-selected={tab === 'suppliers'} className={tab === 'suppliers' ? 'sales-tab active' : 'sales-tab'} onClick={() => { setTab('suppliers'); setAccountSearch('') }}>Suppliers</button>
         <button type="button" role="tab" aria-selected={tab === 'aging'} className={tab === 'aging' ? 'sales-tab active' : 'sales-tab'} onClick={() => setTab('aging')}>Aging</button>
         <button type="button" role="tab" aria-selected={tab === 'recurring'} className={tab === 'recurring' ? 'sales-tab active' : 'sales-tab'} onClick={() => setTab('recurring')}>Recurring</button>
       </div>
@@ -128,6 +129,10 @@ export default function KhataPage() {
           <div className="allocation-form">
             <label>Customer<select value={selectedCustomerId} onChange={(event) => setSelectedCustomerId(event.target.value)}><option value="">Select customer</option>{data.customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.displayName}</option>)}</select></label>
           </div>
+          <div className="khata-master-detail">
+            <aside className="khata-account-list"><label>Find customer<input value={accountSearch} onChange={(event) => setAccountSearch(event.target.value)} placeholder="Search accounts" /></label>
+            {data.customers.filter((entry) => entry.displayName.toLowerCase().includes(accountSearch.toLowerCase())).map((entry) => <button type="button" key={entry.id} className={`khata-account${entry.id === selectedCustomerId ? " active" : ""}`} onClick={() => setSelectedCustomerId(entry.id)} aria-pressed={entry.id === selectedCustomerId}>{entry.displayName}</button>)}
+            </aside><div className="khata-ledger">
           {selectedCustomerId && selectedCustomerLedger && (
             <>
               <div className="reconciliation-summary">
@@ -165,6 +170,7 @@ export default function KhataPage() {
             </>
           )}
           {!selectedCustomerId && <p className="empty-copy">Select a customer to view their ledger and running balance.</p>}
+          </div></div>
         </section>
       )}
 
@@ -180,6 +186,10 @@ export default function KhataPage() {
           <div className="allocation-form">
             <label>Supplier<select value={selectedSupplierId} onChange={(event) => setSelectedSupplierId(event.target.value)}><option value="">Select supplier</option>{data.suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}</select></label>
           </div>
+          <div className="khata-master-detail">
+            <aside className="khata-account-list"><label>Find supplier<input value={accountSearch} onChange={(event) => setAccountSearch(event.target.value)} placeholder="Search accounts" /></label>
+            {data.suppliers.filter((entry) => entry.name.toLowerCase().includes(accountSearch.toLowerCase())).map((entry) => <button type="button" key={entry.id} className={`khata-account${entry.id === selectedSupplierId ? " active" : ""}`} onClick={() => setSelectedSupplierId(entry.id)} aria-pressed={entry.id === selectedSupplierId}>{entry.name}</button>)}
+            </aside><div className="khata-ledger">
           {selectedSupplierId && selectedSupplierLedger && (
             <>
               <div className="reconciliation-summary">
@@ -216,6 +226,7 @@ export default function KhataPage() {
             </>
           )}
           {!selectedSupplierId && <p className="empty-copy">Add a supplier or select one to view its ledger, bills and payments.</p>}
+          </div></div>
         </section>
       )}
 
@@ -322,3 +333,4 @@ function AgingTable({ report, partyId, currency, bucket }: { report: ReturnType<
     </details></div>
   )
 }
+
