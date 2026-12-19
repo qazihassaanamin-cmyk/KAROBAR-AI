@@ -19,12 +19,12 @@ function ComponentCard({ item }: { item: ReadinessComponent }) {
       <div className="readiness-meter" role="img" aria-label={item.score === null ? `${item.label} unavailable` : `${item.score.toFixed(0)} out of 100`}>
         <span style={{ width: `${item.score ?? 0}%` }} />
       </div>
-      <p className="readiness-explanation">{item.explanation}</p>
+      <details className="inline-help"><summary>Evidence &amp; next steps</summary><p className="readiness-explanation">{item.explanation}</p>
       <div className="readiness-evidence">
         {item.evidence.map((line) => <p key={line}>{line}</p>)}
       </div>
       <div className="readiness-improvement"><strong>{item.status === 'unavailable' ? 'To include this area' : item.score !== null && item.score >= 75 ? 'Keep it strong' : 'A practical next step'}</strong><p>{item.improvement}</p></div>
-      <footer><span>Original weight {item.weight}%</span><strong>{item.appliedWeightPercent === null ? 'Not included' : `${item.appliedWeightPercent.toFixed(1)}% of current index`}</strong></footer>
+      </details><footer><span>Original weight {item.weight}%</span><strong>{item.appliedWeightPercent === null ? 'Not included' : `${item.appliedWeightPercent.toFixed(1)}% of current index`}</strong></footer>
     </article>
   )
 }
@@ -93,3 +93,4 @@ export default function KarobarScorePage() {
     </div>
   )
 }
+
