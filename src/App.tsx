@@ -32,6 +32,7 @@ import './App.css'
 import { createDemoBusinessData } from './data/demoData'
 import { createJReferenceData } from './data/jReferenceData'
 import { createTutorialData } from './data/tutorialData'
+import { createKiryanaDemo } from './data/kiryanaDemo'
 import BusinessSearch from './features/BusinessSearch'
 import { BUSINESS_DATA_UPDATED_EVENT, getAllBusinessData, replaceAllBusinessData } from './services/database'
 import { downloadBackup, parseBackupFile } from './services/backup'
@@ -230,13 +231,14 @@ function Dashboard() {
   }
 
   // Sample data is explicitly opt-in and always replaces the current workspace.
+  const [demoType,setDemoType]=useState<'clothing'|'kiryana'>('clothing')
   const loadSampleData = async () => {
     if (creating) return
     setCreating(true)
     try {
       const existing = await getAllBusinessData()
       if (existing.businessProfiles.length) throw Error('Existing business found. Your records were not replaced.')
-      await replaceAllBusinessData(createTutorialData())
+      await replaceAllBusinessData(demoType==='kiryana'?createKiryanaDemo():createTutorialData())
       try { localStorage.setItem('karobar-tutorial-step','0') } catch { /* optional */ }
       window.dispatchEvent(new Event('karobar:open-tutorial'))
       await refreshBusinessData()
@@ -250,7 +252,7 @@ function Dashboard() {
     if (!window.confirm('Reset the sample business to its original sample records? This replaces the business currently saved in this browser.')) return
 
     try {
-      await replaceAllBusinessData(businessData?.businessProfiles[0]?.id === 'business-tutorial' ? createTutorialData() : businessData?.businessProfiles[0]?.id === 'business-j-reference' ? createJReferenceData() : createDemoBusinessData())
+      await replaceAllBusinessData(businessData?.businessProfiles[0]?.id === 'business-kiryana-demo' ? createKiryanaDemo() : businessData?.businessProfiles[0]?.id === 'business-tutorial' ? createTutorialData() : businessData?.businessProfiles[0]?.id === 'business-j-reference' ? createJReferenceData() : createDemoBusinessData())
       await refreshBusinessData()
       setStatus('Sample business reset to its original sample records.')
     } catch (error) {
@@ -258,6 +260,18 @@ function Dashboard() {
     }
   }
 
+  const switchDemo=async()=>{
+    if(!hasSampleData||!window.confirm('Switch demo shops? This replaces only the current demo records.'))return
+    try{
+      const existing=await getAllBusinessData()
+      if(existing.businessProfiles[0]?.provenance!=='demo')throw Error('Your real business was not replaced.')
+      await replaceAllBusinessData(existing.businessProfiles[0].id==='business-kiryana-demo'?createTutorialData():createKiryanaDemo())
+      try{localStorage.setItem('karobar-tutorial-step','0')}catch{/* optional */}
+      window.dispatchEvent(new Event('karobar:close-tutorial'))
+      await refreshBusinessData()
+      setStatus('Demo shop switched. Open the tutorial to start again.')
+    }catch(error){setStatus(error instanceof Error?error.message:'Could not switch demo.')}
+  }
   const exportData = async () => {
     try {
       const data = await getAllBusinessData()
@@ -308,6 +322,7 @@ function Dashboard() {
       {!loading && !dataLoadError && (!hasBusiness || (hasSampleData && showNewBusiness)) && (
         <section className="onboarding-panel">
           {!hasBusiness && <><div className="first-launch-brand"><span className="brand-mark">K</span><strong>KAROBAR IQ</strong></div><h1>Welcome to your shop</h1><p>Choose how to start.</p>
+          <label className="demo-choice">Demo shop type<select value={demoType} onChange={e=>setDemoType(e.target.value==='kiryana'?'kiryana':'clothing')}><option value="clothing">Clothing shop</option><option value="kiryana">Kiryana / grocery shop</option></select></label>
           <div className="start-options">
             <button className="data-action" type="button" disabled={creating} onClick={() => void loadSampleData()}><BookOpen size={26}/><span><strong>Learn with a demo shop</strong><small>Try a shop with products and a guided tour.</small></span></button>
             <button className="data-action" type="button" disabled={creating} onClick={() => setShowNewBusiness(true)}><Building2 size={26}/><span><strong>Start my business</strong><small>Start empty with your own records.</small></span></button>
@@ -343,6 +358,7 @@ function Dashboard() {
           <NavLink className="data-action" to="/cloud"><Download size={17}/><span><strong>Cloud backup</strong><small>Sign in to save or restore</small></span></NavLink>
           <button className="data-action" type="button" onClick={() => restoreInputRef.current?.click()}><span className="data-action-icon"><Upload size={17} /></span><span><strong>Restore backup</strong><small>Validate and replace with a saved backup file</small></span></button>
           <button className="data-action" type="button" onClick={() => void exportData()} disabled={!hasBusiness}><span className="data-action-icon"><Download size={17} /></span><span><strong>Export backup</strong><small>Download a JSON backup of this workspace</small></span></button>
+          {hasSampleData&&<button className="data-action" type="button" onClick={()=>void switchDemo()}><span><strong>Switch to {business?.id==='business-kiryana-demo'?'clothing':'kiryana'} demo</strong><small>Replace current demo only</small></span></button>}
           {hasSampleData && <button className="data-action" type="button" onClick={() => void resetSampleData()}><span className="data-action-icon"><RotateCcw size={17} /></span><span><strong>Reset demo shop</strong><small>Restore the original demo records</small></span></button>}
           <input ref={restoreInputRef} className="visually-hidden" type="file" accept="application/json,.json" onChange={(event) => {
             const file = event.target.files?.[0]

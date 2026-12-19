@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect,useState } from 'react'
+import { getAllBusinessData } from '../services/database'
 import { NavLink, useNavigate, useLocation } from 'react-router-dom'
 import { BookOpen, ChevronLeft, ChevronRight, X } from 'lucide-react'
 
@@ -8,10 +9,10 @@ const steps = [
   ['/purchases', 'Buy stock', 'Order goods from a supplier and record what arrives.', 'Click New purchase order, select a supplier and product, then enter quantity and cost. Save and receive the order.'],
   ['/pos', 'Make a sale', 'Find an item, add it to the cart and choose how the buyer pays.', 'Search by name or SKU, add an item, select Cash, then Post sale & preview receipt. Print or close the receipt.'],
   ['/sales-inventory', 'Sales and stock', 'See orders, customers and items in stock.', 'Find an order and check its delivery status.'],
-  ['/settlements', 'Match money', 'Check whether the courier or bank paid you the right amount.', 'Download and import the practice courier Excel, then the bank Excel. Match the payments and review the differences.'],
+  ['/settlements', 'Match money', 'Check whether the courier or bank paid you the right amount.', 'If you use couriers, import courier and bank statements. For a local shop, review bank payments or skip this page.'],
   ['/cash-flow', 'Money coming in and going out', 'Check whether you have enough money for upcoming bills.', 'Review the cash forecast.'],
   ['/khata', 'Who owes money?', 'See money owed by customers and money you owe suppliers.', 'Open a customer ledger.'],
-  ['/fxtrace', 'Foreign payments', 'Track foreign invoices, fees and rupees received.', 'Review an invoice and its payout.'],
+  ['/fxtrace', 'Foreign payments', 'Track foreign invoices, fees and rupees received.', 'If you sell abroad, review an invoice and payout. A local shop can skip this page.'],
   ['/analytics', 'Understand your sales', 'Find best-selling items and loyal buyers.', 'Change the filters and open a sales group.'],
   ['/marketing', 'Customer outreach', 'Find regular buyers and people who have not bought recently.', 'Prepare a message and copy it.'],
   ['/profitability', 'Profit', 'Check how much you earn after costs.', 'Try a price or cost change in the calculator.'],
@@ -29,7 +30,18 @@ export default function BusinessTutorial({ onClose }: { onClose: () => void }) {
   const [index, setIndex] = useState(() => {
     try { const saved = Number(localStorage.getItem('karobar-tutorial-step')); return Number.isInteger(saved) && saved >= 0 && saved < steps.length ? saved : 0 } catch { return 0 }
   })
-  const [path, title, description, action] = steps[index]
+  const [isKiryana,setIsKiryana]=useState(false)
+  useEffect(()=>{let active=true;void getAllBusinessData().then(data=>{if(active)setIsKiryana(data.businessProfiles[0]?.id==='business-kiryana-demo')}).catch(()=>{});return()=>{active=false}},[])
+  const [path, title, description, defaultAction] = steps[index]
+  const action=isKiryana?({
+    '/catalogue':'Find Atta 5 kg bag. Check its price, stock and barcode; try adding another grocery item.',
+    '/purchases':'Open the received sugar order, then create a new order from the grocery distributor.',
+    '/pos':'Scan or search KIR-ATTA. Add it to the cart, choose Cash or Credit, and print a receipt.',
+    '/khata':'Open Nadeem’s khata. See the part payment and remaining udhaar; record another payment.',
+    '/settlements':'Most local sales use cash or wallet. Review bank payments, or skip if you do not use couriers.',
+    '/analytics':'Compare staple foods, dairy and snacks. Find what is selling and what needs reordering.',
+    '/accounting':'Review shop sales, supplier purchase, cash receipts and credit entries before posting.',
+  } as Record<string,string>)[path]??defaultAction:path==='/settlements'?'Download and import the practice courier Excel, then the bank Excel. Match the payments and review differences.':defaultAction
   const move = (next: number) => { setIndex(next); navigate(steps[next][0]); try { localStorage.setItem('karobar-tutorial-step', String(next)) } catch { /* tutorial works without storage */ } }
   return <section className="tutorial-panel" aria-label="Shop tutorial">
     <div className="tutorial-heading"><BookOpen size={19}/><strong>Learn KAROBAR · {index + 1} / {steps.length}</strong><button className="icon-button" type="button" onClick={onClose} aria-label="Close tutorial"><X size={18}/></button></div>

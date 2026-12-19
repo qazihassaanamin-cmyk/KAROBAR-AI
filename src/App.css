@@ -5618,3 +5618,5 @@ button, input, select, textarea { max-width: 100%; }
 @media(max-width:700px){.global-search-button span{display:none;}.global-search-button {padding:7px!important;}}
 
 .barcode-scanner{display:grid;gap:12px;max-width:420px;width:100%;padding:16px}.barcode-scanner video{width:100%;max-height:190px;background:#111827;border-radius:8px}.barcode-scanner form{display:grid;gap:8px}.barcode-scanner input{width:100%}
+
+.demo-choice{display:grid;gap:8px;max-width:350px;margin:16px auto;text-align:left}.demo-choice select{width:100%}
