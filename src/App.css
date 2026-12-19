@@ -5515,3 +5515,8 @@ button, input, select, textarea { max-width: 100%; }
 .profit-section li { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 700px) { .profit-lower-grid { grid-template-columns: 1fr; } .mix-tabs, .sales-tabs { display: flex; overflow: visible; } }
 @media (max-width: 360px) { .workflow-nav button { flex-basis: 100%; } .document-workspace .allocation-form { min-width: 0; } }
+.import-targets { flex-wrap: wrap; min-width: 0; }
+.import-targets .sales-tab { white-space: normal; min-width: 0; }
+.analytics-main-tabs .pill-tab[aria-selected="true"], .mix-tabs .pill-tab[aria-selected="true"], .workflow-nav button[aria-pressed="true"] { color: #1d4ed8; background: #e8efff; border: 1px solid #bfd3ff; border-radius: 7px; }
+.dashboard-views button { justify-content: center; }
+@media (max-width: 360px) { .import-targets .sales-tab { flex: 1 1 100%; } }
