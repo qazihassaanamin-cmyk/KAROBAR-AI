@@ -1,4 +1,5 @@
 import type { SharedBusinessData } from '../types/data'
+import { KAROBAR_SCORE_METHOD_VERSION } from './shopFinanceIntegration'
 
 export const READINESS_WEIGHTS = {
   settlement: 25,
@@ -24,6 +25,7 @@ export interface ReadinessComponent {
 }
 
 export interface ReadinessResult {
+  methodologyVersion: string
   score: number | null
   validCategoryCount: number
   requiredCategoryCount: number
@@ -192,5 +194,5 @@ export function calculateReadinessScore(data: SharedBusinessData, requiredCatego
   const score = ready
     ? Math.round(valid.reduce((sum, item) => sum + item.score! * item.weight, 0) / availableWeight)
     : null
-  return { score, validCategoryCount: valid.length, requiredCategoryCount, availableWeight, components: scoredComponents }
+  return { methodologyVersion: KAROBAR_SCORE_METHOD_VERSION, score, validCategoryCount: valid.length, requiredCategoryCount, availableWeight, components: scoredComponents }
 }

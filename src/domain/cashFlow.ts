@@ -1,3 +1,5 @@
+import { calculateFxBreakdown } from './fxtrace'
+import { advanceRecurringDate } from './recurring'
 import type { FinancialObligation, SharedBusinessData } from '../types/data'
 
 export type ForecastCertainty = 'actual' | 'expected' | 'estimated'
@@ -87,15 +89,122 @@ function obligationEvent(obligation: FinancialObligation, startDate: string): Ca
 }
 
 function buildEvents(data: SharedBusinessData, startDate: string): CashFlowEvent[] {
+  const endDate = dateAtOffset(startDate, 89)
+  const actualLinkedKeys = new Set<string>()
+  const bankById = new Map(data.bankTransactions.map((bank) => [bank.id, bank]))
+  for (const allocation of data.bankAllocations) {
+    const bank = bankById.get(allocation.bankTransactionId)
+    if (!bank || bank.direction !== 'credit' || bank.currency !== 'PKR') continue
+    const line = allocation.courierSettlementLineId
+      ? data.courierSettlementLines.find((item) => item.id === allocation.courierSettlementLineId)
+      : undefined
+    if (line) actualLinkedKeys.add(line.id)
+  }
+  for (const tender of data.orderTenders ?? []) {
+    if (tender.reference && data.bankTransactions.some((bank) => bank.direction === 'credit' && bank.currency === 'PKR' && bank.bankReference.toLocaleLowerCase() === tender.reference?.toLocaleLowerCase())) {
+      actualLinkedKeys.add(tender.id)
+    }
+  }
+  for (const payout of data.fxPayouts) {
+    if (typeof payout.bankCreditMinor !== 'number') continue
+    actualLinkedKeys.add(payout.id)
+    actualLinkedKeys.add(payout.exportInvoiceId)
+  }
+  for (const payment of data.importFxPayments ?? []) {
+    if (payment.status !== 'paid') continue
+    actualLinkedKeys.add(payment.id)
+    if (payment.supplierBillId) actualLinkedKeys.add(payment.supplierBillId)
+    if (payment.purchaseOrderId) actualLinkedKeys.add(payment.purchaseOrderId)
+  }
   const obligations = data.financialObligations
-    .filter((record) => record.id !== 'opening-cash')
+    .filter((record) => record.id !== 'opening-cash' && !(record.sourceKey && actualLinkedKeys.has(record.sourceKey)))
     .map((record) => obligationEvent(record, startDate))
     .filter((event): event is CashFlowEvent => event !== undefined)
-  // Financial obligations are the cash-schedule source. Expense records are
-  // used by profitability planning and may describe the same costs, so adding
-  // them here would double-count the demo's supplier, salary, utility and rent.
-  return obligations
-    .sort((a, b) => a.date.localeCompare(b.date) || a.label.localeCompare(b.label))
+  const derived: CashFlowEvent[] = []
+  const linked = (...keys: Array<string | undefined>) => data.financialObligations.some((item) => Boolean(item.sourceKey && keys.includes(item.sourceKey) && !['paid', 'received', 'skipped'].includes(item.status)))
+  const futureBanks = data.bankTransactions.filter((bank) => bank.direction === 'credit' && bank.currency === 'PKR' && bank.postedAt > startDate)
+  for (const bank of futureBanks) derived.push({ id: `bank:${bank.id}`, label: `Bank credit · ${bank.bankReference}`, date: bank.postedAt, amountMinor: bank.amountMinor, kind: 'incoming', certainty: 'actual', sourceId: bank.id })
+
+  for (const tender of data.orderTenders ?? []) {
+    if (!tender.expectedSettlementDate || !['card', 'bank_transfer', 'mobile_wallet'].includes(tender.method) || tender.expectedSettlementDate < startDate || tender.expectedSettlementDate > endDate) continue
+    const order = data.orders.find((item) => item.id === tender.orderId)
+    if (!order || linked(order.id, `order:${order.id}:tender:${tender.id}`)) continue
+    const allocated = data.bankAllocations.filter((item) => item.orderId === order.id).reduce((sum, item) => sum + item.allocatedMinor, 0)
+    const matchingBankReference = data.bankTransactions.some((bank) => bank.direction === 'credit' && bank.currency === 'PKR' && bank.bankReference.toLocaleLowerCase() === tender.reference?.toLocaleLowerCase())
+    const remaining = matchingBankReference ? 0 : Math.max(0, tender.amountMinor - allocated)
+    if (remaining > 0) derived.push({ id: `tender:${tender.id}`, label: `Card/wallet settlement · ${order.id}`, date: tender.expectedSettlementDate, amountMinor: remaining, kind: 'incoming', certainty: 'expected', sourceId: tender.id })
+  }
+
+  for (const line of data.courierSettlementLines) {
+    if (!line.orderId || !line.settlementDate || linked(line.id, line.orderId)) continue
+    const allocated = data.bankAllocations.filter((item) => {
+      const bank = bankById.get(item.bankTransactionId)
+      const matchesLine = item.courierSettlementLineId ? item.courierSettlementLineId === line.id : item.orderId === line.orderId
+      return matchesLine && bank?.direction === 'credit' && bank.currency === 'PKR'
+    }).reduce((sum, item) => sum + item.allocatedMinor, 0)
+    const outstanding = Math.max(0, line.reportedNetMinor - allocated)
+    if (outstanding > 0) derived.push({ id: `courier:${line.id}`, label: `Courier payout · ${line.orderId}`, date: line.settlementDate < startDate ? startDate : line.settlementDate, amountMinor: outstanding, kind: 'incoming', certainty: 'expected', sourceId: line.id })
+  }
+
+  for (const invoice of data.invoices) {
+    if (invoice.currency !== 'PKR' || ['draft', 'cancelled', 'paid'].includes(invoice.status)) continue
+    const date = invoice.dueDate ?? invoice.issueDate
+    if (date < startDate || date > endDate || linked(invoice.id, invoice.orderId)) continue
+    const allocated = data.paymentAllocations.filter((item) => item.targetType === 'invoice' && item.targetId === invoice.id).reduce((sum, item) => sum + item.allocatedMinor, 0)
+    const remaining = Math.max(0, invoice.totalMinor - invoice.paidMinor - allocated)
+    if (remaining > 0) derived.push({ id: `invoice:${invoice.id}`, label: `Customer receivable · ${invoice.invoiceNumber}`, date, amountMinor: remaining, kind: 'incoming', certainty: 'expected', sourceId: invoice.id })
+  }
+  for (const bill of data.supplierBills) {
+    if (bill.currency !== 'PKR' || ['paid', 'cancelled'].includes(bill.status)) continue
+    const date = bill.dueDate ?? bill.issueDate
+    if (date < startDate || date > endDate || linked(bill.id, bill.purchaseOrderId, bill.goodsReceiptId) || (data.importFxPayments ?? []).some((payment) => payment.status === 'planned' && payment.supplierBillId === bill.id)) continue
+    const paid = data.paymentAllocations.filter((item) => item.targetType === 'supplier_bill' && item.targetId === bill.id).reduce((sum, item) => sum + item.allocatedMinor, 0)
+    const remaining = Math.max(0, bill.amountMinor - paid)
+    if (remaining > 0) derived.push({ id: `bill:${bill.id}`, label: `Supplier bill · ${bill.billNumber}`, date, amountMinor: remaining, kind: 'outgoing', certainty: 'expected', sourceId: bill.id })
+  }
+
+  for (const recurring of data.recurringObligations) {
+    if (recurring.status !== 'active' || recurring.currency !== 'PKR') continue
+    let date = recurring.nextDueDate
+    for (let guard = 0; date <= endDate && guard < 100; guard += 1) {
+      const key = `${recurring.id}:${date}`
+      const exists = data.financialObligations.some((item) => item.occurrenceKey === key || (item.recurringSourceId === recurring.id && item.dueDate === date))
+      if (date >= startDate && (!recurring.endDate || date <= recurring.endDate) && !exists) derived.push({ id: `recurring:${key}`, label: recurring.name, date, amountMinor: recurring.amountMinor, kind: 'outgoing', certainty: 'expected', sourceId: recurring.id })
+      const following = advanceRecurringDate(date, recurring)
+      if (following <= date) break
+      date = following
+    }
+  }
+
+  for (const invoice of data.exportInvoices) {
+    const date = invoice.payoutDate ?? invoice.paymentDate
+    if (!date || date < startDate || date > endDate) continue
+    const payout = data.fxPayouts.find((item) => item.exportInvoiceId === invoice.id)
+    if (typeof payout?.bankCreditMinor === 'number') {
+      if (payout.receivedAt && payout.receivedAt > startDate) derived.push({ id: `fx-bank:${payout.id}`, label: `Export bank credit · ${invoice.reference}`, date: payout.receivedAt, amountMinor: payout.bankCreditMinor, kind: 'incoming', certainty: 'actual', sourceId: payout.id })
+      continue
+    }
+    if (linked(invoice.id)) continue
+    if (typeof invoice.appliedExchangeRateMinorPerUnit === 'number') {
+      const expected = payout?.expectedBankCreditMinor
+      if (typeof expected === 'number' && expected > 0) derived.push({ id: `fx-expected:${invoice.id}`, label: `Expected export payout · ${invoice.reference}`, date, amountMinor: expected, kind: 'incoming', certainty: 'expected', sourceId: invoice.id })
+      else {
+        const result = calculateFxBreakdown({ invoiceCurrency: invoice.invoiceCurrency, invoiceAmountMinor: invoice.invoiceAmountMinor, providerFeeMinor: invoice.providerFeeMinor, platformFeeMinor: invoice.platformFeeMinor, transferFeeMinor: invoice.transferFeeMinor, conversionFeeMinor: invoice.conversionFeeMinor, otherFeeMinor: invoice.otherFeeMinor, appliedExchangeRateMinorPerUnit: invoice.appliedExchangeRateMinorPerUnit })
+        if (result.valid && result.calculation.pkrAtAppliedRateMinor) derived.push({ id: `fx-expected:${invoice.id}`, label: `Expected export payout · ${invoice.reference}`, date, amountMinor: result.calculation.pkrAtAppliedRateMinor, kind: 'incoming', certainty: 'expected', sourceId: invoice.id })
+      }
+    } else if (payout?.expectedBankCreditMinor && payout.expectedBankCreditMinor > 0) {
+      derived.push({ id: `fx-expected:${invoice.id}`, label: `Expected export payout · ${invoice.reference}`, date, amountMinor: payout.expectedBankCreditMinor, kind: 'incoming', certainty: 'expected', sourceId: invoice.id })
+    }
+  }
+  for (const payment of data.importFxPayments ?? []) {
+    if (payment.status === 'planned' && payment.bankDebitMinor && payment.expectedDate && payment.expectedDate >= startDate && payment.expectedDate <= endDate && !linked(payment.id, payment.supplierBillId, payment.purchaseOrderId)) derived.push({ id: `import-fx:${payment.id}`, label: `Foreign supplier remittance · ${payment.reference}`, date: payment.expectedDate, amountMinor: payment.bankDebitMinor, kind: 'outgoing', certainty: 'expected', sourceId: payment.id })
+    if (payment.status === 'paid' && payment.bankDebitMinor && payment.paidAt && payment.paidAt > startDate && payment.paidAt <= endDate) derived.push({ id: `import-fx-paid:${payment.id}`, label: `Paid foreign supplier remittance · ${payment.reference}`, date: payment.paidAt, amountMinor: payment.bankDebitMinor, kind: 'outgoing', certainty: 'actual', sourceId: payment.id })
+    const freightDate = payment.customsFreightDate ?? payment.expectedDate
+    if (payment.customsFreightMinor > 0 && freightDate && freightDate >= startDate && freightDate <= endDate) derived.push({ id: `import-fx-freight:${payment.id}`, label: `Customs / freight · ${payment.reference}`, date: freightDate, amountMinor: payment.customsFreightMinor, kind: 'outgoing', certainty: 'expected', sourceId: payment.id })
+  }
+
+  // Expenses are not added separately because the same payable may already be scheduled.
+  return obligations.concat(derived).sort((a, b) => a.date.localeCompare(b.date) || a.label.localeCompare(b.label))
 }
 
 function applyScenario(events: CashFlowEvent[], overrides?: CashFlowScenarioOverrides): CashFlowEvent[] {

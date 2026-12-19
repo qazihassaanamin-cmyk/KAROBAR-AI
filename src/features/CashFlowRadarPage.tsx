@@ -18,20 +18,22 @@ function CashFlowChart({ forecast, comparison }: { forecast: CashFlowForecast; c
   const min = Math.min(...values)
   const max = Math.max(...values)
   const range = Math.max(max - min, 1)
-  const x = (index: number) => padding.left + index / Math.max(forecast.days.length - 1, 1) * (width - padding.left - padding.right)
+  const last = Math.max(forecast.days.length - 1, 0)
+  const ticks = [...new Set([0, Math.round(last / 3), Math.round(last * 2 / 3), last])]
+  const x = (index: number) => padding.left + index / Math.max(last, 1) * (width - padding.left - padding.right)
   const y = (value: number) => padding.top + (max - value) / range * (height - padding.top - padding.bottom)
   const points = (series: CashFlowForecast) => series.days.map((day, index) => `${x(index)},${y(day.closingMinor)}`).join(' ')
   const zeroY = y(0)
 
   return (
     <div className="cash-chart-wrap">
-      <svg className="cash-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Daily projected closing cash over 30 days">
+      <svg className="cash-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Daily projected closing cash over ${forecast.days.length} days`}>
         <line x1={padding.left} x2={width - padding.right} y1={zeroY} y2={zeroY} className="cash-chart-zero" />
-        {[0, 9, 19, 29].map((index) => <text key={index} x={x(index)} y={height - 8} textAnchor={index === 0 ? 'start' : index === 29 ? 'end' : 'middle'} className="cash-chart-label">{shortDate(forecast.days[index].date)}</text>)}
+        {ticks.map((index) => <text key={index} x={x(index)} y={height - 8} textAnchor={index === 0 ? 'start' : index === last ? 'end' : 'middle'} className="cash-chart-label">{shortDate(forecast.days[index].date)}</text>)}
         {comparison && <polyline points={points(comparison)} className="cash-chart-base" />}
         <polyline points={points(forecast)} className="cash-chart-active" />
         <circle cx={x(0)} cy={y(forecast.openingMinor)} r="4" className="cash-chart-dot" />
-        <circle cx={x(29)} cy={y(forecast.closingMinor)} r="4" className="cash-chart-dot" />
+        <circle cx={x(last)} cy={y(forecast.closingMinor)} r="4" className="cash-chart-dot" />
       </svg>
       <div className="chart-legend"><span><i className="legend-current" />Changed scenario</span>{comparison && <span><i className="legend-base" />Normal scenario</span>}<span className="chart-currency">PKR · closing balance</span></div>
     </div>
@@ -57,6 +59,7 @@ function CashFlowRadarPage() {
   const [compare, setCompare] = useState(true)
   const [bufferInput, setBufferInput] = useState('')
   const [message, setMessage] = useState('')
+  const [horizonDays, setHorizonDays] = useState<30 | 60 | 90>(30)
 
   useEffect(() => {
     let active = true
@@ -72,8 +75,8 @@ function CashFlowRadarPage() {
   }, [])
 
   const startDate = data?.businessProfiles[0]?.snapshotDate
-  const normal = useMemo(() => data ? buildCashFlowForecast(data, { startDate, horizonDays: 30 }) : null, [data, startDate])
-  const changed = useMemo(() => data && overrides ? buildCashFlowForecast(data, { startDate, horizonDays: 30, overrides }) : null, [data, overrides, startDate])
+  const normal = useMemo(() => data ? buildCashFlowForecast(data, { startDate, horizonDays }) : null, [data, startDate, horizonDays])
+  const changed = useMemo(() => data && overrides ? buildCashFlowForecast(data, { startDate, horizonDays, overrides }) : null, [data, overrides, startDate, horizonDays])
 
   if (loading) return <div className="page-content cash-flow-page"><p className="empty-copy">Loading the shared cash records…</p></div>
   if (error) return <div className="page-content cash-flow-page"><div className="data-status" role="alert"><AlertTriangle size={16} />{error}</div></div>
@@ -103,7 +106,7 @@ function CashFlowRadarPage() {
   return (
     <div className="page-content cash-flow-page">
       <div className="page-heading">
-        <div><div className="eyebrow"><span className="eyebrow-line" />30-DAY CASH PLANNING</div><h1>Cash Flow Radar</h1><p className="page-description">See how upcoming payments, receivables and estimated costs could change available cash for {data.businessProfiles[0].name}.</p></div>
+        <div><div className="eyebrow"><span className="eyebrow-line" />{horizonDays}-DAY CASH PLANNING</div><h1>Cash Flow Radar</h1><p className="page-description">See how upcoming payments, receivables and estimated costs could change available cash for {data.businessProfiles[0].name}.</p></div>
         <span className="preview-badge"><span />Forecast · PKR</span>
       </div>
 
@@ -130,13 +133,13 @@ function CashFlowRadarPage() {
 
       <section className="cash-summary" aria-label="Forecast totals">
         <article><span><Wallet size={14} /> Opening balance <i className="certainty actual">Actual</i></span><strong>{money(normal.openingMinor)}</strong><small>Available at {shortDate(startDate!)}</small></article>
-        <article><span><ArrowDownRight size={14} /> Expected incoming <i className="certainty expected">Expected</i></span><strong className="cash-in">{money(normal.incomingMinor)}</strong><small>Scheduled receivables in 30 days</small></article>
-        <article><span><ArrowUpRight size={14} /> Expected outgoing <i className="certainty expected">Expected</i></span><strong className="cash-out">{money(normal.outgoingMinor)}</strong><small>Scheduled future obligations</small></article>
-        <article className={normal.closingMinor < 0 ? 'summary-negative' : ''}><span><CalendarClock size={14} /> Day 30 closing <i className="certainty estimated">Projected</i></span><strong>{money(normal.closingMinor)}</strong><small>Normal scenario · {shortDate(normal.days[29].date)}</small></article>
+        <article><span><ArrowDownRight size={14} /> Expected incoming <i className="certainty expected">Expected</i></span><strong className="cash-in">{money(normal.incomingMinor)}</strong><small>Scheduled and linked receipts in {horizonDays} days</small></article>
+        <article><span><ArrowUpRight size={14} /> Expected outgoing <i className="certainty expected">Expected</i></span><strong className="cash-out">{money(normal.outgoingMinor)}</strong><small>Scheduled and linked obligations</small></article>
+        <article className={normal.closingMinor < 0 ? 'summary-negative' : ''}><span><CalendarClock size={14} /> Day {horizonDays} closing <i className="certainty estimated">Projected</i></span><strong>{money(normal.closingMinor)}</strong><small>Normal scenario · {shortDate(normal.days[horizonDays - 1].date)}</small></article>
       </section>
 
       <section className="cash-panel cash-chart-panel">
-        <div className="cash-panel-heading"><div><span className="section-kicker">DAILY PROJECTED CLOSING</span><h2>30-day cash outlook</h2></div><label className="compare-toggle"><input type="checkbox" checked={compare} onChange={(event) => setCompare(event.target.checked)} /> Compare normal and changed</label></div>
+        <div className="cash-panel-heading"><div><span className="section-kicker">DAILY PROJECTED CLOSING</span><h2>{horizonDays}-day cash outlook</h2></div><div className="cash-panel-heading"><label>Forecast horizon<select value={horizonDays} onChange={(event) => setHorizonDays(Number(event.target.value) as 30 | 60 | 90)}><option value={30}>30 days</option><option value={60}>60 days</option><option value={90}>90 days</option></select></label><label className="compare-toggle"><input type="checkbox" checked={compare} onChange={(event) => setCompare(event.target.checked)} /> Compare normal and changed</label></div></div>
         <CashFlowChart forecast={changed} comparison={compare ? normal : undefined} />
       </section>
 

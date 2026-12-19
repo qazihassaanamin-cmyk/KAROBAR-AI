@@ -2,7 +2,7 @@
 
 Every business event has **one source of truth**. Derived views (Shop Overview, Khata, Profitability Lab, Cash Flow Radar, Karobar Score, Exports) compute from those authoritative records without creating duplicate financial entries.
 
-> **Implementation boundary (2026-12-18):** The flows below document intended rules and selected implemented paths; they do not certify every path as end-to-end working. Purchase receiving/costing, settlement matching, Khata calculations, document review, incoming FX calculations and cash-flow scenarios have reusable domain/repository coverage. Automatic cross-module event propagation, full POS refunds/exchanges, outgoing supplier FX, and the complete Nisa Apparel fixture are not verified or are not implemented. See the status matrix in `docs/ROADMAP.md`.
+> **Implementation boundary (2026-12-19):** The flows below document implemented foundations, not a production release certification. Workstream F adds source-derived cash events, an actual profit bridge, outgoing FX records, and Nisa fixture tests. Browser acceptance and full connected business workflows remain unverified. See `docs/ROADMAP.md`.
 
 ---
 
@@ -31,9 +31,9 @@ Supplier Profile ──▶ Purchase Order (draft/ordered) [NO stock increase]
 
 Purchase returns record the returned variant, location and quantity, reduce on-hand stock, and may create a supplier credit-note adjustment against a linked bill. Bills/payments do not automatically create or settle a Cash Flow Radar obligation. The current purchasing interface records PKR costs; it does not convert foreign supplier amounts.
 
-## 2. FXTRACE and foreign procurement boundary
+## 2. FXTRACE and foreign procurement
 
-FXTRACE currently records incoming foreign-client invoices and Pakistani bank credits. It does not record outgoing supplier remittances or link FX payouts to purchase orders and goods receipts. The purchasing workflow accepts PKR purchase costs and PKR landed-cost allocations only; FX conversion and automatic Cash Flow Radar integration are not implemented. Do not treat any foreign-import example or remittance-to-stock flow from a planning document as a live application capability.
+Incoming foreign export invoices can link to an originating shop order and retain expected PKR payout separately from actual bank credit. Cash Flow Radar includes the dated expected value once and replaces it with the actual credit when recorded. Outgoing `ImportFxPayment` rows retain foreign principal/fees, recorded conversion rates, PKR debit, customs/freight, supplier bill/PO/receipt links, and optional SKU landed-cost allocation. Currency conversion is never implicit. FX purchasing is a new, explicit remittance record; standard PO and landed-cost forms remain PKR-oriented.
 
 For implemented incoming FXTRACE calculations and limits, see the FXTRACE section below and `docs/DATA_DICTIONARY.md`.
 
@@ -95,3 +95,11 @@ For implemented incoming FXTRACE calculations and limits, see the FXTRACE sectio
 2. Expected PKR credit (`PKR 270,000` on 22 Dec) appears **once** in Cash Flow Radar as an expected inflow.
 3. User records benchmark (`PKR 280/USD` → `PKR 273,000` benchmark value; `PKR 3,000` indicative difference). Realized rate remains `unavailable` until bank credit is recorded.
 4. When PKR bank credit arrives (`PKR 270,000`), realized rate computes (`270,000 / 975 = PKR 276.92/USD`), fee total remains separate from FX-rate difference, and the expected cash-flow item is replaced by the actual bank receipt.
+
+## 8. Workstream F source-derived finance views
+
+1. Cash Flow Radar starts with the recorded opening cash and unpaid financial obligations. When no linked obligation exists, it derives customer invoice balance after allocations, supplier bill balance after allocations, courier-reported amount remaining after bank allocations, recurring template occurrences not already generated, and FX payout events. A future matched bank credit appears as `Actual` and reduces the expected courier amount; a historical credit is not added to opening cash again.
+2. The page supports 30/60/90-day horizons. Baseline and in-memory scenario use the same event sources. A linked bill, PO schedule or FX remittance must point to the same economic obligation; no invoice or revenue is treated as received cash without settlement evidence.
+3. Profitability Lab retains the tested weighted contribution and break-even model and adds a separate actual bridge from order lines, linked sale returns, stock cost evidence, explicit fees, expenses and damaged movements. Its cost basis and coverage are shown; unknown handling/payment fees are not assumed. Results can be inspected by parent product, SKU, category and channel.
+4. Outgoing FX edits replace their stable linked cost-history rows. One remittance can link to its supplier bill, PO and receipt; PKR landed-cost shares include converted debit and entered customs/freight, while foreign-currency amounts remain foreign. The current UI supports one optional SKU allocation row per remittance; partial and pooled FX allocations remain a follow-up.
+5. Karobar Score keeps original weights and exposes methodology version `1.0.0`; its evidence and missing-data behavior remain unchanged.

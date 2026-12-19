@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, FlaskConical, RotateCcw, Scale } from 'luc
 import { calculateProfitability, calculateWholeMixIllustration, nextExactMixUnits } from '../domain/profitability'
 import type { ProfitabilityInputs, ProfitabilityProductInput } from '../domain/profitability'
 import { calculateSkuProfitability } from '../domain/skuProfitability'
+import { calculateShopProfitBridge } from '../domain/shopFinanceIntegration'
 import { getAllBusinessData } from '../services/database'
 import type { SharedBusinessData } from '../types/data'
 
@@ -87,6 +88,7 @@ function ProfitabilityLabPage() {
   const baselineResult = useMemo(() => baseline ? calculateProfitability(toCalculation(baseline)) : null, [baseline])
   const scenarioResult = useMemo(() => scenario ? calculateProfitability(toCalculation(scenario)) : null, [scenario])
   const skuResult = useMemo(() => data && data.products.length ? calculateSkuProfitability(data) : null, [data])
+  const actualBridge = useMemo(() => data ? calculateShopProfitBridge(data) : null, [data])
 
   if (loading) return <div className="page-content profitability-page"><p className="empty-copy">Loading shared product and expense records…</p></div>
   if (error) return <div className="page-content profitability-page"><div className="data-status" role="alert"><AlertTriangle size={16} />{error}</div></div>
@@ -105,6 +107,34 @@ function ProfitabilityLabPage() {
       </div>
 
       <section className="profit-source-note"><CheckCircle2 size={15} /><span>Starts with your shared product costs, fixed expenses and saved sales mix. Fee and discount assumptions start at Rs 0 until you enter them. If a COD fee is already included in Other variable, do not enter it again under Payment fee.</span></section>
+
+      {actualBridge && <section className="profit-section" aria-labelledby="actual-bridge-heading">
+        <div className="sales-section-header"><div><span className="section-kicker">RECORDED SHOP PERFORMANCE · PKR</span><h2 id="actual-bridge-heading">Actual sales-to-operating-profit bridge</h2></div><span className="section-aside">Cost coverage {actualBridge.actualCostCoveragePercent === null ? 'unavailable' : `${actualBridge.actualCostCoveragePercent.toFixed(1)}% of sales`}</span></div>
+        <div className="responsive-table"><table><thead><tr><th>Bridge item</th><th>Recorded amount</th><th>Basis</th></tr></thead><tbody>
+          {[
+            ['Gross merchandise sales', actualBridge.grossSalesMinor, 'Order lines'],
+            ['Discounts', -actualBridge.discountsMinor, 'Recorded line and order discounts'],
+            ['Returns / refunds', -actualBridge.returnsMinor, 'Linked sale returns'],
+            ['Net sales', actualBridge.netSalesMinor, 'Gross less discounts and refunds'],
+            ['COGS', -actualBridge.cogsMinor, 'Sale-time/dated cost when available'],
+            ['Gross profit', actualBridge.grossProfitMinor, 'Net sales less COGS'],
+            ['Packaging', -actualBridge.packagingMinor, 'Recorded SKU packaging cost'],
+            ['Courier fees', -actualBridge.courierFeesMinor, 'Explicit actual courier fees and categorized courier spend'],
+            ['Payment processing fees', -actualBridge.paymentFeesMinor, 'Categorized recorded expense; no inferred rate'],
+            ['Other variable costs', -actualBridge.otherVariableMinor, 'Recorded SKU-level variable cost'],
+            ['Return handling', -actualBridge.returnHandlingMinor, 'Not separately recorded'],
+            ['Damaged-stock write-off', -actualBridge.damagedWriteOffMinor, 'Damaged returned units at recorded cost'],
+            ['Contribution', actualBridge.contributionMinor, 'Net sales less recorded variable costs'],
+            ['Fixed operating costs', -actualBridge.fixedCostsMinor, 'PKR fixed-expense records'],
+            ['Operating profit', actualBridge.operatingProfitMinor, 'Contribution less fixed costs and write-offs'],
+          ].map(([label, amount, basis]) => <tr key={String(label)}><td>{label}</td><td className={Number(amount) < 0 ? 'cash-out' : ''}>{money(Number(amount))}</td><td>{basis}</td></tr>)}
+        </tbody></table></div>
+        <div className="profit-lower-grid"><div><h3>By parent product</h3><div className="responsive-table"><table><thead><tr><th>Product</th><th>Net sales</th><th>COGS</th><th>Contribution</th><th>Cost basis</th></tr></thead><tbody>{actualBridge.byParentProduct.map((row) => <tr key={row.id}><td>{row.label}</td><td>{money(row.netSalesMinor)}</td><td>{money(row.cogsMinor)}</td><td>{money(row.contributionMinor)}</td><td>{row.costBasis}</td></tr>)}</tbody></table></div></div>
+          <div><h3>By SKU</h3><div className="responsive-table"><table><thead><tr><th>SKU</th><th>Net sales</th><th>COGS</th><th>Contribution</th><th>Cost basis</th></tr></thead><tbody>{actualBridge.bySku.map((row) => <tr key={row.id}><td>{row.label}</td><td>{money(row.netSalesMinor)}</td><td>{money(row.cogsMinor)}</td><td>{money(row.contributionMinor)}</td><td>{row.costBasis}</td></tr>)}</tbody></table></div></div>
+          <div><h3>By category</h3><div className="responsive-table"><table><thead><tr><th>Category</th><th>Net sales</th><th>Contribution</th></tr></thead><tbody>{actualBridge.byCategory.map((row) => <tr key={row.id}><td>{row.label}</td><td>{money(row.netSalesMinor)}</td><td>{money(row.contributionMinor)}</td></tr>)}</tbody></table></div></div>
+          <div><h3>By channel</h3><div className="responsive-table"><table><thead><tr><th>Channel</th><th>Net sales</th><th>Contribution</th></tr></thead><tbody>{actualBridge.byChannel.map((row) => <tr key={row.id}><td>{row.label}</td><td>{money(row.netSalesMinor)}</td><td>{money(row.contributionMinor)}</td></tr>)}</tbody></table></div></div></div>
+        <ul className="profit-footnote">{actualBridge.caveats.map((note) => <li key={note}>{note}</li>)}</ul>
+      </section>}
 
       <section className="profit-section" aria-labelledby="product-inputs-heading">
         <div className="sales-section-header"><div><span className="section-kicker">PRODUCT INPUTS</span><h2 id="product-inputs-heading">Price, variable costs and sales mix</h2></div><button className="secondary-button" type="button" onClick={reset}><RotateCcw size={13} /> Reset to demo</button></div>

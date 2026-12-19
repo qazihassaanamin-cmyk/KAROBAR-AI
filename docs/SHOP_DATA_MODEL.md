@@ -1,16 +1,16 @@
 # KAROBAR IQ — Shop Data Model & Migration Plan
 
-**Database:** IndexedDB `karobar-iq` (schema version `8`; see `STORE_NAMES` in `src/services/database.ts` for the authoritative business-store list. The internal `migrationBackups` store is intentionally excluded from business snapshot replacement and JSON exports.)
+**Database:** IndexedDB `karobar-iq` (schema version `10`; see `STORE_NAMES` in `src/services/database.ts` for the authoritative business-store list. The internal `migrationBackups` store is intentionally excluded from business snapshot replacement and JSON exports.)
 **Validation:** Zod schemas in `src/services/backup.ts` (`BACKUP_FORMAT = 'karobar-iq-backup'`).
 **Money & Currency:** Integer minor units (`*Minor`, e.g., PKR paisa, USD/EUR/GBP/AED cents) with explicit currency codes. Never sum across currencies without an explicit user-recorded conversion rate.
 
 ---
 
-## Source-verified implementation boundary (2026-12-18)
+## Source-verified implementation boundary (2026-12-19)
 
-The persisted entities listed below describe the current local, single-business snapshot. A typed or planned entity is not evidence that its UI workflow or cross-module posting is complete. There are no persisted `StockCount`/`StockTransfer` workflows, customer/product segment snapshots, outgoing import-FX records, unified `AuditEvent` store, cloud workspace/member model, or conversation-thread records. POS session attribution uses the current cash-drawer/session model; do not infer staff management or full shift accounting from the types alone. Purchase values and landed-cost entry are currently PKR-only.
+The persisted entities listed below describe the current local, single-business snapshot. A typed or planned entity is not evidence that its UI workflow or cross-module posting is complete. There are no persisted `StockCount`/`StockTransfer` workflows, customer/product segment snapshots, unified `AuditEvent` store, cloud workspace/member model, or conversation-thread records. POS session attribution uses the current cash-drawer/session model; do not infer staff management or full shift accounting from the types alone. Standard purchase-order and landed-cost forms remain PKR-only; outgoing FX remittances are recorded separately by Workstream F.
 
-Current automated validation after the retail-model changes: `npm test` passed (209 Vitest tests plus 8 Node Copilot tests) and `npm run lint` passed on 2026-12-18. `npm run build` remains blocked by 20 TypeScript errors in `src/tests/posRepository.test.ts` (outside the files changed for this retail task); browser and deployed checks remain unverified. See `docs/ROADMAP.md` for the broader audit status.
+Current automated validation: `npm test` passed (228 Vitest tests plus 8 Node Copilot tests), `npm run build` passed, and `npm run lint` passed on 2026-12-19. The build reports a large-chunk warning and an ineffective dynamic import in the catalogue page; browser and deployed checks remain unverified. See `docs/ROADMAP.md` for the broader audit status.
 
 ## 1. Persisted Entities (Implemented in `src/types/data.ts`)
 
@@ -22,6 +22,7 @@ Currently persisted in `SharedBusinessData`:
 - **Reconciliation & Couriers:** `courierSettlementLines`, `settlementBatches`, `bankTransactions`, `bankAllocations`, `reconciliationIssues`, `courierPartners`, `courierRateCards`, `matchAuditLog`.
 - **Khata & Cash Flow:** `suppliers`, `supplierBills`, `paymentAllocations`, `ledgerAdjustments`, `recurringObligations`, `expenses`, `financialObligations`, `cashFlowScenarios`, `profitabilityPlans`.
 - **FXTRACE:** `exportInvoices`, `fxPayouts`, `fxPayoutAllocations`, `prcRecords`, `evidenceDocuments`.
+- **Workstream F FXTRACE:** `importFxPayments` stores outgoing supplier remittances and references to bills, POs, receipts, and SKU cost allocations. The version-10 migration creates this store empty; backup format v2 accepts the field optionally and normalizes older backups to `[]`.
 - **Documents & Imports:** `sourceDocuments`, `documentBlobs`, `importBatches`.
 
 ---
@@ -66,13 +67,13 @@ Currently persisted in `SharedBusinessData`:
 
 ---
 
-## 3. Implemented IndexedDB Migration (Workstream C)
+## 3. Implemented IndexedDB Migration (Workstreams C/D/F)
 
-- `DATABASE_VERSION` is `9`; JSON backup format remains version `2` and accepts Workstream C/D arrays as optional fields for backward compatibility. The version-9 upgrade preserves existing stores in `migrationBackups` before syncing migrated order/invoice links and Workstream D stores (`orderTenders`, `cashDrawerSessions`, `saleReturns`).
+- `DATABASE_VERSION` is `10`; JSON backup format remains version `2` and accepts newer Workstream C/D/F arrays as optional fields for backward compatibility. The version-10 upgrade creates `importFxPayments` while preserving existing stores in `migrationBackups`; catalogue and Workstream D migrations continue to run as before.
 - When upgrading any existing database, the version-change transaction first captures all existing business stores in the internal `migrationBackups` store under a source/target schema-version key. The snapshot contains records as they existed before schema changes and is committed atomically with the upgrade. A failed upgrade aborts the transaction, so neither the backup nor partial schema/data changes are committed; the original database version and records remain available for retry or recovery.
 - Upgrades from pre-version-8 databases create any missing stores inside that same transaction, read and validate the snapshot, then run the idempotent catalogue migration before writing variant/location and historical-link records. Schema v7 upgrades are backed up before migration validation runs.
 - Each legacy product retains its original ID and historical fields. The migration adds a deterministic default variant and location balance, preserves stock/cost values, and backfills existing order items, invoice lines, stock movements and cost history with variant references.
 - SKU uniqueness is enforced case-insensitively on new and edited variants. Existing duplicate SKUs are reported for manual correction rather than silently rewritten; ambiguous SKUs cannot be targeted by bulk edits. Barcodes remain separate optional identifiers and duplicate barcode values are reported. CSV bulk edit updates existing variants only; parent metadata editing, exact barcode lookup, and printable SKU labels are also available in the catalogue UI.
 - Migration rollback, v6/v7/v8 backup preservation, legacy history-link preservation, bulk-edit validation, and legacy-backup normalization are covered by `src/tests/retailCatalogue.test.ts`;
   POS atomic retry/idempotency, channel attribution, drawer variance and return idempotency are covered by `src/tests/posRepository.test.ts`.
-- Current purchasing and landed-cost inputs are PKR-only. Foreign supplier remittance, automatic FX-to-purchase links, cycle counts/transfers and approval flows remain future work; supported foreign currencies in the general backup schema do not imply those purchasing workflows exist.
+- Standard purchase and landed-cost forms remain PKR-only; Workstream F adds explicit outgoing remittance records without changing those validators. FXTRACE writes PKR converted debit and optional landed-cost history links only from rates supplied by the user. SKU cost-history rows use stable remittance/variant keys; replacing a remittance removes/replaces only its own rows. The outgoing UI currently offers a single optional SKU allocation row per remittance; full multi-line partial/pooled allocation remains a follow-up.

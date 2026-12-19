@@ -237,6 +237,7 @@ export interface OrderTender {
   method: TenderMethod
   amountMinor: number
   reference?: string
+  expectedSettlementDate?: string
   cashDrawerSessionId?: string
   createdAt: string
 }
@@ -585,7 +586,7 @@ export interface BankAllocation {
 export interface Expense {
   id: string
   date: string
-  category: 'rent' | 'salaries' | 'utilities' | 'supplier' | 'other_fixed' | 'other'
+  category: 'rent' | 'salaries' | 'utilities' | 'supplier' | 'other_fixed' | 'other' | 'courier_fee' | 'payment_fee' | 'return_handling' | 'advertising'
   description: string
   amountMinor: number
   currency: 'PKR'
@@ -620,6 +621,7 @@ export interface FinancialObligation {
 export interface ExportInvoice {
   id: string
   reference: string
+  exportOrderId?: string
   invoiceCurrency: ForeignCurrencyCode
   invoiceAmountMinor: number
   invoiceDate: string
@@ -647,6 +649,7 @@ export interface ExportInvoice {
 export interface FXPayout {
   id: string
   exportInvoiceId: string
+  expectedBankCreditMinor?: number
   bankCreditMinor?: number
   bankCreditCurrency: 'PKR'
   receivedAt?: string
@@ -666,6 +669,34 @@ export interface FXPayout {
   /** Set when this payout funds multiple invoices; the allocations hold the split. */
   isPooledPayout?: boolean
   provenance: 'demo' | 'manual' | 'imported'
+}
+
+/** Outgoing foreign supplier remittance, kept distinct from its PKR bank debit and landed-cost allocation. */
+export interface ImportFxPayment {
+  id: string
+  reference: string
+  supplierId?: string
+  supplierBillId?: string
+  purchaseOrderId?: string
+  goodsReceiptId?: string
+  currency: ForeignCurrencyCode
+  principalMinor: number
+  foreignFeesMinor: number
+  principalRateMinorPerUnit?: number
+  feeRateMinorPerUnit?: number
+  bankDebitMinor?: number
+  customsFreightMinor: number
+  customsFreightDate?: string
+  transferDate: string
+  expectedDate?: string
+  paidAt?: string
+  status: 'planned' | 'paid'
+  bankReference?: string
+  /** Receipt/SKU allocation in PKR minor units; shares should sum to landed batch amount. */
+  skuAllocations: Array<{ variantId: string; quantity: number; landedCostMinor: number }>
+  provenance: RecordProvenance
+  createdAt: string
+  updatedAt: string
 }
 
 /** Allocates part of a (possibly pooled) FX payout's PKR bank credit to a specific invoice. */
@@ -930,6 +961,7 @@ export interface SharedBusinessData {
   financialObligations: FinancialObligation[]
   exportInvoices: ExportInvoice[]
   fxPayouts: FXPayout[]
+  importFxPayments?: ImportFxPayment[]
   fxPayoutAllocations: FxPayoutAllocation[]
   prcRecords: PRCRecord[]
   evidenceDocuments: EvidenceDocument[]

@@ -150,7 +150,7 @@ export interface PostSaleInput {
   }>
   discountMinor: number
   shippingMinor: number
-  tenders: Array<{ method: string; amountMinor: number; reference?: string }>
+  tenders: Array<{ method: string; amountMinor: number; reference?: string; expectedSettlementDate?: string }>
   notes?: string
   idempotencyKey?: string
   cashDrawerSessionId?: string
@@ -299,6 +299,7 @@ export async function postSaleAtomic(input: PostSaleInput): Promise<{
         method: tender.method as TenderMethod,
         amountMinor: tender.amountMinor,
         reference: tender.reference,
+        expectedSettlementDate: tender.expectedSettlementDate,
         cashDrawerSessionId: input.cashDrawerSessionId,
         createdAt: timestamp,
       }

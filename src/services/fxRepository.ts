@@ -5,6 +5,7 @@ import { getAllBusinessData, replaceAllBusinessData } from './database'
 export interface FxRecordDraft {
   id?: string
   invoiceNumber: string
+  exportOrderId?: string
   invoiceDate: string
   clientName: string
   invoiceCurrency: string
@@ -17,6 +18,7 @@ export interface FxRecordDraft {
   otherFeeMinor?: number
   appliedExchangeRateMinorPerUnit?: number | null
   payoutDate: string
+  expectedBankCreditMinor?: number | null
   bankCreditMinor: number | null
   bankCreditDate: string
   benchmarkRateMinorPerUnit: number | null
@@ -110,6 +112,7 @@ export async function saveFxRecord(draft: FxRecordDraft): Promise<SharedBusiness
   const invoice: ExportInvoice = {
     id: invoiceId,
     reference: invoiceNumber,
+    ...(draft.exportOrderId ? { exportOrderId: draft.exportOrderId } : {}),
     invoiceCurrency: draft.invoiceCurrency,
     invoiceAmountMinor: draft.invoiceAmountMinor,
     invoiceDate: draft.invoiceDate,
@@ -136,6 +139,7 @@ export async function saveFxRecord(draft: FxRecordDraft): Promise<SharedBusiness
     id: payout?.id ?? createId('fx-payout'),
     exportInvoiceId: invoiceId,
     bankCreditCurrency: 'PKR',
+    ...(typeof draft.expectedBankCreditMinor === 'number' ? { expectedBankCreditMinor: draft.expectedBankCreditMinor } : {}),
     ...(draft.bankCreditMinor !== null ? { bankCreditMinor: draft.bankCreditMinor, receivedAt: bankCreditDate } : {}),
     ...(draft.benchmarkRateMinorPerUnit !== null ? { benchmarkRateMinorPerUnit: draft.benchmarkRateMinorPerUnit } : {}),
     ...(benchmarkRateDate ? { benchmarkRateDate } : {}),

@@ -5,14 +5,14 @@ import type { SharedBusinessData } from '../types/data'
 import { validateSharedBusinessData } from './backup'
 
 export const DATABASE_NAME = 'karobar-iq'
-export const DATABASE_VERSION = 9
+export const DATABASE_VERSION = 10
 export const BUSINESS_DATA_UPDATED_EVENT = 'karobar-business-data-updated'
 
 export const STORE_NAMES = [
   'businessProfiles', 'customers', 'products', 'productCostHistory', 'stockMovements',
   'orders', 'orderItems', 'invoices', 'invoiceLines', 'paymentRecords',
   'courierSettlementLines', 'settlementBatches', 'bankTransactions', 'bankAllocations',
-  'expenses', 'financialObligations', 'exportInvoices', 'fxPayouts', 'fxPayoutAllocations', 'prcRecords',
+  'expenses', 'financialObligations', 'exportInvoices', 'fxPayouts', 'importFxPayments', 'fxPayoutAllocations', 'prcRecords',
   'evidenceDocuments', 'importBatches', 'reconciliationIssues', 'profitabilityPlans', 'cashFlowScenarios',
   'courierPartners', 'courierRateCards', 'matchAuditLog',
   'sourceDocuments', 'documentBlobs',
@@ -53,6 +53,7 @@ interface KarobarDB extends DBSchema {
   financialObligations: { key: string; value: unknown }
   exportInvoices: { key: string; value: unknown }
   fxPayouts: { key: string; value: unknown }
+  importFxPayments: { key: string; value: unknown }
   fxPayoutAllocations: { key: string; value: unknown }
   prcRecords: { key: string; value: unknown }
   evidenceDocuments: { key: string; value: unknown }

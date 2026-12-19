@@ -56,7 +56,7 @@ export default function POSPage() {
   const [customerName, setCustomerName] = useState('')
   const [notes, setNotes] = useState('')
 
-  const [tenders, setTenders] = useState<Array<{ method: TenderMethod; amountMinor: number; reference: string }>>([])
+  const [tenders, setTenders] = useState<Array<{ method: TenderMethod; amountMinor: number; reference: string; expectedSettlementDate?: string }>>([])
   const [editingTenderIndex, setEditingTenderIndex] = useState<number | null>(null)
 
   const [cashDrawer, setCashDrawer] = useState<{ open: boolean; sessionId?: string; openingCashMinor?: number }>({ open: false })
@@ -252,7 +252,7 @@ export default function POSPage() {
         })),
         discountMinor,
         shippingMinor: 0,
-        tenders: tenders.map((t) => ({ method: t.method, amountMinor: t.amountMinor, reference: t.reference })),
+        tenders: tenders.map((t) => ({ method: t.method, amountMinor: t.amountMinor, reference: t.reference, expectedSettlementDate: t.expectedSettlementDate })),
         notes,
         idempotencyKey: idempotencyKeyRef.current,
         cashDrawerSessionId: cashDrawer.sessionId,
@@ -508,6 +508,10 @@ export default function POSPage() {
                   const tender = tenders[editingTenderIndex]
                   if (tender) setTenders(tenders.map((t, i) => i === editingTenderIndex ? { ...t, reference: event.target.value } : t))
                 }} placeholder="Ref / slip no." />
+                {['card', 'bank_transfer', 'mobile_wallet'].includes(tenders[editingTenderIndex]?.method ?? '') && <input aria-label="Expected settlement date" type="date" value={tenders[editingTenderIndex]?.expectedSettlementDate ?? ''} onChange={(event) => {
+                  const index = editingTenderIndex
+                  setTenders((current) => current.map((tender, i) => i === index ? { ...tender, expectedSettlementDate: event.target.value || undefined } : tender))
+                }} />}
                 <button type="button" className="button-outline" onClick={() => { const tender = tenders[editingTenderIndex!]; if (tender) updateTender(editingTenderIndex!, tender.amountMinor, tender.reference) }}>Done</button>
                 <button type="button" className="button-outline" onClick={() => setEditingTenderIndex(null)}>Cancel</button>
               </div>

@@ -72,6 +72,8 @@ export default function KarobarScorePage() {
         </div>
       </section>
 
+      <p className="readiness-method-version">Methodology version {result.methodologyVersion} · weights remain unchanged from the documented baseline.</p>
+
       <div className="readiness-disclaimer"><ShieldAlert size={16} /><p><strong>This is not an official credit score.</strong> It does not measure creditworthiness, predict loan eligibility, or promise business performance. It summarizes only the records currently saved here; demo records are fictional and locally entered data is not independently verified.</p></div>
 
       <section className="readiness-highlights" aria-label="Positive factors and areas to improve">

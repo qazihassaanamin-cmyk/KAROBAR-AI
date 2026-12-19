@@ -1,0 +1,161 @@
+import 'fake-indexeddb/auto'
+import { describe, expect, it } from 'vitest'
+import { createDemoBusinessData } from '../data/demoData'
+import { buildCashFlowForecast } from '../domain/cashFlow'
+import { calculateReadinessScore } from '../domain/readinessScore'
+import { calculateShopProfitBridge, KAROBAR_SCORE_METHOD_VERSION } from '../domain/shopFinanceIntegration'
+import { getAllBusinessData, replaceAllBusinessData } from '../services/database'
+import { saveImportFxPayment } from '../services/importFxRepository'
+import type { SharedBusinessData } from '../types/data'
+
+const r = (amount: number) => Math.round(amount * 100)
+const timestamp = '2026-12-15T12:00:00.000Z'
+
+function nisaFixture(): SharedBusinessData {
+  const data = createDemoBusinessData()
+  data.businessProfiles = [{ ...data.businessProfiles[0], id: 'nisa-fixture', name: 'Nisa Apparel & Lifestyle', snapshotDate: '2026-12-15' }]
+  const products = [
+    { id: 'shirt', sku: 'CS-BLK-M', name: 'Classic Cotton Shirt', price: 2500, cost: 1250, pack: 80, qty: 56, discount: 3000, refund: 2500, category: 'Apparel' },
+    { id: 'chino', sku: 'TR-NVY-32', name: 'Everyday Chino', price: 3500, cost: 1850, pack: 90, qty: 25, discount: 2500, refund: 0, category: 'Apparel' },
+    { id: 'jacket', sku: 'JK-BLK-M', name: 'Winter Jacket', price: 6000, cost: 3158, pack: 120, qty: 15, discount: 3000, refund: 0, category: 'Outerwear' },
+  ]
+  data.products = products.map((item) => ({ id: item.id, sku: item.sku, name: item.name, currency: 'PKR', sellingPriceMinor: r(item.price), purchaseCostMinor: r(item.cost), packagingCostMinor: r(item.pack), deliveryCostMinor: 0, otherVariableCostMinor: 0, totalVariableCostMinor: r(item.cost + item.pack), openingStock: 0, physicalStock: 0, reservedStock: 0, reorderLevel: 0, active: true, category: item.category, provenance: 'manual', updatedAt: timestamp }))
+  data.productVariants = []
+  data.stockBalances = []
+  data.orders = products.map((item, index) => ({ id: `nisa-order-${item.id}`, channel: (['pos', 'instagram', 'cod'] as const)[index], orderDate: '2026-12-10', status: 'confirmed', paymentMethod: index === 0 ? 'cash' : 'mixed', fulfilmentStatus: 'dispatched', currency: 'PKR', discountMinor: 0, shippingMinor: 0, grossTotalMinor: r(item.price * item.qty - item.discount), tenderTotalMinor: 0, changeDueMinor: 0, expectedCourierFeeMinor: 0, expectedNetSettlementMinor: 0, provenance: 'manual', createdAt: timestamp, updatedAt: timestamp }))
+  data.orderItems = products.map((item) => ({ id: `nisa-line-${item.id}`, orderId: `nisa-order-${item.id}`, productId: item.id, sku: item.sku, quantity: item.qty, unitPriceMinor: r(item.price), discountMinor: r(item.discount), lineTotalMinor: r(item.price * item.qty - item.discount) }))
+  data.stockMovements = products.map((item) => ({ id: `nisa-dispatch-${item.id}`, productId: item.id, quantity: item.qty, unitCostMinor: r(item.cost), kind: 'dispatch', sourceKey: `order:nisa-order-${item.id}:item:nisa-line-${item.id}:dispatch`, occurredAt: timestamp, note: 'Nisa test fixture dispatch', provenance: 'manual' }))
+  data.saleReturns = [{ id: 'nisa-shirt-return', originalOrderId: 'nisa-order-shirt', originalOrderItemId: 'nisa-line-shirt', variantId: 'shirt', locationId: 'location', quantity: 1, reason: 'Acceptance return', status: 'refunded', inspectionResult: 'sellable', refundAmountMinor: r(2500), refundMethod: 'cash', createdAt: timestamp }]
+  data.courierSettlementLines = [{ id: 'nisa-courier', courierName: 'Nisa courier', orderId: 'nisa-order-jacket', expectedNetMinor: r(24800), reportedNetMinor: r(24600), actualCourierFeeMinor: r(1400), currency: 'PKR', settlementDate: '2026-12-15', status: 'reported' }]
+  data.expenses = [
+    { id: 'nisa-pack-courier', date: '2026-12-15', category: 'courier_fee', description: 'Other channel courier cost', amountMinor: r(5300), currency: 'PKR', status: 'paid', provenance: 'manual' },
+    { id: 'nisa-payment-fee', date: '2026-12-15', category: 'payment_fee', description: 'Processing fees', amountMinor: r(1850), currency: 'PKR', status: 'paid', provenance: 'manual' },
+    { id: 'nisa-return-handling', date: '2026-12-15', category: 'return_handling', description: 'Return handling', amountMinor: r(350), currency: 'PKR', status: 'paid', provenance: 'manual' },
+    ...([['rent', 30000], ['salaries', 45000], ['utilities', 10000], ['advertising', 15000]] as const).map(([category, amount]) => ({ id: `nisa-${category}`, date: '2026-12-15', category, description: category, amountMinor: r(amount), currency: 'PKR' as const, status: 'paid' as const, provenance: 'manual' as const })),
+  ]
+  data.financialObligations = [{ id: 'opening-cash', name: 'Opening cash', amountMinor: r(450000), currency: 'PKR', dueDate: '2026-12-15', kind: 'other_receivable', status: 'received', certainty: 'actual' }]
+  data.supplierBills = []
+  data.paymentAllocations = []
+  data.recurringObligations = []
+  data.exportInvoices = []
+  data.fxPayouts = []
+  data.importFxPayments = []
+  data.bankTransactions = []
+  data.bankAllocations = []
+  data.invoices = []
+  data.orderTenders = []
+  data.stockMovements = [...data.stockMovements, { id: 'nisa-damaged-writeoff', productId: 'shirt', quantity: 2, unitCostMinor: r(1250), kind: 'adjustment', sourceKey: 'nisa-damaged', occurredAt: timestamp, note: 'Damaged/write-off acceptance amount', provenance: 'manual' }]
+  return data
+}
+
+describe('Workstream F shop-finance integration', () => {
+  it('reconciles the extensive Nisa actual profit bridge without modifying demo data', () => {
+    const data = nisaFixture()
+    const bridge = calculateShopProfitBridge(data, { startDate: '2026-12-01', endDate: '2026-12-15' })
+    expect(bridge).toMatchObject({
+      grossSalesMinor: r(317500), discountsMinor: r(8500), returnsMinor: r(2500), netSalesMinor: r(306500),
+      cogsMinor: r(162370), grossProfitMinor: r(144130), packagingMinor: r(8530),
+      courierPaymentFeesMinor: r(8550), returnHandlingMinor: r(350), contributionMinor: r(126700),
+      fixedCostsMinor: r(100000), damagedWriteOffMinor: r(2500), operatingProfitMinor: r(24200),
+    })
+    expect(bridge.actualCostCoveragePercent).toBe(100)
+    expect(data.businessProfiles[0].name).toBe('Nisa Apparel & Lifestyle')
+    expect(bridge.byParentProduct.find((row) => row.id === 'shirt')?.netSalesMinor).toBe(r(134500))
+  })
+
+  it('replaces an expected courier event with the matched actual future bank credit', () => {
+    const data = createDemoBusinessData()
+    data.businessProfiles[0].snapshotDate = '2026-12-15'
+    data.orders[0].id = 'O-FUTURE'
+    data.courierSettlementLines = [{ id: 'courier-future', courierName: 'Courier', orderId: 'O-FUTURE', expectedNetMinor: r(1000), reportedNetMinor: r(1000), currency: 'PKR', settlementDate: '2026-12-18', status: 'reported' }]
+    data.orders = [{ ...data.orders[0], expectedNetSettlementMinor: r(1000) }]
+    data.bankTransactions = [{ id: 'bank-future', bankReference: 'BANK-FUTURE', postedAt: '2026-12-18', amountMinor: r(1000), currency: 'PKR', direction: 'credit', provenance: 'manual' }]
+    data.bankAllocations = [{ id: 'alloc-future', bankTransactionId: 'bank-future', courierSettlementLineId: 'courier-future', orderId: 'O-FUTURE', allocatedMinor: r(1000), currency: 'PKR', allocationType: 'manual' }]
+    data.financialObligations.push({ id: 'courier-obligation', name: 'Courier expected payout', amountMinor: r(1000), currency: 'PKR', dueDate: '2026-12-18', kind: 'other_receivable', status: 'planned', certainty: 'expected', sourceKey: 'courier-future' })
+    const forecast = buildCashFlowForecast(data, { startDate: '2026-12-15', horizonDays: 30 })
+    expect(forecast.events.filter((event) => event.date === '2026-12-18' && event.kind === 'incoming')).toHaveLength(1)
+    expect(forecast.events.find((event) => event.sourceId === 'bank-future')).toMatchObject({ certainty: 'actual', amountMinor: r(1000) })
+  })
+
+  it('matches the Nisa cash baseline and FX-delay stress scenario', () => {
+    const data = nisaFixture()
+    const exportId = 'nisa-export'
+    const remittanceId = 'nisa-remittance'
+    data.courierSettlementLines = [{ id: 'nisa-pending-courier', courierName: 'Courier', orderId: 'nisa-order-jacket', expectedNetMinor: r(250), reportedNetMinor: r(250), currency: 'PKR', settlementDate: '2026-12-16', status: 'reported' }]
+    data.exportInvoices = [{ id: exportId, reference: 'EX-204', invoiceCurrency: 'USD', invoiceAmountMinor: 97500, invoiceDate: '2026-12-10', provider: 'Provider', providerFeeMinor: 0, netPayoutMinor: 97500, netPayoutCurrency: 'USD', payoutDate: '2026-12-22', provenance: 'manual' }]
+    data.fxPayouts = [{ id: 'nisa-fx-payout', exportInvoiceId: exportId, expectedBankCreditMinor: r(270000), bankCreditCurrency: 'PKR', provenance: 'manual' }]
+    data.importFxPayments = [{ id: remittanceId, reference: 'GOT-500', currency: 'USD', principalMinor: 50000, foreignFeesMinor: 500, bankDebitMinor: r(142900), customsFreightMinor: r(15000), transferDate: '2027-01-03', expectedDate: '2027-01-03', customsFreightDate: '2027-01-05', status: 'planned', skuAllocations: [], provenance: 'manual', createdAt: timestamp, updatedAt: timestamp }]
+    data.financialObligations.push(
+      { id: 'nisa-opening-receivable', name: 'Ayesha Boutique receivable', amountMinor: r(25000), currency: 'PKR', dueDate: '2026-12-18', kind: 'other_receivable', status: 'planned', certainty: 'expected' },
+      { id: 'nisa-export-obligation', name: 'EX-204 payout', amountMinor: r(270000), currency: 'PKR', dueDate: '2026-12-22', kind: 'other_receivable', status: 'planned', certainty: 'expected', sourceKey: exportId },
+      { id: 'nisa-supplier-payable', name: 'Bismillah Textiles payable', amountMinor: r(45000), currency: 'PKR', dueDate: '2026-12-19', kind: 'supplier', status: 'planned', certainty: 'expected' },
+      { id: 'nisa-salaries', name: 'Salaries', amountMinor: r(35000), currency: 'PKR', dueDate: '2026-12-20', kind: 'salary', status: 'planned', certainty: 'expected' },
+      { id: 'nisa-rent', name: 'Rent', amountMinor: r(30000), currency: 'PKR', dueDate: '2026-12-22', kind: 'rent', status: 'planned', certainty: 'expected' },
+      { id: 'nisa-utilities', name: 'Utilities and internet', amountMinor: r(10000), currency: 'PKR', dueDate: '2026-12-25', kind: 'utility', status: 'planned', certainty: 'expected' },
+      { id: 'nisa-marketing', name: 'Marketing', amountMinor: r(15000), currency: 'PKR', dueDate: '2026-12-28', kind: 'other_payable', status: 'planned', certainty: 'expected' },
+      { id: 'nisa-stock-deposit', name: 'New stock deposit', amountMinor: r(20000), currency: 'PKR', dueDate: '2026-12-30', kind: 'supplier', status: 'planned', certainty: 'expected' },
+      { id: 'nisa-remittance-obligation', name: 'GOT-500 remittance', amountMinor: r(142900), currency: 'PKR', dueDate: '2027-01-03', kind: 'supplier', status: 'planned', certainty: 'expected', sourceKey: remittanceId },
+    )
+    const baseline = buildCashFlowForecast(data, { startDate: '2026-12-15', horizonDays: 90, lowBalanceThresholdMinor: r(200000) })
+    const stress = buildCashFlowForecast(data, {
+      startDate: '2026-12-15', horizonDays: 90, lowBalanceThresholdMinor: r(200000),
+      overrides: { obligationId: 'nisa-export-obligation', delayDays: 100, expenseAmountMinor: r(30000), expenseDate: '2026-12-22' },
+    })
+    expect(baseline.closingMinor).toBe(r(432350))
+    expect(stress.closingMinor).toBe(r(132350))
+    expect(stress.firstLowBalanceDate).toBe('2027-01-03')
+  })
+
+  it('uses the POS tender expected settlement date and replaces an expected export payout with actual credit', () => {
+    const data = createDemoBusinessData()
+    data.businessProfiles[0].snapshotDate = '2026-12-15'
+    data.orders[0] = { ...data.orders[0], id: 'POS-FUTURE' }
+    data.orderTenders = [{ id: 'pos-card', orderId: 'POS-FUTURE', method: 'card', amountMinor: r(10000), reference: 'SLIP-1', expectedSettlementDate: '2026-12-18', createdAt: timestamp }]
+    data.exportInvoices = [{ id: 'export-future', reference: 'EX-FUTURE', invoiceCurrency: 'USD', invoiceAmountMinor: 100000, invoiceDate: '2026-12-15', provider: 'Provider', providerFeeMinor: 2500, netPayoutMinor: 97500, netPayoutCurrency: 'USD', payoutDate: '2026-12-19', provenance: 'manual' }]
+    data.fxPayouts = [{ id: 'payout-future', exportInvoiceId: 'export-future', expectedBankCreditMinor: r(270000), bankCreditCurrency: 'PKR', provenance: 'manual' }]
+    data.financialObligations.push({ id: 'fx-obligation-future', name: 'Expected export payout', amountMinor: r(270000), currency: 'PKR', dueDate: '2026-12-19', kind: 'other_receivable', status: 'planned', certainty: 'expected', sourceKey: 'export-future' })
+    let forecast = buildCashFlowForecast(data, { startDate: '2026-12-15', horizonDays: 30 })
+    expect(forecast.events.find((event) => event.sourceId === 'pos-card')).toMatchObject({ date: '2026-12-18', certainty: 'expected', amountMinor: r(10000) })
+    expect(forecast.events.find((event) => event.sourceId === 'fx-obligation-future')).toMatchObject({ date: '2026-12-19', certainty: 'expected', amountMinor: r(270000) })
+    data.fxPayouts[0] = { ...data.fxPayouts[0], bankCreditMinor: r(270000), receivedAt: '2026-12-19' }
+    forecast = buildCashFlowForecast(data, { startDate: '2026-12-15', horizonDays: 30 })
+    expect(forecast.events.filter((event) => event.sourceId === 'export-future' || event.sourceId === 'payout-future')).toHaveLength(1)
+    expect(forecast.events.find((event) => event.sourceId === 'payout-future')?.certainty).toBe('actual')
+    expect(forecast.events.some((event) => event.sourceId === 'fx-obligation-future')).toBe(false)
+  })
+
+  it('does not count a bill and its linked scheduled obligation twice, and preserves currencies', () => {
+    const data = createDemoBusinessData()
+    data.businessProfiles[0].snapshotDate = '2026-12-15'
+    data.supplierBills = [{ id: 'bill-one', supplierId: 'supplier', billNumber: 'BILL-1', issueDate: '2026-12-15', dueDate: '2026-12-20', amountMinor: r(5000), currency: 'PKR', status: 'unpaid', provenance: 'manual', createdAt: timestamp, updatedAt: timestamp }]
+    data.financialObligations.push({ id: 'bill-obligation', name: 'Bill one', amountMinor: r(5000), currency: 'PKR', dueDate: '2026-12-20', kind: 'supplier', status: 'planned', certainty: 'expected', sourceKey: 'bill-one' })
+    data.supplierBills.push({ id: 'foreign-bill', supplierId: 'supplier', billNumber: 'USD-1', issueDate: '2026-12-15', dueDate: '2026-12-20', amountMinor: 50000, currency: 'USD', status: 'unpaid', provenance: 'manual', createdAt: timestamp, updatedAt: timestamp })
+    const forecast = buildCashFlowForecast(data, { startDate: '2026-12-15', horizonDays: 30 })
+    expect(forecast.events.filter((event) => event.sourceId === 'bill-one' || event.sourceId === 'bill-obligation')).toHaveLength(1)
+    expect(forecast.events.some((event) => event.sourceId === 'foreign-bill')).toBe(false)
+  })
+
+  it('exposes an explicit score methodology version without changing historical weights', () => {
+    const result = calculateReadinessScore(createDemoBusinessData())
+    expect(result.methodologyVersion).toBe(KAROBAR_SCORE_METHOD_VERSION)
+    expect(result.validCategoryCount).toBe(5)
+  })
+
+  it('stores the outgoing USD payable in its currency and forecasts PKR remittance and freight once', async () => {
+    const data = createDemoBusinessData()
+    data.businessProfiles[0].snapshotDate = '2026-12-15'
+    await replaceAllBusinessData(data)
+    await saveImportFxPayment({
+      reference: 'GOT-500', currency: 'USD', principalMinor: 50000, foreignFeesMinor: 500,
+      principalRateMinorPerUnit: 28300, feeRateMinorPerUnit: 28000, customsFreightMinor: r(15000),
+      transferDate: '2027-01-03', expectedDate: '2027-01-03', customsFreightDate: '2027-01-05', status: 'planned', skuAllocations: [],
+    })
+    const saved = await getAllBusinessData()
+    const record = saved.importFxPayments?.[0]
+    expect(record).toMatchObject({ currency: 'USD', principalMinor: 50000, foreignFeesMinor: 500, bankDebitMinor: r(142900), customsFreightMinor: r(15000) })
+    const forecast = buildCashFlowForecast(saved, { startDate: '2026-12-15', horizonDays: 90 })
+    expect(forecast.events.filter((event) => event.sourceId === record?.id)).toHaveLength(2)
+    expect(forecast.events.find((event) => event.id === `import-fx:${record?.id}`)?.amountMinor).toBe(r(142900))
+    expect(forecast.events.find((event) => event.id === `import-fx-freight:${record?.id}`)?.amountMinor).toBe(r(15000))
+  })
+})

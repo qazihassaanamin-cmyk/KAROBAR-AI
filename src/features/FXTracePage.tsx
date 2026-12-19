@@ -4,11 +4,14 @@ import { calculateFxPayout, calculateFxBreakdown, FX_CURRENCIES } from '../domai
 import { deleteFxRecord, saveFxRecord } from '../services/fxRepository'
 import type { FxRecordDraft } from '../services/fxRepository'
 import { getAllBusinessData } from '../services/database'
+import { deleteImportFxPayment, saveImportFxPayment } from '../services/importFxRepository'
+import type { ImportFxPaymentDraft } from '../services/importFxRepository'
 import type { ExportInvoice, FXPayout, PRCRecord, SharedBusinessData } from '../types/data'
 
 interface FxForm {
   id?: string
   invoiceNumber: string
+  exportOrderId: string
   invoiceDate: string
   clientName: string
   invoiceCurrency: string
@@ -28,6 +31,7 @@ interface FxForm {
   benchmarkRateSource: string
   providerReference: string
   bankReference: string
+  expectedBankCredit: string
   eprcReference: string
   eprcStatus: PRCRecord['status']
   eprcNote: string
@@ -37,6 +41,7 @@ interface FxForm {
 
 const emptyForm = (): FxForm => ({
   invoiceNumber: '',
+  exportOrderId: '',
   invoiceDate: '',
   clientName: '',
   invoiceCurrency: 'USD',
@@ -56,6 +61,7 @@ const emptyForm = (): FxForm => ({
   benchmarkRateSource: '',
   providerReference: '',
   bankReference: '',
+  expectedBankCredit: '',
   eprcReference: '',
   eprcStatus: 'missing',
   eprcNote: '',
@@ -86,6 +92,7 @@ function formFromRecord(invoice: ExportInvoice, payout: FXPayout | undefined, pr
   return {
     id: invoice.id,
     invoiceNumber: invoice.reference,
+    exportOrderId: invoice.exportOrderId ?? '',
     invoiceDate: invoice.invoiceDate,
     clientName: invoice.clientName ?? '',
     invoiceCurrency: invoice.invoiceCurrency,
@@ -98,6 +105,7 @@ function formFromRecord(invoice: ExportInvoice, payout: FXPayout | undefined, pr
     otherFee: formatInputAmount(invoice.otherFeeMinor),
     appliedExchangeRate: invoice.appliedExchangeRateMinorPerUnit === undefined ? '' : formatRate(invoice.appliedExchangeRateMinorPerUnit),
     payoutDate: invoice.payoutDate ?? invoice.paymentDate ?? '',
+    expectedBankCredit: formatInputAmount(payout?.expectedBankCreditMinor),
     bankCredit: formatInputAmount(payout?.bankCreditMinor),
     bankCreditDate: payout?.receivedAt ?? '',
     benchmarkRate: payout?.benchmarkRateMinorPerUnit === undefined ? '' : formatRate(payout.benchmarkRateMinorPerUnit),
@@ -117,6 +125,7 @@ function toDraft(form: FxForm): FxRecordDraft {
   return {
     id: form.id,
     invoiceNumber: form.invoiceNumber,
+    exportOrderId: form.exportOrderId || undefined,
     invoiceDate: form.invoiceDate,
     clientName: form.clientName,
     invoiceCurrency: form.invoiceCurrency,
@@ -129,6 +138,7 @@ function toDraft(form: FxForm): FxRecordDraft {
     otherFeeMinor: parseOptionalMinor(form.otherFee) ?? undefined,
     appliedExchangeRateMinorPerUnit: parseOptionalMinor(form.appliedExchangeRate),
     payoutDate: form.payoutDate,
+    expectedBankCreditMinor: parseOptionalMinor(form.expectedBankCredit),
     bankCreditMinor: parseOptionalMinor(form.bankCredit),
     bankCreditDate: form.bankCreditDate,
     benchmarkRateMinorPerUnit: parseOptionalMinor(form.benchmarkRate),
@@ -234,6 +244,7 @@ export default function FXTracePage() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
+  const [importForm, setImportForm] = useState({ reference: '', currency: 'USD', principal: '', fees: '', principalRate: '', feeRate: '', bankDebit: '', transferDate: '', expectedDate: '', paidAt: '', status: 'planned' as 'planned' | 'paid', bankReference: '', customs: '', customsDate: '', supplierBillId: '', purchaseOrderId: '', goodsReceiptId: '', variantId: '', quantity: '', landedTotal: '' })
 
   useEffect(() => {
     let active = true
@@ -302,6 +313,43 @@ export default function FXTracePage() {
     }
   }
 
+  const saveImport = async () => {
+    const parse = (value: string) => value.trim() ? Math.round(Number(value) * 100) : undefined
+    const rate = (value: string) => value.trim() ? Math.round(Number(value) * 100) : undefined
+    try {
+      const draft: ImportFxPaymentDraft = {
+        reference: importForm.reference,
+        currency: importForm.currency as ImportFxPaymentDraft['currency'],
+        principalMinor: parse(importForm.principal) ?? 0,
+        foreignFeesMinor: parse(importForm.fees) ?? 0,
+        principalRateMinorPerUnit: rate(importForm.principalRate),
+        feeRateMinorPerUnit: rate(importForm.feeRate),
+        bankDebitMinor: parse(importForm.bankDebit),
+        customsFreightMinor: parse(importForm.customs) ?? 0,
+        customsFreightDate: importForm.customsDate || undefined,
+        transferDate: importForm.transferDate,
+        expectedDate: importForm.expectedDate || undefined,
+        paidAt: importForm.paidAt || undefined,
+        status: importForm.status,
+        bankReference: importForm.bankReference || undefined,
+        supplierBillId: importForm.supplierBillId || undefined,
+        purchaseOrderId: importForm.purchaseOrderId || undefined,
+        goodsReceiptId: importForm.goodsReceiptId || undefined,
+        skuAllocations: importForm.variantId ? [{ variantId: importForm.variantId, quantity: Math.floor(Number(importForm.quantity) || 0), landedCostMinor: parse(importForm.landedTotal) ?? 0 }] : [],
+      }
+      setData(await saveImportFxPayment(draft))
+      setImportForm({ reference: '', currency: 'USD', principal: '', fees: '', principalRate: '', feeRate: '', bankDebit: '', transferDate: '', expectedDate: '', paidAt: '', status: 'planned', bankReference: '', customs: '', customsDate: '', supplierBillId: '', purchaseOrderId: '', goodsReceiptId: '', variantId: '', quantity: '', landedTotal: '' })
+      setStatus('Outgoing supplier payment and its linked SKU cost history were saved.')
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'The outgoing FX payment could not be saved.')
+    }
+  }
+  const removeImport = async (id: string) => {
+    if (!window.confirm('Remove this outgoing FX payment and its linked SKU cost-history rows?')) return
+    try { setData(await deleteImportFxPayment(id)); setStatus('Outgoing FX payment and its linked cost-history rows were removed.') }
+    catch (reason) { setError(reason instanceof Error ? reason.message : 'The outgoing FX payment could not be removed.') }
+  }
+
   const updateForm = (patch: Partial<FxForm>) => setForm((current) => current ? { ...current, ...patch } : current)
   const invoices = [...data.exportInvoices].sort((a, b) => b.invoiceDate.localeCompare(a.invoiceDate))
 
@@ -318,6 +366,35 @@ export default function FXTracePage() {
 
       <section className="fx-disclaimer"><CircleHelp size={15} /><p>Track only information you enter. KAROBAR IQ does not connect to banks, providers or regulators and does not issue ePRCs. Benchmark comparisons use your entered rate and are illustrative, not official or guaranteed.</p></section>
 
+      <section className="fx-records-section" aria-labelledby="fx-import-title">
+        <div className="sales-section-header"><div><span className="section-kicker">OUTGOING FOREIGN SUPPLIER PAYMENTS</span><h2 id="fx-import-title">Import remittance &amp; landed-cost links</h2></div></div>
+        <p className="fx-disclaimer">Foreign principal and fees remain in the entered currency. Conversion rates are user-entered PKR per foreign unit; customs/freight and SKU allocations are PKR. Planned payments feed Cash Flow Radar once.</p>
+        <div className="fx-form-grid">
+          <label>Supplier invoice / remittance ref<input value={importForm.reference} onChange={(event) => setImportForm({ ...importForm, reference: event.target.value })} /></label>
+          <label>Currency<select value={importForm.currency} onChange={(event) => setImportForm({ ...importForm, currency: event.target.value })}>{FX_CURRENCIES.map((currency) => <option key={currency}>{currency}</option>)}</select></label>
+          <label>Foreign principal<input type="number" min="0.01" step="0.01" value={importForm.principal} onChange={(event) => setImportForm({ ...importForm, principal: event.target.value })} /></label>
+          <label>Foreign fees<input type="number" min="0" step="0.01" value={importForm.fees} onChange={(event) => setImportForm({ ...importForm, fees: event.target.value })} /></label>
+          <label>Principal conversion rate<input type="number" min="0.01" step="0.01" placeholder="PKR / foreign unit" value={importForm.principalRate} onChange={(event) => setImportForm({ ...importForm, principalRate: event.target.value })} /></label>
+          <label>Fee conversion rate<input type="number" min="0.01" step="0.01" placeholder="PKR / foreign unit" value={importForm.feeRate} onChange={(event) => setImportForm({ ...importForm, feeRate: event.target.value })} /></label>
+          <label>PKR bank debit (optional override)<input type="number" min="0" step="0.01" value={importForm.bankDebit} onChange={(event) => setImportForm({ ...importForm, bankDebit: event.target.value })} /></label>
+          <label>Transfer date<input type="date" value={importForm.transferDate} onChange={(event) => setImportForm({ ...importForm, transferDate: event.target.value })} /></label>
+          <label>Payment status<select value={importForm.status} onChange={(event) => setImportForm({ ...importForm, status: event.target.value as 'planned' | 'paid' })}><option value="planned">Planned / expected</option><option value="paid">Paid / bank debit confirmed</option></select></label>
+          <label>Expected debit date<input type="date" value={importForm.expectedDate} onChange={(event) => setImportForm({ ...importForm, expectedDate: event.target.value })} /></label>
+          {importForm.status === 'paid' && <label>Actual debit date<input type="date" value={importForm.paidAt} onChange={(event) => setImportForm({ ...importForm, paidAt: event.target.value })} /></label>}
+          <label>Bank debit reference<input value={importForm.bankReference} onChange={(event) => setImportForm({ ...importForm, bankReference: event.target.value })} /></label>
+          <label>Customs / freight (PKR)<input type="number" min="0" step="0.01" value={importForm.customs} onChange={(event) => setImportForm({ ...importForm, customs: event.target.value })} /></label>
+          <label>Customs / freight date<input type="date" value={importForm.customsDate} onChange={(event) => setImportForm({ ...importForm, customsDate: event.target.value })} /></label>
+          <label>Supplier bill<select value={importForm.supplierBillId} onChange={(event) => setImportForm({ ...importForm, supplierBillId: event.target.value })}><option value="">Not linked</option>{data.supplierBills.map((bill) => <option key={bill.id} value={bill.id}>{bill.billNumber} · {bill.currency}</option>)}</select></label>
+          <label>Purchase order<select value={importForm.purchaseOrderId} onChange={(event) => setImportForm({ ...importForm, purchaseOrderId: event.target.value })}><option value="">Not linked</option>{(data.purchaseOrders ?? []).map((po) => <option key={po.id} value={po.id}>{po.poNumber} · {po.currency}</option>)}</select></label>
+          <label>Goods receipt<select value={importForm.goodsReceiptId} onChange={(event) => setImportForm({ ...importForm, goodsReceiptId: event.target.value })}><option value="">Not linked</option>{(data.goodsReceipts ?? []).map((receipt) => <option key={receipt.id} value={receipt.id}>{receipt.grnNumber}</option>)}</select></label>
+          <label>Allocate to SKU<select value={importForm.variantId} onChange={(event) => setImportForm({ ...importForm, variantId: event.target.value })}><option value="">No cost allocation</option>{(data.productVariants ?? []).map((variant) => <option key={variant.id} value={variant.id}>{variant.sku}</option>)}</select></label>
+          <label>Allocated units<input type="number" min="1" step="1" value={importForm.quantity} onChange={(event) => setImportForm({ ...importForm, quantity: event.target.value })} /></label>
+          <label>Total landed cost allocation (PKR)<input type="number" min="0" step="0.01" value={importForm.landedTotal} onChange={(event) => setImportForm({ ...importForm, landedTotal: event.target.value })} /></label>
+        </div>
+        <button className="button-primary" type="button" onClick={() => void saveImport()}><Save size={14} /> Save planned supplier payment</button>
+        {(data.importFxPayments ?? []).map((payment) => <article className="fx-record-card" key={payment.id}><div className="sales-section-header"><div><h3>{payment.reference}</h3><p>{payment.status} · {payment.currency} {formatMoney(payment.currency, payment.principalMinor)} principal · PKR debit {formatMoney('PKR', payment.bankDebitMinor)}{payment.purchaseOrderId ? ` · PO ${payment.purchaseOrderId}` : ''}{payment.goodsReceiptId ? ` · GRN ${payment.goodsReceiptId}` : ''}</p></div><button className="secondary-button fx-delete-button" type="button" onClick={() => void removeImport(payment.id)} aria-label={`Delete ${payment.reference}`}><Trash2 size={13} /></button></div><p>Foreign fees {formatMoney(payment.currency, payment.foreignFeesMinor)} · customs/freight {formatMoney('PKR', payment.customsFreightMinor)} · cost allocations {payment.skuAllocations.length}</p></article>)}
+      </section>
+
       {status && <div className="data-status fx-status" role="status">{status}</div>}
       {error && <div className="data-status fx-error" role="alert"><AlertTriangle size={15} />{error}</div>}
 
@@ -332,6 +409,7 @@ export default function FXTracePage() {
             <header className="sales-section-header"><div><span className="section-kicker">{form.id ? 'EDIT SHARED RECORD' : 'NEW SHARED RECORD'}</span><h2 id="fx-editor-title">{form.id ? 'Review foreign payment details' : 'Record a foreign invoice'}</h2></div><button className="secondary-button" type="button" onClick={cancel}><X size={13} /> Cancel</button></header>
             <div className="fx-form-grid">
               <label>Foreign invoice number<input required value={form.invoiceNumber} onChange={(event) => updateForm({ invoiceNumber: event.target.value })} /></label>
+              <label>Linked shop order <span className="fx-optional">(optional)</span><select value={form.exportOrderId} onChange={(event) => updateForm({ exportOrderId: event.target.value })}><option value="">Not linked</option>{data.orders.map((order) => <option key={order.id} value={order.id}>{order.id} · {order.channel}</option>)}</select></label>
               <label>Invoice date<input required type="date" value={form.invoiceDate} onChange={(event) => updateForm({ invoiceDate: event.target.value })} /></label>
               <label>Foreign client <span className="fx-optional">(optional)</span><input value={form.clientName} onChange={(event) => updateForm({ clientName: event.target.value })} /></label>
               <label>Invoice currency<select value={form.invoiceCurrency} onChange={(event) => updateForm({ invoiceCurrency: event.target.value })}>{FX_CURRENCIES.map((currency) => <option value={currency} key={currency}>{currency}</option>)}</select></label>
@@ -344,6 +422,7 @@ export default function FXTracePage() {
               <label>Other fee ({form.invoiceCurrency}) <span className="fx-optional">(optional)</span><input type="number" min="0" step="0.01" value={form.otherFee} onChange={(event) => updateForm({ otherFee: event.target.value })} /></label>
               <label>Provider-applied exchange rate (PKR per 1 {form.invoiceCurrency}) <span className="fx-optional">(optional)</span><input type="number" min="0.0001" step="0.01" value={form.appliedExchangeRate} onChange={(event) => updateForm({ appliedExchangeRate: event.target.value })} /></label>
               <label>Payout date <span className="fx-optional">(optional)</span><input type="date" value={form.payoutDate} onChange={(event) => updateForm({ payoutDate: event.target.value })} /></label>
+              <label>Expected PKR payout <span className="fx-optional">(provider advice)</span><input type="number" min="0" step="0.01" value={form.expectedBankCredit} onChange={(event) => updateForm({ expectedBankCredit: event.target.value })} /></label>
               <label>Provider reference <span className="fx-optional">(optional)</span><input value={form.providerReference} onChange={(event) => updateForm({ providerReference: event.target.value })} /></label>
               <label>Pakistani bank credit (PKR) <span className="fx-optional">(leave blank until received)</span><input type="number" min="0" step="0.01" value={form.bankCredit} onChange={(event) => updateForm({ bankCredit: event.target.value })} /></label>
               <label>Bank credit date <span className="fx-optional">(required with credit)</span><input type="date" value={form.bankCreditDate} onChange={(event) => updateForm({ bankCreditDate: event.target.value })} /></label>
