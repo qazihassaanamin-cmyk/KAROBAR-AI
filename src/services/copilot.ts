@@ -1,4 +1,5 @@
 import type { AskCopilotContext, CopilotContext } from '../domain/commandCentre'
+import type { CopilotDraftType } from '../types/data'
 
 export type CopilotRequestContext = CopilotContext | AskCopilotContext
 
@@ -14,6 +15,15 @@ export interface CopilotHealth {
   sameOriginAllowed?: boolean
   providerReachable?: boolean | null
   modelAvailable?: boolean | null
+}
+
+export interface CopilotChatMessage { role: 'user' | 'assistant'; content: string }
+export interface CopilotChatRequest {
+  mode: 'chat'
+  messages: CopilotChatMessage[]
+  context: string
+  facts: Array<{ label: string; value: string }>
+  sources: Array<{ label: string; path: string }>
 }
 
 export async function getCopilotAvailability(): Promise<boolean> {
@@ -56,4 +66,12 @@ export async function requestCopilotExplanation(context: CopilotRequestContext):
 
 export async function askCopilot(context: AskCopilotContext): Promise<string> {
   return postCopilot(context, 'explanation')
+}
+
+export async function chatWithCopilot(context: CopilotChatRequest): Promise<string> {
+  return postCopilot(context, 'reply')
+}
+
+export async function requestCopilotDraft(input: { mode: 'draft'; draftType: CopilotDraftType; request: string; facts: Array<{ label: string; value: string }> }): Promise<string> {
+  return postCopilot(input, 'draft')
 }

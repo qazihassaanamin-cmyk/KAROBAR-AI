@@ -5,7 +5,7 @@ import type { SharedBusinessData } from '../types/data'
 import { validateSharedBusinessData } from './backup'
 
 export const DATABASE_NAME = 'karobar-iq'
-export const DATABASE_VERSION = 10
+export const DATABASE_VERSION = 11
 export const BUSINESS_DATA_UPDATED_EVENT = 'karobar-business-data-updated'
 
 export const STORE_NAMES = [
@@ -19,7 +19,7 @@ export const STORE_NAMES = [
   'suppliers', 'supplierBills', 'paymentAllocations', 'ledgerAdjustments', 'recurringObligations',
   'locations', 'productVariants', 'stockBalances',
   'purchaseOrders', 'purchaseOrderLines', 'goodsReceipts', 'goodsReceiptLines', 'landedCostAllocations', 'purchaseReturns',
-  'orderTenders', 'cashDrawerSessions', 'saleReturns',
+  'orderTenders', 'cashDrawerSessions', 'saleReturns', 'copilotDrafts',
 ] as const
 
 export type StoreName = (typeof STORE_NAMES)[number]
@@ -83,6 +83,7 @@ interface KarobarDB extends DBSchema {
   orderTenders: { key: string; value: unknown }
   cashDrawerSessions: { key: string; value: unknown }
   saleReturns: { key: string; value: unknown }
+  copilotDrafts: { key: string; value: unknown }
 }
 
 export async function openKarobarDatabase(): Promise<IDBPDatabase<KarobarDB>> {

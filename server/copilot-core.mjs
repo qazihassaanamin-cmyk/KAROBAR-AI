@@ -19,6 +19,8 @@ function isIsoDate(value) {
 }
 
 function normalizeContext(body) {
+  if (body?.mode === 'chat') return normalizeChatBody(body)
+  if (body?.mode === 'draft') return normalizeDraftBody(body)
   if (body?.mode === 'ask') return normalizeAskBody(body)
   if (!body || typeof body !== 'object' || Array.isArray(body) || !allowedTopics.has(body.topic)) return null
   const summary = body.summary
@@ -67,6 +69,52 @@ function normalizeContext(body) {
   })
   if (components.some((item) => item === null)) return null
   return { mode: 'topic', topic: body.topic, summary: { score: summary.score, components } }
+}
+
+const draftTypes = new Set(['product_setup', 'purchase_order', 'reorder_list', 'customer_reminder', 'cash_flow_scenario', 'report_definition'])
+
+function normalizeChatBody(body) {
+  const messages = Array.isArray(body.messages) ? body.messages.slice(-12) : []
+  if (!messages.length || messages.length > 12) return null
+  const cleanMessages = []
+  for (const message of messages) {
+    if (!message || !['user', 'assistant'].includes(message.role) || typeof message.content !== 'string' || !message.content.trim() || message.content.length > 1200) return null
+    cleanMessages.push({ role: message.role, content: message.content.trim() })
+  }
+  return {
+    mode: 'chat',
+    messages: cleanMessages,
+    context: typeof body.context === 'string' ? body.context.slice(0, 80) : 'workspace',
+    facts: normalizeFacts(body.facts, true),
+    sources: normalizeSources(body.sources),
+  }
+}
+
+function normalizeFacts(input, allowEmpty = false) {
+  if (!Array.isArray(input) || input.length > 40 || (!allowEmpty && input.length === 0)) return null
+  const facts = []
+  for (const fact of input) {
+    if (!fact || typeof fact !== 'object' || Array.isArray(fact) || typeof fact.label !== 'string' || typeof fact.value !== 'string' || fact.label.length > 120 || fact.value.length > 600) return null
+    facts.push({ label: fact.label, value: fact.value })
+  }
+  return facts
+}
+
+function normalizeSources(input) {
+  if (input !== undefined && !Array.isArray(input)) return null
+  return (input ?? []).slice(0, 20).flatMap((source) => {
+    if (!source || typeof source !== 'object') return []
+    const label = typeof source.label === 'string' ? source.label.slice(0, 120) : ''
+    const path = typeof source.path === 'string' ? source.path.slice(0, 200) : ''
+    return label ? [{ label, path }] : []
+  })
+}
+
+function normalizeDraftBody(body) {
+  if (!draftTypes.has(body.draftType) || typeof body.request !== 'string' || !body.request.trim() || body.request.length > 600) return null
+  const facts = normalizeFacts(body.facts ?? [], true)
+  if (!facts) return null
+  return { mode: 'draft', draftType: body.draftType, request: body.request.trim(), facts }
 }
 
 // Grounded Q&A: the client sends a natural-language question plus a minimal,
@@ -145,6 +193,36 @@ function askSystemPrompt() {
   ].join(' ')
 }
 
+function chatSystemPrompt(context) {
+  return [
+    'You are KAROBAR IQ, a friendly, capable general conversational assistant embedded in a retail business workspace.',
+    'Answer general questions naturally, including explanations, writing, planning, learning, arithmetic and brainstorming. Maintain context from the supplied recent conversation.',
+    'Do not claim live web access, current external knowledge, or that you searched the internet. Be transparent when a question needs current information you do not have.',
+    'When application facts are supplied, treat them as authoritative and do not invent workspace records, IDs, money values or calculations. If facts are missing, say so and ask a focused follow-up.',
+    'Use the provided source paths and record IDs when answering workspace questions. Keep personal data minimal and do not infer sensitive traits.',
+    'You are not able to change records. Never claim an action was completed or approved.',
+    `Current workspace section: ${context}. Be concise, warm, and useful.`,
+  ].join(' ')
+}
+
+function draftSystemPrompt(draftType) {
+  const schemas = {
+    product_setup: '{"title":"...","sku":"...","name":"...","sellingPriceMinor":number,"purchaseCostMinor":number,"packagingCostMinor":number,"deliveryCostMinor":number,"otherVariableCostMinor":number,"reorderLevel":integer}',
+    purchase_order: '{"title":"...","supplierId":"existing ID","locationId":"existing ID","orderDate":"YYYY-MM-DD","lines":[{"variantId":"existing ID","orderedQty":integer,"unitCostMinor":integer,"discountMinor":integer}]}',
+    reorder_list: '{"title":"...","supplierId":"existing ID","locationId":"existing ID","orderDate":"YYYY-MM-DD","lines":[{"variantId":"existing ID","orderedQty":integer,"unitCostMinor":integer,"discountMinor":integer}]}',
+    customer_reminder: '{"title":"...","customerId":"existing ID","message":"...","dueDate":"YYYY-MM-DD or null","invoiceIds":["existing invoice IDs"]}',
+    cash_flow_scenario: '{"title":"...","snapshotDate":"YYYY-MM-DD","openingCashMinor":integer,"horizonDays":integer,"kind":"base or stress","changes":[{"kind":"delay_inflow or add_expense","obligationId":"existing ID or null","date":"YYYY-MM-DD","amountMinor":integer}]}',
+    report_definition: '{"title":"...","reportId":"supported report ID","filters":{"fromDate":"YYYY-MM-DD or null","toDate":"YYYY-MM-DD or null","channel":"string or null","locationId":"existing ID or null","customerId":"existing ID or null","supplierId":"existing ID or null","productId":"existing ID or null"}}',
+  }
+  return [
+    'Create only a proposed KAROBAR IQ draft object; never claim it was saved or executed.',
+    'Return exactly one JSON object and no markdown fences or commentary. The client will validate every field and the user must approve before saving.',
+    'Use only the supplied IDs. Never invent record IDs. If essential information is absent, use null or an empty array as allowed by the requested draft shape.',
+    'Do not include personal data unless the user explicitly supplied it. Do not prepare postings, refunds, stock changes, settlement allocations, or other executable actions.',
+    `Draft type: ${draftType}. Required JSON shape: ${schemas[draftType]}.`,
+  ].join(' ')
+}
+
 function formatPkr(minor) {
   return `PKR ${new Intl.NumberFormat('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(minor / 100)}`
 }
@@ -212,6 +290,18 @@ function askUserContent(context) {
   ].join('\n')
 }
 
+function chatUserContent(context) {
+  const facts = context.facts.length ? context.facts.map((fact) => `- ${fact.label}: ${fact.value}`).join('\n') : '(no workspace data was supplied; answer generally or ask what is needed)'
+  const sources = context.sources.length ? context.sources.map((source) => `- ${source.label}${source.path ? ` (${source.path})` : ''}`).join('\n') : '- (none)'
+  return [
+    'Recent conversation (oldest first):',
+    ...context.messages.map((message) => `${message.role}: ${message.content}`),
+    '',
+    'Read-only workspace facts calculated by the application:', facts,
+    '', 'Available app sources:', sources,
+  ].join('\n')
+}
+
 function requestIp(request) {
   const forwarded = request.headers['x-forwarded-for']
   if (typeof forwarded === 'string' && forwarded.length < 200) return forwarded.split(',')[0].trim()
@@ -229,16 +319,20 @@ function requestOriginOf(request) {
 }
 
 function buildProviderRequest(context, config) {
-  const userContent = context.mode === 'ask' ? askUserContent(context) : JSON.stringify(providerContext(context))
-  const system = context.mode === 'ask' ? askSystemPrompt() : systemPrompt(context.topic)
+  const userContent = context.mode === 'chat' ? chatUserContent(context)
+    : context.mode === 'draft' ? JSON.stringify({ request: context.request, facts: context.facts })
+      : context.mode === 'ask' ? askUserContent(context) : JSON.stringify(providerContext(context))
+  const system = context.mode === 'chat' ? chatSystemPrompt(context.context)
+    : context.mode === 'draft' ? draftSystemPrompt(context.draftType)
+      : context.mode === 'ask' ? askSystemPrompt() : systemPrompt(context.topic)
   return {
     model: config.model,
     messages: [
       { role: 'system', content: system },
       { role: 'user', content: userContent },
     ],
-    max_tokens: 400,
-    temperature: 0.2,
+    max_tokens: context.mode === 'draft' ? 700 : 800,
+    temperature: context.mode === 'draft' ? 0.1 : 0.3,
     reasoning_effort: 'low',
   }
 }
@@ -364,7 +458,7 @@ export function createCopilotHandler(getConfig, fetchImpl = globalThis.fetch) {
       return
     }
     if (!context) {
-      sendJson(response, 400, { error: 'The Copilot request contains an unsupported topic or invalid summary.', requestId })
+      sendJson(response, 400, { error: 'The Copilot request contains invalid conversation, draft, topic, or workspace context.', requestId })
       return
     }
 
@@ -394,7 +488,8 @@ export function createCopilotHandler(getConfig, fetchImpl = globalThis.fetch) {
         sendJson(response, 502, { error: 'The AI provider returned no usable explanation.', requestId })
         return
       }
-      sendJson(response, 200, { explanation: explanation.trim().slice(0, MAX_RESPONSE_CHARS), requestId })
+      const field = context.mode === 'chat' ? 'reply' : context.mode === 'draft' ? 'draft' : 'explanation'
+      sendJson(response, 200, { [field]: explanation.trim().slice(0, MAX_RESPONSE_CHARS), requestId })
     } catch (error) {
       const message = error instanceof Error && error.name === 'TimeoutError'
         ? 'The Copilot request timed out. Try again shortly.'

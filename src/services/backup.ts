@@ -86,6 +86,7 @@ export const sharedDataSchema = z.object({
   orderTenders: recordArray.optional(),
   cashDrawerSessions: recordArray.optional(),
   saleReturns: recordArray.optional(),
+  copilotDrafts: recordArray.optional(),
 }).strict()
 
 export const backupSchema = z.object({
@@ -184,5 +185,6 @@ export function validateSharedBusinessData(data: unknown): SharedBusinessData {
     orderTenders: normalized.orderTenders ?? [],
     cashDrawerSessions: normalized.cashDrawerSessions ?? [],
     saleReturns: normalized.saleReturns ?? [],
+    copilotDrafts: normalized.copilotDrafts ?? [],
   }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import {
   AlertTriangle,
@@ -7,7 +7,6 @@ import {
   ArrowUpRight,
   BarChart3,
   BookOpen,
-  Bot,
   Boxes,
   CircleHelp,
   FileCheck,
@@ -20,16 +19,12 @@ import {
   TrendingUp,
   Wallet,
 } from 'lucide-react'
-import { buildCopilotContext, buildWorkspaceFacts } from '../domain/commandCentre'
-import type { CopilotTopic } from '../domain/commandCentre'
 import {
   buildShopOverview,
   type DateRangePreset,
   type ProductPerformanceRow,
   type ShopOverviewFilter,
 } from '../domain/shopOverview'
-import { getCopilotHealth, requestCopilotExplanation } from '../services/copilot'
-import type { CopilotHealth } from '../services/copilot'
 import type { SharedBusinessData } from '../types/data'
 
 const money = (minor: number | null | undefined) =>
@@ -57,13 +52,6 @@ const formatDelta = (percent: number | null, invertPolarity = false) => {
     tone: rounded === 0 ? 'neutral' : isPositive ? 'positive' : 'negative',
   }
 }
-
-const copilotTopics: Array<{ id: CopilotTopic; label: string }> = [
-  { id: 'settlement', label: 'Settlement findings' },
-  { id: 'cashflow', label: 'Cash-flow forecast' },
-  { id: 'profitability', label: 'Profitability and break-even' },
-  { id: 'readiness', label: 'Karobar Score' },
-]
 
 const datePresets: Array<{ id: DateRangePreset; label: string }> = [
   { id: 'today', label: 'Today (snapshot)' },
@@ -232,77 +220,7 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
   })
   const [rankingMode, setRankingMode] = useState<RankingMode>('units')
   const [mixMode, setMixMode] = useState<'channel' | 'category'>('channel')
-  const [topic, setTopic] = useState<CopilotTopic>('settlement')
-  const [copilotHealth, setCopilotHealth] = useState<CopilotHealth | null>(null)
-  const [copilotAvailable, setCopilotAvailable] = useState<boolean | null>(null)
-  const [copilotLoading, setCopilotLoading] = useState(false)
-  const [copilotMessage, setCopilotMessage] = useState('')
-  const [copilotError, setCopilotError] = useState('')
-  const [question, setQuestion] = useState('')
-  const [askLoading, setAskLoading] = useState(false)
-  const [askMessage, setAskMessage] = useState('')
-  const [askError, setAskError] = useState('')
-
   const overview = useMemo(() => (data ? buildShopOverview(data, filter) : null), [data, filter])
-
-  useEffect(() => {
-    let active = true
-    void getCopilotHealth()
-      .then((health) => {
-        if (active) {
-          setCopilotHealth(health)
-          setCopilotAvailable(health.available)
-        }
-      })
-      .catch(() => {
-        if (active) setCopilotAvailable(false)
-      })
-    return () => {
-      active = false
-    }
-  }, [])
-
-  const ask = async () => {
-    if (!data) return
-    const trimmed = question.trim()
-    if (trimmed.length < 3) {
-      setAskError('Type a question about your business records first.')
-      setAskMessage('')
-      return
-    }
-    setAskLoading(true)
-    setAskError('')
-    setAskMessage('')
-    try {
-      const context = buildWorkspaceFacts(data, trimmed)
-      setAskMessage(await requestCopilotExplanation(context))
-    } catch (error) {
-      setAskError(error instanceof Error ? error.message : 'The Copilot answer could not be loaded.')
-    } finally {
-      setAskLoading(false)
-    }
-  }
-
-  const context = overview ? buildCopilotContext(overview.commandSummary, topic) : null
-  const explain = async () => {
-    if (!context) {
-      const label = copilotTopics.find((item) => item.id === topic)?.label ?? 'this topic'
-      setCopilotError(`There is not enough recorded data to explain ${label.toLowerCase()}.`)
-      setCopilotMessage('')
-      return
-    }
-
-    setCopilotLoading(true)
-    setCopilotError('')
-    setCopilotMessage('')
-    try {
-      setCopilotMessage(await requestCopilotExplanation(context))
-    } catch (error) {
-      setCopilotError(error instanceof Error ? error.message : 'The Copilot explanation could not be loaded.')
-    } finally {
-      setCopilotLoading(false)
-    }
-  }
 
   if (!overview || !overview.hasBusiness) {
     return (
@@ -937,95 +855,14 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
         </section>
       </div>
 
-      {/* Business Copilot (Ask KAROBAR) */}
       <section className="command-copilot" aria-labelledby="copilot-title">
-        <div className="command-copilot-icon"><Bot size={20} /></div>
+        <div className="command-copilot-icon"><CircleHelp size={20} /></div>
         <div className="command-copilot-content">
-          <div className="command-panel-heading">
-            <span className="section-kicker">OPTIONAL READ-ONLY ASSISTANT</span>
-            <h3 id="copilot-title">Ask KAROBAR (Business Copilot)</h3>
-          </div>
-          <p>
-            Ask a question about your saved business records. KAROBAR IQ calculates the figures deterministically in the browser, sends only an anonymised summary and your question to Groq, and labels the answer AI-generated. It is read-only and never receives raw files or customer contacts.
-          </p>
-
-          <div className="copilot-ask">
-            <label htmlFor="copilot-question">Ask about your business</label>
-            <div className="copilot-ask-row">
-              <input
-                id="copilot-question"
-                type="text"
-                value={question}
-                maxLength={500}
-                placeholder="e.g. How many courier settlement amounts remain unpaid?"
-                onChange={(event) => setQuestion(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !askLoading && copilotAvailable === true) void ask()
-                }}
-              />
-              <button
-                type="button"
-                className="button-primary"
-                disabled={askLoading || copilotAvailable !== true || !data}
-                onClick={() => void ask()}
-              >
-                {askLoading ? 'Asking…' : 'Ask Copilot'}
-              </button>
-            </div>
-            <p className="copilot-privacy-note">
-              Your question and summarised workspace context are sent to the configured AI provider only when you submit.
-            </p>
-            {askMessage && <div className="copilot-response"><strong>AI-generated answer</strong><p>{askMessage}</p></div>}
-            {askError && <p className="copilot-error" role="alert">{askError}</p>}
-          </div>
-
-          <div className="copilot-controls">
-            <label htmlFor="copilot-topic" style={{ marginBottom: 0 }}>Explain a summary</label>
-            <select
-              id="copilot-topic"
-              value={topic}
-              onChange={(event) => {
-                const selectedTopic = copilotTopics.find((item) => item.id === event.target.value)
-                if (selectedTopic) setTopic(selectedTopic.id)
-                setCopilotMessage('')
-                setCopilotError('')
-              }}
-            >
-              {copilotTopics.map(({ id, label }) => <option value={id} key={id}>{label}</option>)}
-            </select>
-            <button
-              type="button"
-              className="secondary-button"
-              disabled={copilotLoading || copilotAvailable !== true}
-              onClick={() => void explain()}
-            >
-              {copilotLoading ? 'Explaining…' : 'Explain with Copilot'}
-            </button>
-          </div>
-          {copilotAvailable === false && (
-            <p className="copilot-config-note" role="status">
-              Copilot is not connected. Configure server-only GROQ_API_KEY and GROQ_MODEL; all shop and financial workflows remain available.
-            </p>
-          )}
-          {copilotAvailable === true && copilotHealth?.modelAvailable === false && (
-            <p className="copilot-config-note" role="alert">
-              The configured model “{copilotHealth.model}” is not available for this account. Set GROQ_MODEL to an available Groq model.
-            </p>
-          )}
-          {copilotAvailable === true && copilotHealth?.model && copilotHealth.modelAvailable !== false && (
-            <p className="copilot-config-note" role="status">
-              Connected to Groq ({copilotHealth.model}). Responses are AI-generated and read-only.
-            </p>
-          )}
-          {copilotAvailable === true && copilotHealth?.providerReachable === false && (
-            <p className="copilot-config-note" role="alert">
-              The AI provider could not be reached. All shop and finance modules remain available.
-            </p>
-          )}
-          {copilotMessage && <div className="copilot-response"><strong>AI-generated explanation</strong><p>{copilotMessage}</p></div>}
-          {copilotError && <p className="copilot-error" role="alert">{copilotError}</p>}
+          <div className="command-panel-heading"><span className="section-kicker">OPTIONAL GENERAL + WORKSPACE ASSISTANT</span><h3 id="copilot-title">Ask KAROBAR</h3></div>
+          <p>Ask general questions or explore this shop’s verified calculations. Follow-ups share context; any generated business draft is validated and previewed before you approve saving it.</p>
+          <button type="button" className="button-primary" onClick={() => window.dispatchEvent(new Event('karobar:open-assistant'))}>Open Ask KAROBAR</button>
+          <p className="copilot-privacy-note">No raw financial files or contact details are sent. The assistant has no live web search and cannot perform postings or operational actions.</p>
         </div>
-        <FlaskConical className="command-copilot-decoration" size={20} aria-hidden="true" />
       </section>
 
       <p className="command-disclaimer">

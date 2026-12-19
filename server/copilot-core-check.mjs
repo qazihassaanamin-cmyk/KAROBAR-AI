@@ -160,6 +160,50 @@ test('Copilot grounded-ask sends the question and supplied facts and cannot muta
   assert.equal(providerPayload.messages[0].content.includes('read-only'), true)
 })
 
+  test('Copilot handles general conversation and preserves bounded follow-up history without claiming web search', async (t) => {
+    let providerPayload
+    const handler = createCopilotHandler(baseConfig, async (_url, options) => {
+      providerPayload = JSON.parse(options.body)
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'Compound interest earns interest on both the original amount and accumulated interest.' } }] }), { status: 200 })
+    })
+    const response = await fetch(await startTestServer(handler, t), {
+      method: 'POST', headers: { origin, 'content-type': 'application/json' },
+      body: JSON.stringify({ mode: 'chat', context: '/cash-flow', messages: [
+        { role: 'user', content: 'Explain compound interest simply.' },
+        { role: 'assistant', content: 'It is interest earned on prior interest too.' },
+        { role: 'user', content: 'Can you give a short example?' },
+      ], facts: [], sources: [] }),
+    })
+    const body = await response.json()
+    const system = providerPayload.messages[0].content
+    const conversation = providerPayload.messages[1].content
+    assert.equal(response.status, 200)
+    assert.equal(body.reply.includes('Compound interest'), true)
+    assert.equal(conversation.includes('Explain compound interest simply.'), true)
+    assert.equal(conversation.includes('Can you give a short example?'), true)
+    assert.equal(system.includes('Do not claim live web access'), true)
+    assert.equal(system.includes('cash-flow'), true)
+  })
+
+  test('Copilot returns structured draft generation separately and does not execute actions', async (t) => {
+    let providerPayload
+    const generated = '{"title":"Starter product","sku":"CAP-01","name":"Cotton cap","sellingPriceMinor":120000,"purchaseCostMinor":60000,"reorderLevel":5}'
+    const handler = createCopilotHandler(baseConfig, async (_url, options) => {
+      providerPayload = JSON.parse(options.body)
+      return new Response(JSON.stringify({ choices: [{ message: { content: generated } }] }), { status: 200 })
+    })
+    const response = await fetch(await startTestServer(handler, t), {
+      method: 'POST', headers: { origin, 'content-type': 'application/json' },
+      body: JSON.stringify({ mode: 'draft', draftType: 'product_setup', request: 'Set up a cotton cap', facts: [{ label: 'Existing SKUs', value: 'none' }] }),
+    })
+    const body = await response.json()
+    assert.equal(response.status, 200)
+    assert.equal(body.draft, generated)
+    assert.equal(providerPayload.model, 'test-model')
+    assert.equal(providerPayload.messages[0].content.includes('client will validate every field'), true)
+    assert.equal(providerPayload.messages[0].content.includes('never claim it was saved'), true)
+  })
+
 test('Copilot rejects invalid topics, invalid ask payloads and missing server configuration', async (t) => {
   const invalidHandler = createCopilotHandler(baseConfig)
   const invalidResponse = await fetch(await startTestServer(invalidHandler, t), {

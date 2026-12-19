@@ -949,6 +949,19 @@ export interface CashFlowScenario {
   provenance: 'demo' | 'manual'
 }
 
+export type CopilotDraftType = 'product_setup' | 'purchase_order' | 'reorder_list' | 'customer_reminder' | 'cash_flow_scenario' | 'report_definition'
+
+export interface CopilotSavedDraft {
+  id: string
+  kind: CopilotDraftType
+  title: string
+  payload: Record<string, unknown>
+  status: 'approved_draft'
+  createdAt: string
+  approvedAt: string
+  approvalAudit: { actor: 'user'; action: 'approved_draft'; at: string; note: string }
+}
+
 export interface SharedBusinessData {
   businessProfiles: BusinessProfile[]
   customers: Customer[]
@@ -986,6 +999,7 @@ export interface SharedBusinessData {
   recurringObligations: RecurringObligation[]
   profitabilityPlans: ProfitabilityPlan[]
   cashFlowScenarios: CashFlowScenario[]
+  copilotDrafts?: CopilotSavedDraft[]
   /** Retail catalogue, stock balances, and purchasing stores (Workstream C; normalized to [] when absent). */
   locations?: Location[]
   productVariants?: ProductVariant[]

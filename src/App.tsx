@@ -47,6 +47,7 @@ import CataloguePage from './features/CataloguePage'
 import PurchasesPage from './features/PurchasesPage'
 import POSPage from './features/POSPage'
 import AnalyticsPage from './features/AnalyticsPage'
+import AskKarobarAssistant from './features/AskKarobarAssistant'
 
 type ModulePage = {
   path: string
@@ -493,6 +494,8 @@ function ApplicationShell() {
           {modules.map((module) => <Route path={module.path} element={module.path === '/sales-inventory' ? <SalesInventoryPage /> : module.path === '/analytics' ? <AnalyticsPage /> : module.path === '/catalogue' ? <CataloguePage /> : module.path === '/purchases' ? <PurchasesPage /> : module.path === '/pos' ? <POSPage /> : module.path === '/settlements' ? <SettlementDetectivePage /> : module.path === '/cash-flow' ? <CashFlowRadarPage /> : module.path === '/profitability' ? <ProfitabilityLabPage /> : module.path === '/karobar-score' ? <KarobarScorePage /> : module.path === '/documents' ? <ReceiptVerificationPage /> : module.path === '/khata' ? <KhataPage /> : module.path === '/exports' ? <ExportsPage /> : <FXTracePage />} key={module.path} />)}
           <Route path="*" element={<PageNotFound />} />
         </Routes>
+
+        <AskKarobarAssistant />
 
         <footer className="page-footer"><span>KAROBAR IQ <span className="footer-separator">·</span> Business finance and operations</span><span>Saved on this device</span></footer>
       </main>
