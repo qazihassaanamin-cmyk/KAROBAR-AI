@@ -251,8 +251,8 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
         : overview.topByContribution
 
   const netSalesDelta = deltas ? formatDelta(deltas.netSales.changePercent) : null
-  const grossDelta = deltas ? formatDelta(deltas.grossProfit.changePercent) : null
-  const contribDelta = deltas ? formatDelta(deltas.contribution.changePercent) : null
+  const grossDelta = kpis.costCoveragePercent === 100 && deltas ? formatDelta(deltas.grossProfit.changePercent) : null
+  const contribDelta = kpis.costCoveragePercent === 100 && deltas ? formatDelta(deltas.contribution.changePercent) : null
   const ordersDelta = deltas ? formatDelta(deltas.orderCount.changePercent) : null
   const aovDelta = deltas ? formatDelta(deltas.averageOrderValue.changePercent) : null
   const returnsDelta = deltas ? formatDelta(deltas.returns.changePercent, true) : null
@@ -372,12 +372,12 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
             <TrendingUp size={16} />
           </div>
           <strong className="kpi-value">
-            {kpis.orderCount > 0 ? money(kpis.grossProfitMinor) : 'Unavailable'}
+            {kpis.orderCount > 0 && kpis.costCoveragePercent === 100 ? money(kpis.grossProfitMinor) : 'Unavailable'}
           </strong>
           <div className="kpi-meta">
             {grossDelta && <span className={`kpi-delta ${grossDelta.tone}`}>{grossDelta.text}</span>}
             <span>
-              {kpis.grossMarginPercent !== null ? `${kpis.grossMarginPercent.toFixed(1)}% margin` : 'No sales in range'}
+              {kpis.costCoveragePercent !== 100 ? 'Missing cost evidence' : kpis.grossMarginPercent !== null ? `${kpis.grossMarginPercent.toFixed(1)}% margin` : 'No sales in range'}
               {kpis.costCoveragePercent !== null ? ` · ${kpis.costCoveragePercent.toFixed(0)}% costed` : ''}
             </span>
           </div>
@@ -389,7 +389,7 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
             <FlaskConical size={16} />
           </div>
           <strong className="kpi-value">
-            {kpis.orderCount > 0
+            {kpis.orderCount > 0 && kpis.costCoveragePercent === 100
               ? money(kpis.operatingProfitMinor !== null ? kpis.operatingProfitMinor : kpis.contributionMinor)
               : 'Unavailable'}
           </strong>

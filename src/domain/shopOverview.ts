@@ -1,5 +1,6 @@
 import { calculateCommandCentreSummary, type CommandCentreSummary } from './commandCentre'
 import { buildPayablesAging, buildReceivablesAging, type AgingReport } from './khata'
+import { resolveSaleCost } from './historicalCosts'
 import { calculateLineTotal } from './sales'
 import type { Order, OrderItem, Product, SharedBusinessData } from '../types/data'
 
@@ -285,6 +286,7 @@ function computePeriodPerformance(
   categoryFilter?: string,
 ): PeriodComputation {
   const productsById = new Map<string, Product>(data.products.map((product) => [product.id, product]))
+  const variantsById = new Map((data.productVariants ?? []).map((variant) => [variant.id, variant]))
   const itemsByOrder = new Map<string, OrderItem[]>()
   for (const item of data.orderItems) {
     const list = itemsByOrder.get(item.orderId) ?? []
@@ -300,7 +302,7 @@ function computePeriodPerformance(
   }
 
   const activeOrders = data.orders.filter((order) => {
-    if (order.status === 'cancelled' || order.status === 'draft') return false
+    if (order.status !== 'confirmed' || order.fulfilmentStatus === 'cancelled' || order.fulfilmentStatus === 'failed') return false
     if (!inDateRange(order.orderDate, startDate, endDate)) return false
     if (channelFilter && channelFilter !== 'all' && orderChannel(order) !== channelFilter) return false
     if (productFilter && productFilter !== 'all') {
@@ -318,6 +320,7 @@ function computePeriodPerformance(
   const productAccum = new Map<string, {
     unitsSold: number
     returnedUnits: number
+    returnValueMinor: number
     grossRevenueMinor: number
     discountShareMinor: number
     cogsMinor: number
@@ -365,14 +368,16 @@ function computePeriodPerformance(
       const itemOrderDiscount = Math.round(allocatedOrderDiscount * itemNetShare)
       const itemNetRevenue = Math.max(0, calculateLineTotal(item.unitPriceMinor, item.quantity, item.discountMinor) - itemOrderDiscount)
 
-      const unitPurchase = product?.purchaseCostMinor ?? 0
+      const variant = item.variantId ? variantsById.get(item.variantId) : undefined
+      const cost = resolveSaleCost(product, variant, data.productCostHistory, order.orderDate)
+      const unitPurchase = cost.purchaseCostMinor
       const itemCogs = unitPurchase * item.quantity
       if (product && unitPurchase > 0) costedSalesMinor += itemNetRevenue
 
-      const unitPackaging = product?.packagingCostMinor ?? 0
-      const unitOther = product?.otherVariableCostMinor ?? 0
-      const unitDelivery = product?.deliveryIncludesCourier ? 0 : (product?.deliveryCostMinor ?? 0)
-      const landed = product?.landedCost
+      const unitPackaging = cost.packagingCostMinor
+      const unitOther = cost.otherVariableCostMinor
+      const unitDelivery = product?.deliveryIncludesCourier ? 0 : cost.deliveryCostMinor
+      const landed = cost.landedCost
       const extraLanded = (landed?.importCostMinor ?? 0) + (landed?.inboundTransportMinor ?? 0) + (landed?.storageCostMinor ?? 0) + (landed?.paymentProcessingFeeMinor ?? 0) + (landed?.codFeeMinor ?? 0)
 
       orderCogs += itemCogs
@@ -381,7 +386,7 @@ function computePeriodPerformance(
       orderUnits += item.quantity
 
       const existingProd = productAccum.get(item.productId) ?? {
-        unitsSold: 0, returnedUnits: 0, grossRevenueMinor: 0, discountShareMinor: 0, cogsMinor: 0, variableOtherMinor: 0,
+        unitsSold: 0, returnedUnits: 0, returnValueMinor: 0, grossRevenueMinor: 0, discountShareMinor: 0, cogsMinor: 0, variableOtherMinor: 0,
       }
       existingProd.unitsSold += item.quantity
       existingProd.grossRevenueMinor += item.unitPriceMinor * item.quantity
@@ -444,8 +449,51 @@ function computePeriodPerformance(
   let returnedCogsMinor = 0
   let damagedWriteOffMinor = 0
 
+  const returnSourceKeys = new Set((data.saleReturns ?? []).map((ret) => `sale-return:${ret.id}`))
+  const ordersById = new Map(data.orders.map((order) => [order.id, order]))
+  const itemsById = new Map(data.orderItems.map((item) => [item.id, item]))
+  for (const ret of data.saleReturns ?? []) {
+    if (ret.status === 'requested' || !inDateRange(ret.createdAt, startDate, endDate)) continue
+    const order = ordersById.get(ret.originalOrderId)
+    const item = itemsById.get(ret.originalOrderItemId)
+    if (!order || !item || item.orderId !== order.id) continue
+    if (channelFilter && channelFilter !== 'all' && orderChannel(order) !== channelFilter) continue
+    if (productFilter && productFilter !== 'all' && item.productId !== productFilter) continue
+    const product = productsById.get(item.productId)
+    const category = categoryForProduct(product)
+    if (categoryFilter && categoryFilter !== 'all' && category !== categoryFilter) continue
+    const variant = variantsById.get(ret.variantId)
+    const unitCost = resolveSaleCost(product, variant, data.productCostHistory, order.orderDate).purchaseCostMinor
+    const refund = Math.max(0, ret.refundAmountMinor)
+    const reversal = ret.inspectionResult === 'sellable' ? unitCost * ret.quantity : 0
+    returnsMinor += refund
+    returnedUnits += ret.quantity
+    returnedCogsMinor += reversal
+    const categoryRow = categoryAccum.get(category) ?? { orderCount: 0, unitsSold: 0, netSalesMinor: 0 }
+    categoryRow.netSalesMinor -= refund
+    categoryAccum.set(category, categoryRow)
+    const channel = orderChannel(order)
+    const channelRow = channelAccum.get(channel) ?? { orderCount: 0, unitsSold: 0, netSalesMinor: 0 }
+    channelRow.netSalesMinor -= refund
+    channelAccum.set(channel, channelRow)
+    const existing = productAccum.get(item.productId) ?? { unitsSold: 0, returnedUnits: 0, returnValueMinor: 0, grossRevenueMinor: 0, discountShareMinor: 0, cogsMinor: 0, variableOtherMinor: 0 }
+    existing.returnedUnits += ret.quantity
+    existing.returnValueMinor += refund
+    existing.cogsMinor -= reversal
+    productAccum.set(item.productId, existing)
+    const day = ret.createdAt.slice(0, 10)
+    const point = dailyMap.get(day) ?? { date: day, netSalesMinor: 0, grossProfitMinor: 0, contributionMinor: 0, orderCount: 0, unitsSold: 0 }
+    point.netSalesMinor -= refund
+    point.grossProfitMinor -= refund - reversal
+    point.contributionMinor -= refund - reversal
+    dailyMap.set(day, point)
+  }
+
   for (const movement of data.stockMovements) {
     if (!inDateRange(movement.occurredAt, startDate, endDate)) continue
+    if (returnSourceKeys.has(movement.sourceKey)) continue
+    // Legacy return movements do not carry channel evidence.
+    if (channelFilter && channelFilter !== 'all' && (movement.kind === 'sellable_return' || movement.kind === 'damaged_return')) continue
     if (productFilter && productFilter !== 'all' && movement.productId !== productFilter) continue
     const product = productsById.get(movement.productId)
     if (categoryFilter && categoryFilter !== 'all' && categoryForProduct(product) !== categoryFilter) continue
@@ -461,6 +509,7 @@ function computePeriodPerformance(
       const existingProd = productAccum.get(movement.productId)
       if (existingProd) {
         existingProd.returnedUnits += movement.quantity
+        existingProd.returnValueMinor += returnRevenue
         existingProd.cogsMinor = Math.max(0, existingProd.cogsMinor - returnCogs)
       }
       const day = movement.occurredAt.slice(0, 10)
@@ -475,8 +524,8 @@ function computePeriodPerformance(
     }
   }
 
-  const netCogsMinor = Math.max(0, cogsMinor - returnedCogsMinor)
-  const netSalesMinor = Math.max(0, grossMerchandiseSalesMinor - discountsMinor - returnsMinor)
+  const netCogsMinor = cogsMinor - returnedCogsMinor
+  const netSalesMinor = grossMerchandiseSalesMinor - discountsMinor - returnsMinor
   const grossProfitMinor = netSalesMinor - netCogsMinor
   const sharedVariableExpensesMinor = data.expenses
     .filter((expense) => expense.currency === 'PKR' && expense.date >= startDate && expense.date <= endDate && ['courier_fee', 'payment_fee', 'return_handling'].includes(expense.category))
@@ -498,10 +547,9 @@ function computePeriodPerformance(
 
   const productRows: ProductPerformanceRow[] = data.products.map((product) => {
     const acc = productAccum.get(product.id) ?? {
-      unitsSold: 0, returnedUnits: 0, grossRevenueMinor: 0, discountShareMinor: 0, cogsMinor: 0, variableOtherMinor: 0,
+      unitsSold: 0, returnedUnits: 0, returnValueMinor: 0, grossRevenueMinor: 0, discountShareMinor: 0, cogsMinor: 0, variableOtherMinor: 0,
     }
-    const returnValue = acc.returnedUnits * product.sellingPriceMinor
-    const netRevenueMinor = Math.max(0, acc.grossRevenueMinor - acc.discountShareMinor - returnValue)
+    const netRevenueMinor = acc.grossRevenueMinor - acc.discountShareMinor - acc.returnValueMinor
     const netUnits = Math.max(0, acc.unitsSold - acc.returnedUnits)
     const totalVariable = acc.cogsMinor + acc.variableOtherMinor
     const totalContributionMinor = netRevenueMinor - totalVariable
@@ -834,3 +882,4 @@ export function buildShopOverview(
     availableCategories,
   }
 }
+

@@ -107,7 +107,7 @@ function CashFlowRadarPage() {
   return (
     <div className="page-content cash-flow-page">
       <div className="page-heading">
-        <div><div className="eyebrow"><span className="eyebrow-line" />{horizonDays}-DAY CASH PLANNING</div><h1>Cash Flow Radar</h1><p className="page-description">See how upcoming payments, receivables and estimated costs could change available cash for {data.businessProfiles[0].name}.</p></div>
+        <div><div className="eyebrow"><span className="eyebrow-line" />{horizonDays}-DAY CASH PLANNING</div><h1>Cash Flow Radar</h1><p className="page-description">Plan upcoming receipts and payments.</p></div>
         <span className="preview-badge"><span />Forecast · PKR</span>
       </div>
 
@@ -146,7 +146,7 @@ function CashFlowRadarPage() {
       </section>
 
       <section className="cash-panel scenario-panel" hidden={step !== 1}>
-        <div className="cash-panel-heading"><div><span className="section-kicker">WHAT-IF PLANNING</span><h2>Test a changed scenario</h2><p>These controls affect the changed scenario only. Saved business records stay unchanged.</p></div><button className="secondary-button" type="button" onClick={reset}><RotateCcw size={13} /> Reset demo scenario</button></div>
+        <div className="cash-panel-heading"><div><span className="section-kicker">WHAT-IF PLANNING</span><h2>Test a changed scenario</h2><p>These controls affect the changed scenario only. Saved business records stay unchanged.</p></div><button className="secondary-button" type="button" onClick={reset}><RotateCcw size={13} /> Reset scenario</button></div>
         <div className="scenario-controls">
           <label>Expected payment<select value={overrides.obligationId ?? ''} onChange={(event) => {
             const selected = data.financialObligations.find((obligation) => obligation.id === event.target.value)

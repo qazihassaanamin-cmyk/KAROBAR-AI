@@ -103,7 +103,7 @@ function ProfitabilityLabPage() {
   return (
     <div className="page-content profitability-page">
       <div className="page-heading">
-        <div><div className="eyebrow"><span className="eyebrow-line" />PRODUCT ECONOMICS</div><h1>Profitability Lab</h1><p className="page-description">Explore each product’s per-unit contribution and the monthly sales volume required to cover your fixed costs.</p></div>
+        <div><div className="eyebrow"><span className="eyebrow-line" />PRODUCT ECONOMICS</div><h1>Profitability Lab</h1><p className="page-description">Track margins and plan your break-even sales.</p></div>
         <span className="preview-badge"><span />Planning model · PKR</span>
       </div>
 
@@ -139,7 +139,7 @@ function ProfitabilityLabPage() {
       </section>}
 
       <section className="profit-section" aria-labelledby="product-inputs-heading" hidden={step !== 3}>
-        <div className="sales-section-header"><div><span className="section-kicker">PRODUCT INPUTS</span><h2 id="product-inputs-heading">Price, variable costs and sales mix</h2></div><button className="secondary-button" type="button" onClick={reset}><RotateCcw size={13} /> Reset to demo</button></div>
+        <div className="sales-section-header"><div><span className="section-kicker">PRODUCT INPUTS</span><h2 id="product-inputs-heading">Price, variable costs and sales mix</h2></div><button className="secondary-button" type="button" onClick={reset}><RotateCcw size={13} /> Reset inputs</button></div>
         <div className="profit-product-list">
           {scenario.products.map((product) => {
             const itemResult = scenarioResult.products.find((item) => item.id === product.id)

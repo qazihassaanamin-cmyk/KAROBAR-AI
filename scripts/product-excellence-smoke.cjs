@@ -1,0 +1,53 @@
+const { chromium } = require('playwright');
+(async () => {
+  const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE, headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const base = process.env.UI_BASE_URL || 'http://127.0.0.1:4173';
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(base);
+  await page.getByRole('button', {name: /Explore J. reference workspace/}).click();
+  await page.getByRole('heading', {name: 'J. (reference workspace)', exact:true}).waitFor();
+  await page.goto(base + '/analytics');
+  await page.getByRole('heading', {name: 'Analytics & Segmentation'}).waitFor();
+  await page.getByLabel('Period', {exact:true}).selectOption('all');
+  await page.getByRole('button', {name: 'COD Courier', exact:true}).click();
+  await page.getByRole('region', {name: 'Sales source records'}).waitFor();
+  await page.getByRole('button', {name: 'Close details'}).click();
+  await page.getByLabel('SKU / Variant', {exact:true}).selectOption('j-test-kurta-large');
+  await page.getByText('No sales match the selected filters.').waitFor();
+  await page.getByRole('button', {name: 'Reset filters'}).click();
+  await page.getByRole('tab', {name: 'Customer RFM'}).click();
+  await page.getByRole('textbox', {name: 'Search customers'}).fill('not-a-customer');
+  await page.getByText('No customers in this segment', {exact:false}).waitFor();
+  await page.getByRole('tab', {name: 'Product Segments'}).click();
+  await page.getByRole('textbox', {name: 'Search products'}).fill('not-a-product');
+  await page.goto(base + '/pos');
+  await page.getByRole('textbox', {name: 'Search products by name, SKU or barcode'}).fill('J-TEST-KURTA-L');
+  await page.locator('.results-list').getByText('J-TEST-KURTA-L', {exact:false}).waitFor();
+  await page.getByRole('textbox', {name: 'Search products by name, SKU or barcode'}).fill('J-TEST-OUTFIT');
+  await page.locator('.results-list').getByText('J-TEST-OUTFIT', {exact:false}).waitFor();
+  await page.locator('.results-list button').first().click();
+  await page.getByRole('button', {name:'Cash', exact:true}).click();
+  const drawer = page.getByRole('button', {name:/Post sale & preview receipt/});
+  if (!await drawer.isEnabled()) throw Error('Cannot complete checkout');
+  await drawer.click();
+  await page.getByText(/Sale posted:/).waitFor();
+  // Mock the transport only, verifying the UI sends no workspace facts in general mode.
+  let generalRequest;
+  await page.route('**/api/copilot', async route => {
+    if (route.request().method() === 'POST') {
+      generalRequest = route.request().postDataJSON();
+      await route.fulfill({json: {reply:'Hello! I can help with general questions.'}});
+    } else await route.fulfill({json: {available:true}});
+  });
+  await page.getByRole('button', {name:'Ask KAROBAR'}).first().click();
+  await page.getByLabel('Chat mode').selectOption('general');
+  await page.getByPlaceholder('Ask a general question or about your workspace…').fill('Hello, how are you?');
+  await page.getByRole('button', {name:'Send question'}).click();
+  await page.getByText('Hello! I can help with general questions.').waitFor();
+  if (generalRequest?.facts?.length !== 0 || generalRequest?.context !== 'general') throw Error('General chat leaked workspace context');
+  if (errors.length) throw Error(errors.join('\n'));
+  console.log('J. reference, analytics filters and drill-through, customer search, exact POS SKU, posted sale, mocked general Copilot: passed');
+  await browser.close();
+})().catch(error => { console.error(error); process.exit(1); });

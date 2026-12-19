@@ -15,6 +15,7 @@ import {
   GitCompareArrows,
   LayoutDashboard,
   Menu,
+  Search,
   RotateCcw,
   ShoppingCart,
   Upload,
@@ -29,6 +30,7 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import './App.css'
 import { createDemoBusinessData } from './data/demoData'
+import { createJReferenceData } from './data/jReferenceData'
 import { BUSINESS_DATA_UPDATED_EVENT, getAllBusinessData, replaceAllBusinessData } from './services/database'
 import { downloadBackup, parseBackupFile } from './services/backup'
 import { createEmptyBusiness } from './services/salesRepository'
@@ -226,12 +228,12 @@ function Dashboard() {
   }
 
   // Sample data is explicitly opt-in and always replaces the current workspace.
-  const loadSampleData = async () => {
+  const loadSampleData = async (reference = false) => {
     const hasBusiness = !(await getAllBusinessData().then((data) => data.businessProfiles.length === 0))
-    if (hasBusiness && !window.confirm('Load the sample business? This replaces the business currently saved in this browser.')) return
+    if (hasBusiness && !window.confirm('Load sample data? This replaces the business currently saved in this browser. Export a backup first if needed.')) return
 
     try {
-      await replaceAllBusinessData(createDemoBusinessData())
+      await replaceAllBusinessData(reference ? createJReferenceData() : createDemoBusinessData())
       await refreshBusinessData()
       setStatus('Sample business loaded. All records are clearly marked as sample data.')
     } catch (error) {
@@ -243,7 +245,7 @@ function Dashboard() {
     if (!window.confirm('Reset the sample business to its original sample records? This replaces the business currently saved in this browser.')) return
 
     try {
-      await replaceAllBusinessData(createDemoBusinessData())
+      await replaceAllBusinessData(businessData?.businessProfiles[0]?.id === 'business-j-reference' ? createJReferenceData() : createDemoBusinessData())
       await refreshBusinessData()
       setStatus('Sample business reset to its original sample records.')
     } catch (error) {
@@ -292,7 +294,7 @@ function Dashboard() {
         <div>
           <div className="eyebrow"><span className="eyebrow-line" />SHOP OVERVIEW</div>
           <h1>Shop Overview</h1>
-          <p className="page-description">A clear view of sales, stock, cash flow and the operational work that needs attention.</p>
+          <p className="page-description">Sales, stock and cash flow at a glance.</p>
         </div>
         <span className="preview-badge"><span />Local workspace</span>
       </div>
@@ -302,7 +304,7 @@ function Dashboard() {
         <div className="welcome-copy">
           <span className="section-kicker">WORKSPACE</span>
           <h2 id="welcome-title">{loading ? 'Checking saved records…' : hasBusiness ? business?.name : 'No business workspace yet'}</h2>
-          <p>{hasBusiness ? 'This business and its records are saved in this browser. Refreshing or reopening the app will preserve them on this device.' : 'Create a business workspace to start recording sales, inventory, settlements and planning cash flow.'}</p>
+          <p>{hasBusiness ? 'Saved on this device.' : 'Create your workspace to get started.'}</p>
           {hasBusiness && businessData && (
             <div className="data-count-row" aria-label="Saved record counts">
               <span><strong>{businessData.products.length}</strong> products</span>
@@ -312,9 +314,9 @@ function Dashboard() {
             </div>
           )}
           {hasSampleData ? (
-            <div className="demo-disclaimer"><CircleHelp size={15} /><span>This is a <strong>sample workspace</strong>. Its records are fictional sample data and should not be treated as real transactions.</span></div>
+            <div className="demo-disclaimer"><CircleHelp size={15} /><span><strong>Sample workspace.</strong> Example records only.</span></div>
           ) : (
-            <div className="demo-disclaimer"><CircleHelp size={15} /><span>KAROBAR IQ does not connect to a real bank, courier or payment provider; records are entered or imported by you.</span></div>
+            <div className="demo-disclaimer"><CircleHelp size={15} /><span>Records are entered or imported by you.</span></div>
           )}
         </div>
       </section>
@@ -335,7 +337,7 @@ function Dashboard() {
               <Building2 size={15} />{creating ? 'Creating…' : 'Create business'}
             </button>
           </div>
-          <p className="onboarding-note">A new workspace starts empty — no sample transactions are added automatically. You can add records yourself, import from a spreadsheet, or restore a backup.</p>
+          <p className="onboarding-note">Start empty, import records or restore a backup.</p>
           <ul className="onboarding-actions">
             {onboardingActions.map((action) => (
               <li key={action.label}><strong>{action.label}</strong><span>{action.hint}</span></li>
@@ -365,6 +367,7 @@ function Dashboard() {
         <div className="action-grid">
           <button className="data-action" type="button" onClick={() => restoreInputRef.current?.click()}><span className="data-action-icon"><Upload size={17} /></span><span><strong>Restore backup</strong><small>Validate and replace with a saved backup file</small></span></button>
           <button className="data-action" type="button" onClick={() => void exportData()} disabled={!hasBusiness}><span className="data-action-icon"><Download size={17} /></span><span><strong>Export backup</strong><small>Download a JSON backup of this workspace</small></span></button>
+          <button className="data-action" type="button" onClick={() => void loadSampleData(true)}><span className="data-action-icon"><WalletCards size={17} /></span><span><strong>Explore J. reference workspace</strong><small>Fashion retail example · not affiliated with J.</small></span></button>
           <button className="data-action" type="button" onClick={() => void loadSampleData()}><span className="data-action-icon"><WalletCards size={17} /></span><span><strong>Load sample business</strong><small>Load fictional sample records for exploring the app</small></span></button>
           <button className="data-action" type="button" onClick={() => void resetSampleData()} disabled={!hasSampleData}><span className="data-action-icon"><RotateCcw size={17} /></span><span><strong>Reset sample business</strong><small>Restore the original sample records</small></span></button>
           <input ref={restoreInputRef} className="visually-hidden" type="file" accept="application/json,.json" onChange={(event) => {
@@ -409,18 +412,19 @@ function PageNotFound() {
 function ApplicationShell() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [navSearch, setNavSearch] = useState('')
   const mobileNavRef = useRef<HTMLElement>(null)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const location = useLocation()
   const currentPage = modules.find((module) => module.path === location.pathname)
   const pageTitle = currentPage?.label ?? (location.pathname === '/' ? 'Shop Overview' : 'Workspace')
 
-  const closeMobileNav = () => setMobileNavOpen(false)
+  const closeMobileNav = () => { setMobileNavOpen(false); setNavSearch('') }
 
   useEffect(() => {
     if (!mobileNavOpen) return
     const menuButton = menuButtonRef.current
-    const focusableSelector = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    const focusableSelector = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
     const firstFocusable = mobileNavRef.current?.querySelector<HTMLElement>(focusableSelector)
     firstFocusable?.focus()
     const onKeyDown = (event: KeyboardEvent) => {
@@ -458,7 +462,8 @@ function ApplicationShell() {
           <span className="brand-copy"><strong>KAROBAR <span>IQ</span></strong><small>Retail &amp; financial operations</small></span>
         </NavLink>
 
-        <button type="button" className="sidebar-collapse" aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!sidebarCollapsed} onClick={() => setSidebarCollapsed((value) => !value)}><Menu size={17}/><span>Collapse navigation</span></button>
+        <button type="button" className="sidebar-collapse" aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!sidebarCollapsed} onClick={() => { setSidebarCollapsed((value) => !value); setNavSearch('') }}><Menu size={17}/><span>Collapse navigation</span></button>
+        {!sidebarCollapsed && <label className="sidebar-search"><Search size={15}/><input aria-label="Find a module" placeholder="Find a module…" value={navSearch} onChange={(event) => setNavSearch(event.target.value)} /></label>}
         <nav className="side-nav" aria-label="Modules">
           {[
             { label: 'Overview', paths: ['/'] },
@@ -466,7 +471,11 @@ function ApplicationShell() {
             { label: 'Financial management', paths: ['/settlements', '/cash-flow', '/khata', '/fxtrace'] },
             { label: 'Business intelligence', paths: ['/analytics', '/profitability', '/karobar-score'] },
             { label: 'Records & tools', paths: ['/documents', '/exports'] },
-          ].map((group) => <div className="nav-group" key={group.label}><div className="workspace-label">{group.label}</div>{group.paths.map((path) => {
+          ].map((group) => ({ ...group, paths: group.paths.filter((path) => {
+            const item = navigation.find((entry) => entry.path === path)
+            const description = modules.find((entry) => entry.path === path)?.description ?? ''
+            return `${item?.label ?? ''} ${description}`.toLowerCase().includes(navSearch.trim().toLowerCase())
+          }) })).filter((group) => group.paths.length > 0).map((group) => <div className="nav-group" key={group.label}><div className="workspace-label">{group.label}</div>{group.paths.map((path) => {
             const item = navigation.find((entry) => entry.path === path)
             if (!item) return null
             const Icon = item.icon
@@ -475,8 +484,7 @@ function ApplicationShell() {
         </nav>
 
         <div className="sidebar-bottom">
-          <p>Connected shop operations, cash flow and financial intelligence.</p>
-          <a className="repo-link" href="https://github.com/qazihassaanamin-cmyk/KAROBAR-AI" target="_blank" rel="noreferrer">Project repository <ArrowUpRight size={13} /></a>
+          <p>Local workspace</p>
         </div>
       </aside>
 

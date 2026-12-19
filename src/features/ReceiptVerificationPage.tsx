@@ -158,7 +158,7 @@ export default function ReceiptVerificationPage() {
         <div>
           <div className="eyebrow"><span className="eyebrow-line" />SOURCE-DOCUMENT VERIFICATION</div>
           <h1>Document Verification</h1>
-          <p className="page-description">Attach receipts, supplier bills, purchases and payment confirmations to your records. The original file is stored unchanged. Extraction only suggests values — a document is never verified automatically.</p>
+          <p className="page-description">Attach receipts and bills, then review and verify them.</p>
         </div>
         <span className="preview-badge"><span />Local storage</span>
       </div>

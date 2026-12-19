@@ -87,23 +87,25 @@ export default function POSPage() {
   const changeDue = useMemo(() => Math.max(0, totalTendered - orderTotalMinor), [totalTendered, orderTotalMinor])
   const tenderShortfall = useMemo(() => Math.max(0, orderTotalMinor - totalTendered), [orderTotalMinor, totalTendered])
 
-  const handleSearch = useCallback(async () => {
-    const q = searchQuery.trim()
-    if (!q) { setSearchResults([]); return }
-    setSearching(true)
-    try {
-      const results = await searchProducts(q)
-      setSearchResults(results.slice(0, 12))
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : 'Product search failed.')
-      setStatusKind('error')
-    } finally { setSearching(false) }
-  }, [searchQuery])
-
   useEffect(() => {
-    const timer = setTimeout(handleSearch, 150)
-    return () => clearTimeout(timer)
-  }, [handleSearch])
+    let active = true
+    const q = searchQuery.trim()
+    const timer = setTimeout(async () => {
+      if (!q) { setSearchResults([]); setSearching(false); return }
+      setSearching(true)
+      try {
+        const results = await searchProducts(q)
+        if (active) setSearchResults(results.slice(0, 50))
+      } catch (error) {
+        if (active) {
+          setSearchResults([])
+          setStatus(error instanceof Error ? error.message : 'Product search failed.')
+          setStatusKind('error')
+        }
+      } finally { if (active) setSearching(false) }
+    }, 150)
+    return () => { active = false; clearTimeout(timer) }
+  }, [searchQuery, data])
 
   const addToCart = useCallback((result: typeof searchResults[number]) => {
     if (result.availableOnHand <= 0) {
@@ -488,7 +490,7 @@ export default function POSPage() {
               onChange={(event) => setSearchQuery(event.target.value)}
               placeholder="Name, SKU or barcode…"
               autoFocus
-              disabled={searching}
+              aria-label="Search products by name, SKU or barcode"
             />
             {searching && <span className="search-busy">Searching…</span>}
           </div>
@@ -510,7 +512,7 @@ export default function POSPage() {
                     type="button"
                     className={`shortcut-button ${available <= 0 ? 'shortcut-out' : ''}`}
                     disabled={available <= 0}
-                    onClick={() => available > 0 && addToCart({
+                    onClick={() => { if (variants.length > 1) { setSearchQuery(product.name); searchInputRef.current?.focus(); return } if (available > 0) addToCart({
                       id: product.id,
                       name: product.name,
                       sku: variant?.sku ?? product.sku,
@@ -521,11 +523,11 @@ export default function POSPage() {
                       sellingPriceMinor: variant?.sellingPriceMinor ?? product.sellingPriceMinor,
                       availableOnHand: available,
                       locationId: undefined,
-                    })}
+                    }) }}
                   >
                     <span className="shortcut-sku">{variant?.sku ?? product.sku}</span>
                     <span className="shortcut-name">{product.name}{variant && variant.displayName !== "Default" ? ` · ${variant.displayName}` : ""}</span>
-                    <span className="shortcut-price">PKR {minorToRupees(variant?.sellingPriceMinor ?? product.sellingPriceMinor)}</span>
+                    <span className="shortcut-price">{variants.length > 1 ? 'Choose variant' : `PKR ${minorToRupees(variant?.sellingPriceMinor ?? product.sellingPriceMinor)}`}</span>
                     <span className={`shortcut-stock ${available <= 0 ? 'stock-zero' : ''}`}>{available}</span>
                   </button>
                 )

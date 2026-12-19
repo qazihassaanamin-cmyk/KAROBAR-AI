@@ -338,7 +338,7 @@ export default function SettlementDetectivePage() {
   return (
     <div className="page-content settlement-page">
       <div className="page-heading">
-        <div><div className="eyebrow"><span className="eyebrow-line" />ORDER-TO-BANK RECONCILIATION</div><h1>Settlement Detective</h1><p className="page-description">Imported records remain separate from manual allocations. No row is confirmed until you review and approve it.</p></div>
+        <div><div className="eyebrow"><span className="eyebrow-line" />ORDER-TO-BANK RECONCILIATION</div><h1>Settlement Detective</h1><p className="page-description">Match orders, courier settlements and bank credits.</p></div>
         <span className="preview-badge"><span />Manual allocations</span>
       </div>
 
@@ -374,7 +374,7 @@ export default function SettlementDetectivePage() {
 
       <div className="settlement-grid" hidden={step !== 1}>
         <section className="settlement-panel"><div className="sales-section-header"><div><span className="section-kicker">ORDERS</span><h2>Orders</h2></div></div><div className="responsive-table"><table><thead><tr><th>Order</th><th>Gross</th><th>Expected net</th></tr></thead><tbody>{data.orders.map((order) => <tr key={order.id}><td><strong>{order.id}</strong></td><td>PKR {r(order.grossTotalMinor)}</td><td>PKR {r(order.expectedNetSettlementMinor)}</td></tr>)}</tbody></table></div></section>
-        <section className="settlement-panel"><div className="sales-section-header"><div><span className="section-kicker">COURIER</span><h2>Settlement lines</h2></div></div><div className="responsive-table"><table><thead><tr><th>Order</th><th>Expected</th><th>Reported</th><th>Source</th></tr></thead><tbody>{data.courierSettlementLines.map((line) => <tr key={line.id}><td>{line.orderId || 'Batch'}</td><td>PKR {r(line.expectedNetMinor)}</td><td>PKR {r(line.reportedNetMinor)}</td><td>{line.sourceImportId ? 'Imported' : 'Demo'}</td></tr>)}</tbody></table></div></section>
+        <section className="settlement-panel"><div className="sales-section-header"><div><span className="section-kicker">COURIER</span><h2>Settlement lines</h2></div></div><div className="responsive-table"><table><thead><tr><th>Order</th><th>Expected</th><th>Reported</th><th>Source</th></tr></thead><tbody>{data.courierSettlementLines.map((line) => <tr key={line.id}><td>{line.orderId || 'Batch'}</td><td>PKR {r(line.expectedNetMinor)}</td><td>PKR {r(line.reportedNetMinor)}</td><td>{line.sourceImportId ? 'Imported' : 'Entered'}</td></tr>)}</tbody></table></div></section>
       </div>
 
       <section className="settlement-panel" hidden={step !== 1}><div className="sales-section-header"><div><span className="section-kicker">BANK & ALLOCATION</span><h2>Bank transactions</h2></div></div><div className="responsive-table"><table><thead><tr><th>Reference</th><th>Amount</th><th>Allocated</th><th>Date</th></tr></thead><tbody>{data.bankTransactions.map((bank) => { const allocated = data.bankAllocations.filter((allocation) => allocation.bankTransactionId === bank.id).reduce((sum, allocation) => sum + allocation.allocatedMinor, 0); return <tr key={bank.id}><td><strong>{bank.bankReference}</strong></td><td>PKR {r(bank.amountMinor)}</td><td>PKR {r(allocated)}</td><td>{bank.postedAt}</td></tr> })}</tbody></table></div>
@@ -388,7 +388,7 @@ export default function SettlementDetectivePage() {
       </div>
 
       <section className="settlement-panel" id="reconciliation-reports" hidden={step !== 3}>
-        <div className="sales-section-header"><div><span className="section-kicker">REPORTS</span><h2>Reconciliation &amp; courier reports</h2></div><span className="section-aside">From shared stored records</span></div>
+        <div className="sales-section-header"><div><span className="section-kicker">REPORTS</span><h2>Reconciliation &amp; courier reports</h2></div><span className="section-aside"></span></div>
         <div className="settlement-grid">
           <div>
             <h3 className="subsection-title">Discrepancy queue ({discrepancyQueue.length})</h3>
@@ -408,7 +408,7 @@ export default function SettlementDetectivePage() {
       </section>
 
       <section className="settlement-panel" id="automated-matching" hidden={step !== 1}>
-        <div className="sales-section-header"><div><span className="section-kicker">AUTOMATED MATCHING</span><h2>Automatic matching</h2></div><span className="section-aside">No AI — fixed rules only</span></div>
+        <div className="sales-section-header"><div><span className="section-kicker">AUTOMATED MATCHING</span><h2>Automatic matching</h2></div><span className="section-aside">Review matches before saving</span></div>
         <div className="allocation-form">
           <label>Date tolerance (days)<input type="number" min="0" max="60" value={dateToleranceDays} onChange={(event) => setDateToleranceDays(Math.max(0, Number(event.target.value) || 0))} /></label>
           <label className="checkbox-label"><input type="checkbox" checked={allowAmountMatching} onChange={(event) => setAllowAmountMatching(event.target.checked)} /> Allow amount-based candidates (review only)</label>

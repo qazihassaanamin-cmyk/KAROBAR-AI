@@ -173,7 +173,7 @@ export default function CataloguePage() {
         <div>
           <div className="eyebrow"><span className="eyebrow-line" />PRODUCT CATALOGUE</div>
           <h1>Product Catalogue</h1>
-          <p className="page-description">Each variant has its own SKU, optional barcode, price, cost history and inventory balances. Stock records remain in this browser workspace.</p>
+          <p className="page-description">Manage products, variants, prices and stock.</p>
         </div>
         <span className="preview-badge"><span />Shared records</span>
       </div>

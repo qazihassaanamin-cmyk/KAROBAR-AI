@@ -14,6 +14,7 @@ import {
   type RfmConfig,
   type RfmSegmentId,
   type ShopAnalyticsFilter,
+  type SalesBreakdownRow,
 } from '../domain/shopAnalytics'
 import { rupeesToMinor } from '../domain/sales'
 import type { SharedBusinessData } from '../types/data'
@@ -75,9 +76,12 @@ export default function AnalyticsPage() {
   const [breakdownTab, setBreakdownTab] = useState<BreakdownTab>('byChannel')
   const [productView, setProductView] = useState<ProductViewTab>('abc_revenue')
   const [rfmFilterSegment, setRfmFilterSegment] = useState<RfmSegmentId | 'all'>('all')
+  const [customerQuery, setCustomerQuery] = useState('')
+  const [productQuery, setProductQuery] = useState('')
   const [showRfmSettings, setShowRfmSettings] = useState(false)
   const [showProductSettings, setShowProductSettings] = useState(false)
 
+  const [selectedBreakdownKey, setSelectedBreakdownKey] = useState<{ dimension: BreakdownTab; key: string } | null>(null)
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerRfmRow | null>(null)
   const [selectedProduct, setSelectedProduct] = useState<ProductAnalyticsRow | null>(null)
 
@@ -121,33 +125,37 @@ export default function AnalyticsPage() {
     }
   }, [])
 
-  const analytics = useMemo(() => {
-    if (!data) return null
-    return calculateShopAnalytics(data, filter, rfmConfig, productConfig)
+  const calculation = useMemo(() => {
+    try {
+      return { result: data ? calculateShopAnalytics(data, filter, rfmConfig, productConfig) : null, error: '' }
+    } catch (error) {
+      return { result: null, error: error instanceof Error ? error.message : 'Could not calculate analytics.' }
+    }
   }, [data, filter, rfmConfig, productConfig])
+  const analytics = calculation.result
 
   const filteredRfmRows = useMemo(() => {
     if (!analytics) return []
-    if (rfmFilterSegment === 'all') return analytics.rfm.rows
-    return analytics.rfm.rows.filter((row) => row.segment === rfmFilterSegment)
-  }, [analytics, rfmFilterSegment])
+    return analytics.rfm.rows.filter((row) => (rfmFilterSegment === 'all' || row.segment === rfmFilterSegment) && `${row.displayName} ${row.phone ?? ''} ${row.customerId}`.toLowerCase().includes(customerQuery.trim().toLowerCase()))
+  }, [analytics, rfmFilterSegment, customerQuery])
 
   const activeProductRows = useMemo(() => {
     if (!analytics) return []
+    const matches = (rows: ProductAnalyticsRow[]) => rows.filter((row) => `${row.sku} ${row.productName} ${row.variantName} ${row.category}`.toLowerCase().includes(productQuery.trim().toLowerCase()))
     const p = analytics.products
     switch (productView) {
-      case 'abc_revenue': return p.abcByRevenue
-      case 'abc_contribution': return p.abcByContribution
-      case 'xyz': return p.xyzRows
-      case 'fast_moving': return p.fastMoving
-      case 'slow_moving': return p.slowMoving
-      case 'high_return': return p.highReturn
-      case 'low_margin': return p.lowMargin
-      case 'aged_stock': return p.agedStock
-      case 'dead_stock': return p.deadStock
-      case 'stockout_risk': return p.stockoutRisk
+      case 'abc_revenue': return matches(p.abcByRevenue)
+      case 'abc_contribution': return matches(p.abcByContribution)
+      case 'xyz': return matches(p.xyzRows)
+      case 'fast_moving': return matches(p.fastMoving)
+      case 'slow_moving': return matches(p.slowMoving)
+      case 'high_return': return matches(p.highReturn)
+      case 'low_margin': return matches(p.lowMargin)
+      case 'aged_stock': return matches(p.agedStock)
+      case 'dead_stock': return matches(p.deadStock)
+      case 'stockout_risk': return matches(p.stockoutRisk)
     }
-  }, [analytics, productView])
+  }, [analytics, productView, productQuery])
 
   const activeDefinition = useMemo(() => {
     if (!analytics) return null
@@ -185,7 +193,7 @@ export default function AnalyticsPage() {
       <div className="page-content">
         <section className="workspace-state-card workspace-state-error" role="alert">
           <AlertCircle size={18} />
-          <div><strong>Analytics unavailable</strong><p>{loadError || 'Workspace data could not be loaded.'}</p></div>
+          <div><strong>Analytics unavailable</strong><p>{loadError || calculation.error || 'Workspace data could not be loaded.'}</p><button className="secondary-button" type="button" onClick={() => { setFilter({ preset: 'all' }); void getAllBusinessData().then((snapshot) => { setData(snapshot); setLoadError('') }).catch((error) => setLoadError(String(error))) }}>Retry with all records</button></div>
         </section>
       </div>
     )
@@ -203,6 +211,7 @@ export default function AnalyticsPage() {
   ]
 
   const breakdownRows = analytics.salesBreakdowns[breakdownTab]
+  const selectedBreakdown: SalesBreakdownRow | undefined = selectedBreakdownKey?.dimension === breakdownTab ? breakdownRows.find((row) => row.key === selectedBreakdownKey.key) : undefined
 
   return (
     <div className="page-content analytics-page">
@@ -211,7 +220,7 @@ export default function AnalyticsPage() {
           <div className="eyebrow"><span className="eyebrow-line" />BUSINESS ANALYTICS</div>
           <h1>Analytics &amp; Segmentation</h1>
           <p className="page-description">
-            Customer RFM, product ABC/XYZ, velocity, stock cover, dead stock, and supplier performance calculated deterministically from saved business records.
+            Sales, customers, products and stock performance from your saved business records.
           </p>
         </div>
         <span className="preview-badge"><BarChart3 size={14} /> {analytics.window.startDate} → {analytics.window.endDate}</span>
@@ -221,7 +230,7 @@ export default function AnalyticsPage() {
         <section className="analytics-card analytics-empty">
           <BarChart3 size={28} strokeWidth={1.6} />
           <h2>No records to analyse yet</h2>
-          <p>Create your workspace and record products, customers, completed sales, or purchase receipts to see real segments and analytics. No fake segments or placeholder counts are shown.</p>
+          <p>Add products and record sales to get insights.</p>
           <div className="analytics-empty-actions">
             <NavLink className="button-primary" to="/">Go to Shop Overview</NavLink>
             <NavLink className="secondary-button" to="/catalogue">Add Products</NavLink>
@@ -234,6 +243,7 @@ export default function AnalyticsPage() {
             <div className="overview-filters">
               <label className="overview-filter-field">Period
                 <select
+                  aria-label="Period"
                   value={filter.preset}
                   onChange={(event) => {
                     const nextPreset = event.target.value as AnalyticsDatePreset
@@ -249,6 +259,8 @@ export default function AnalyticsPage() {
                     }))
                   }}
                 >
+                  <option value="today">Today</option>
+                  <option value="yesterday">Yesterday</option>
                   <option value="90d">Last 90 days (RFM default)</option>
                   <option value="30d">Last 30 days</option>
                   <option value="7d">Last 7 days</option>
@@ -279,7 +291,7 @@ export default function AnalyticsPage() {
               )}
 
               <label className="overview-filter-field">Channel
-                <select value={filter.channel ?? 'all'} onChange={(event) => setFilter((prev) => ({ ...prev, channel: event.target.value }))}>
+                <select aria-label="Channel" value={filter.channel ?? 'all'} onChange={(event) => setFilter((prev) => ({ ...prev, channel: event.target.value }))}>
                   {analytics.availableFilters.channels.map((opt) => (
                     <option key={opt.value} value={opt.value}>{opt.label}</option>
                   ))}
@@ -287,7 +299,7 @@ export default function AnalyticsPage() {
               </label>
 
               <label className="overview-filter-field">Location
-                <select value={filter.locationId ?? 'all'} onChange={(event) => setFilter((prev) => ({ ...prev, locationId: event.target.value }))}>
+                <select aria-label="Location" value={filter.locationId ?? 'all'} onChange={(event) => setFilter((prev) => ({ ...prev, locationId: event.target.value }))}>
                   {analytics.availableFilters.locations.map((opt) => (
                     <option key={opt.value} value={opt.value}>{opt.label}</option>
                   ))}
@@ -295,7 +307,7 @@ export default function AnalyticsPage() {
               </label>
 
               <label className="overview-filter-field">Staff
-                <select value={filter.staffId ?? 'all'} onChange={(event) => setFilter((prev) => ({ ...prev, staffId: event.target.value }))}>
+                <select aria-label="Staff" value={filter.staffId ?? 'all'} onChange={(event) => setFilter((prev) => ({ ...prev, staffId: event.target.value }))}>
                   {analytics.availableFilters.staff.map((opt) => (
                     <option key={opt.value} value={opt.value}>{opt.label}</option>
                   ))}
@@ -303,7 +315,7 @@ export default function AnalyticsPage() {
               </label>
 
               <label className="overview-filter-field">Category
-                <select value={filter.category ?? 'all'} onChange={(event) => setFilter((prev) => ({ ...prev, category: event.target.value }))}>
+                <select aria-label="Category" value={filter.category ?? 'all'} onChange={(event) => setFilter((prev) => ({ ...prev, category: event.target.value }))}>
                   {analytics.availableFilters.categories.map((opt) => (
                     <option key={opt.value} value={opt.value}>{opt.label}</option>
                   ))}
@@ -311,12 +323,20 @@ export default function AnalyticsPage() {
               </label>
 
               <label className="overview-filter-field">Product
-                <select value={filter.productId ?? 'all'} onChange={(event) => setFilter((prev) => ({ ...prev, productId: event.target.value }))}>
+                <select aria-label="Product" value={filter.productId ?? 'all'} onChange={(event) => setFilter((prev) => ({ ...prev, productId: event.target.value, variantId: 'all' }))}>
                   {analytics.availableFilters.products.map((opt) => (
                     <option key={opt.value} value={opt.value}>{opt.label}</option>
                   ))}
                 </select>
               </label>
+              <label className="overview-filter-field">SKU / Variant
+                <select aria-label="SKU / Variant" value={filter.variantId ?? 'all'} onChange={(event) => setFilter((prev) => ({ ...prev, variantId: event.target.value }))}>
+                  {analytics.availableFilters.variants.filter((opt) => !opt.productId || !filter.productId || filter.productId === 'all' || opt.productId === filter.productId).map((opt) => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
+                </select>
+              </label>
+              <button className="secondary-button analytics-reset" type="button" onClick={() => setFilter({ preset: '90d' })}>Reset filters</button>
             </div>
             <div className="analytics-filter-meta">
               <span>Window: <strong>{analytics.window.label}</strong> ({analytics.window.dayCount} days ending {analytics.window.endDate})</span>
@@ -366,12 +386,12 @@ export default function AnalyticsPage() {
                 <article className="analytics-kpi-card">
                   <span className="analytics-kpi-label">Sell-Through Rate</span>
                   <strong className="analytics-kpi-value">{formatPercent(analytics.totals.sellThroughPercent)}</strong>
-                  <small>Net units sold ÷ (net units sold + ending available)</small>
+                  <small>Net units sold ÷ (net units sold + current available stock)</small>
                 </article>
                 <article className="analytics-kpi-card">
                   <span className="analytics-kpi-label">Contribution</span>
                   <strong className="analytics-kpi-value">{formatMoney(analytics.totals.contributionMinor)}</strong>
-                  <small>Net sales − COGS − recorded variable/courier costs</small>
+                  <small>{analytics.totals.contributionMinor === null ? 'Add missing costs to see contribution' : 'Net sales less product and fulfilment costs. May include estimates.'}</small>
                 </article>
               </div>
 
@@ -379,7 +399,7 @@ export default function AnalyticsPage() {
                 <div className="analytics-card-header">
                   <div>
                     <h2>Sales Breakdown</h2>
-                    <p className="analytics-muted">Completed orders net of line discounts, allocated order discounts, and linked returns.</p>
+                    <p className="analytics-muted">Sales after discounts and returns.</p>
                   </div>
                   <div className="mix-tabs" role="tablist" aria-label="Breakdown dimension">
                     {breakdownTabs.map((tab) => (
@@ -398,7 +418,7 @@ export default function AnalyticsPage() {
                 </div>
 
                 {breakdownRows.length === 0 ? (
-                  <p className="analytics-empty-inline">No completed sales match the current filters.</p>
+                  <div className="analytics-empty-inline"><p>No sales match the selected filters.</p><button className="secondary-button" type="button" onClick={() => setFilter({ preset: 'all' })}>Show all recorded sales</button></div>
                 ) : (
                   <div className="analytics-breakdown-layout">
                     <div className="responsive-table">
@@ -420,7 +440,7 @@ export default function AnalyticsPage() {
                         {breakdownRows.map((row) => (
                           <tr key={row.key}>
                             <td>
-                              <strong>{row.label}</strong>
+                              <button className="analytics-source-link" type="button" onClick={() => setSelectedBreakdownKey({ dimension: breakdownTab, key: row.key })}>{row.label}</button>
                               {row.sublabel && <div className="analytics-sublabel">{row.sublabel}</div>}
                             </td>
                             <td className="num">{row.orderCount}</td>
@@ -442,6 +462,20 @@ export default function AnalyticsPage() {
                     {breakdownRows.length > 8 && <small>Top 8 by absolute net sales; full breakdown in the table.</small>}
                   </aside>
                   </div>
+                )}
+                {selectedBreakdown && (
+                  <section className="analytics-source-panel" aria-label="Sales source records">
+                    <div className="analytics-card-header">
+                      <div><h3>Source records · {selectedBreakdown.label}</h3><p className="analytics-muted">Order totals below are complete saved orders, not filtered line allocations.</p></div>
+                      <button className="secondary-button" type="button" onClick={() => setSelectedBreakdownKey(null)}>Close details</button>
+                    </div>
+                    <div className="responsive-table"><table className="analytics-table"><thead><tr><th>Order</th><th>Business date</th><th>Channel</th><th>Status</th><th className="num">Order total</th></tr></thead>
+                      <tbody>{data.orders.filter((order) => selectedBreakdown.orderIds.includes(order.id)).map((order) => <tr key={order.id}><td>{order.id}</td><td>{order.orderDate}</td><td>{order.channel}</td><td>{order.fulfilmentStatus ?? order.status}</td><td className="num">{formatMoney(order.grossTotalMinor)}</td></tr>)}</tbody>
+                    </table></div>
+                    {!selectedBreakdown.orderIds.length && <p className="analytics-muted">No included sales in this period.</p>}
+                    {selectedBreakdown.returnIds.length > 0 && <p>Return / stock movement references: {selectedBreakdown.returnIds.join(', ')}</p>}
+                    <NavLink className="secondary-button" to="/sales-inventory">Open Sales &amp; Inventory</NavLink>
+                  </section>
                 )}
               </div>
             </section>
@@ -516,8 +550,9 @@ export default function AnalyticsPage() {
                 <div className="analytics-card-header">
                   <div>
                     <h2>Customer Segmentation ({rfmFilterSegment === 'all' ? 'All' : RFM_SEGMENT_LABELS[rfmFilterSegment]})</h2>
-                    <p className="analytics-muted">Click any customer row to inspect exact RFM scores, formula, orders, and returns.</p>
+                    <p className="analytics-muted">Select a customer for details.</p>
                   </div>
+                  <input aria-label="Search customers" className="search-input" placeholder="Search customers…" value={customerQuery} onChange={(event) => setCustomerQuery(event.target.value)} />
                 </div>
                 {filteredRfmRows.length === 0 ? (
                   <p className="analytics-empty-inline">No customers in this segment for the selected window and filters.</p>
@@ -625,6 +660,7 @@ export default function AnalyticsPage() {
               )}
 
               <div className="analytics-card">
+                <div className="analytics-card-header"><h2>Matching products</h2><input aria-label="Search products" className="search-input" placeholder="Search products or SKUs…" value={productQuery} onChange={(event) => setProductQuery(event.target.value)} /></div>
                 {activeProductRows.length === 0 ? (
                   <p className="analytics-empty-inline">No variants match this segment for the selected window and filters.</p>
                 ) : (

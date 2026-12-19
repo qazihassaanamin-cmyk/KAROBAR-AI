@@ -50,7 +50,7 @@ function runTool(data: SharedBusinessData, tool: CopilotToolName, question: stri
       add('Sales window', `${overview.window.startDate} through ${overview.window.endDate}`)
       add('Net sales', money(overview.kpis.netSalesMinor))
       add('Orders', String(overview.kpis.orderCount))
-      add('Gross profit', money(overview.kpis.grossProfitMinor))
+      add('Gross profit', overview.kpis.costCoveragePercent === 100 ? money(overview.kpis.grossProfitMinor) : 'Unavailable: incomplete cost evidence')
       add('Sales source records', data.orders.filter((order) => order.orderDate >= overview.window.startDate && order.orderDate <= overview.window.endDate).map((order) => order.id).slice(0, 20).join(', ') || 'none')
     } else {
       for (const [index, product] of overview.topByRevenue.slice(0, 10).entries()) {
@@ -171,3 +171,4 @@ export function executeCopilotTools(data: SharedBusinessData, question: string):
     catch { return { tool, facts: [{ label: `${tool} tool status`, value: 'Calculation unavailable because required workspace records are incomplete or invalid.' }], sources: [] } }
   })
 }
+

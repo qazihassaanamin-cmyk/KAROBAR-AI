@@ -5520,3 +5520,22 @@ button, input, select, textarea { max-width: 100%; }
 .analytics-main-tabs .pill-tab[aria-selected="true"], .mix-tabs .pill-tab[aria-selected="true"], .workflow-nav button[aria-pressed="true"] { color: #1d4ed8; background: #e8efff; border: 1px solid #bfd3ff; border-radius: 7px; }
 .dashboard-views button { justify-content: center; }
 @media (max-width: 360px) { .import-targets .sales-tab { flex: 1 1 100%; } }
+
+/* Analytics source evidence and filter ergonomics */
+.analytics-reset { align-self: end; min-height: 36px; }
+.analytics-source-link { font: inherit; font-weight: 650; color: var(--accent, #245ee9); background: transparent; border: 0; text-align: left; padding: 4px 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.analytics-source-panel { border-top: 1px solid var(--border, #dce3ec); margin-top: 16px; padding-top: 16px; overflow-wrap: anywhere; display: grid; gap: 12px; }
+.analytics-source-panel h3 { margin: 0; font-size: 15px; }
+.analytics-source-panel > a { justify-self: start; }
+
+/* Remove repeated headings and decorative technical labels. Workflow controls remain visible. */
+.page-heading .eyebrow,
+.sales-section-header:has(h2) .section-kicker,
+.command-panel-heading:has(h3) .section-kicker,
+.cash-panel-heading:has(h2) .section-kicker,
+.readiness-section-heading:has(h2) .section-kicker { display: none; }
+.sidebar-search { display: flex; align-items: center; gap: 8px; margin: 8px 12px; padding: 0 10px; min-height: 36px; border: 1px solid #45536b; border-radius: 7px; color: #bec9d9; background: #1a263b; }
+.sidebar-search input { min-width: 0; width: 100%; background: transparent; border: 0; outline: 0; padding: 7px 0; color: #ffffff; font: inherit; font-size: 13px; }
+.sidebar-search:focus-within { outline: 2px solid #8cb7ff; outline-offset: 2px; }
+.sidebar-search input::placeholder { color: #a7b7cd; }
+.sidebar-collapsed .sidebar-search { display: none; }
