@@ -208,7 +208,7 @@ export default function AnalyticsPage() {
     <div className="page-content analytics-page">
       <div className="page-heading">
         <div>
-          <div className="eyebrow"><span className="eyebrow-line" />WORKSTREAM E · DETERMINISTIC ANALYTICS</div>
+          <div className="eyebrow"><span className="eyebrow-line" />BUSINESS ANALYTICS</div>
           <h1>Analytics &amp; Segmentation</h1>
           <p className="page-description">
             Customer RFM, product ABC/XYZ, velocity, stock cover, dead stock, and supplier performance calculated deterministically from saved business records.
@@ -400,7 +400,8 @@ export default function AnalyticsPage() {
                 {breakdownRows.length === 0 ? (
                   <p className="analytics-empty-inline">No completed sales match the current filters.</p>
                 ) : (
-                  <div className="responsive-table">
+                  <div className="analytics-breakdown-layout">
+                    <div className="responsive-table">
                     <table className="analytics-table">
                       <thead>
                         <tr>
@@ -434,6 +435,12 @@ export default function AnalyticsPage() {
                         ))}
                       </tbody>
                     </table>
+                  </div>
+                  <aside className="analytics-breakdown-chart" aria-label="Net sales visual breakdown">
+                    <h3>Net sales by {breakdownTabs.find((tab) => tab.id === breakdownTab)?.label.toLowerCase()}</h3>
+                    {[...breakdownRows].sort((a, b) => Math.abs(b.netSalesMinor) - Math.abs(a.netSalesMinor)).slice(0, 8).map((row) => <div key={row.key} className="analytics-chart-row"><div><span>{row.label}</span><strong>{formatMoney(row.netSalesMinor)}</strong></div><div className="analytics-chart-track"><span className={row.netSalesMinor < 0 ? "negative" : ""} style={{ width: `${Math.abs(row.netSalesMinor) / Math.max(1, ...breakdownRows.map((entry) => Math.abs(entry.netSalesMinor))) * 100}%` }} /></div></div>)}
+                    {breakdownRows.length > 8 && <small>Top 8 by absolute net sales; full breakdown in the table.</small>}
+                  </aside>
                   </div>
                 )}
               </div>
@@ -906,3 +913,4 @@ export default function AnalyticsPage() {
     </div>
   )
 }
+
