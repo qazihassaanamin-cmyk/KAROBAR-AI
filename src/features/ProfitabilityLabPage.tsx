@@ -65,6 +65,7 @@ function ResultValue({ label, value, note, warning = false }: { label: string; v
 }
 
 function ProfitabilityLabPage() {
+  const [step, setStep] = useState(0)
   const [data, setData] = useState<SharedBusinessData | null>(null)
   const [baseline, setBaseline] = useState<LabState | null>(null)
   const [scenario, setScenario] = useState<LabState | null>(null)
@@ -106,9 +107,10 @@ function ProfitabilityLabPage() {
         <span className="preview-badge"><span />Planning model · PKR</span>
       </div>
 
-      <section className="profit-source-note"><CheckCircle2 size={15} /><span>Starts with your shared product costs, fixed expenses and saved sales mix. Fee and discount assumptions start at Rs 0 until you enter them. If a COD fee is already included in Other variable, do not enter it again under Payment fee.</span></section>
+      <nav className="workflow-nav" aria-label="Profitability views">{['Business profitability', 'Product & SKU economics', 'Break-even', 'What-if simulator'].map((label, index) => <button type="button" key={label} aria-current={step === index ? "step" : undefined}  onClick={() => setStep(index)}><span className="workflow-number">{index + 1}</span>{label}</button>)}</nav>
+      <section className="profit-source-note" hidden={step < 2}><CheckCircle2 size={15} /><span>Starts with your shared product costs, fixed expenses and saved sales mix. Fee and discount assumptions start at Rs 0 until you enter them. If a COD fee is already included in Other variable, do not enter it again under Payment fee.</span></section>
 
-      {actualBridge && <section className="profit-section" aria-labelledby="actual-bridge-heading">
+      {actualBridge && <section className="profit-section" aria-labelledby="actual-bridge-heading" hidden={step !== 0}>
         <div className="sales-section-header"><div><span className="section-kicker">RECORDED SHOP PERFORMANCE · PKR</span><h2 id="actual-bridge-heading">Actual sales-to-operating-profit bridge</h2></div><span className="section-aside">Cost coverage {actualBridge.actualCostCoveragePercent === null ? 'unavailable' : `${actualBridge.actualCostCoveragePercent.toFixed(1)}% of sales`}</span></div>
         <div className="responsive-table"><table><thead><tr><th>Bridge item</th><th>Recorded amount</th><th>Basis</th></tr></thead><tbody>
           {[
@@ -136,7 +138,7 @@ function ProfitabilityLabPage() {
         <ul className="profit-footnote">{actualBridge.caveats.map((note) => <li key={note}>{note}</li>)}</ul>
       </section>}
 
-      <section className="profit-section" aria-labelledby="product-inputs-heading">
+      <section className="profit-section" aria-labelledby="product-inputs-heading" hidden={step !== 3}>
         <div className="sales-section-header"><div><span className="section-kicker">PRODUCT INPUTS</span><h2 id="product-inputs-heading">Price, variable costs and sales mix</h2></div><button className="secondary-button" type="button" onClick={reset}><RotateCcw size={13} /> Reset to demo</button></div>
         <div className="profit-product-list">
           {scenario.products.map((product) => {
@@ -161,7 +163,7 @@ function ProfitabilityLabPage() {
         <p className={`profit-mix-note${Math.abs(mixTotal - 100) > 0.01 ? ' mix-adjusted' : ''}`}>Selected sales mix: {mixTotal.toFixed(1)}%{Math.abs(mixTotal - 100) > 0.01 ? ` · normalized proportionally to 100% for weighted calculations` : ''}</p>
       </section>
 
-      <section className="profit-lower-grid">
+      <section className="profit-lower-grid" hidden={step < 2}>
         <div className="profit-section fixed-expenses-section">
           <div className="sales-section-header"><div><span className="section-kicker">MONTHLY COST BASE</span><h2>Fixed expenses</h2></div></div>
           <div className="fixed-expense-list">{scenario.expenses.map((expense) => <label className="fixed-expense-row" key={expense.id}><span>{expense.label}</span><span className="expense-input"><span>Rs</span><input aria-label={`${expense.label} monthly fixed expense`} type="number" min="0" step="500" value={minorToRupees(expense.amountMinor)} onChange={(event) => setExpense(expense.id, rupeesToMinor(event.target.value))} /></span></label>)}</div>
@@ -189,7 +191,7 @@ function ProfitabilityLabPage() {
         </div>
       </section>
 
-      <section className="profit-results-section">
+      <section className="profit-results-section" hidden={step < 2}>
         <div className="sales-section-header"><div><span className="section-kicker">CURRENT WHAT-IF RESULTS</span><h2>Contribution and break-even</h2></div><span className="section-aside">Equivalent units are theoretical; whole units are rounded up.</span></div>
         {scenarioResult.issues.length > 0 && <div className="profit-issues" role="alert">{scenarioResult.issues.map((issue) => <p key={issue}><AlertTriangle size={14} />{issue}</p>)}</div>}
         <div className="profit-result-grid">
@@ -204,7 +206,7 @@ function ProfitabilityLabPage() {
         </div>
       </section>
 
-      <section className="profit-section profit-comparison">
+      <section className="profit-section profit-comparison" hidden={step !== 3}>
         <div className="sales-section-header"><div><span className="section-kicker">BASELINE VS WHAT-IF</span><h2>Scenario comparison</h2></div><span className="section-aside">Baseline uses the loaded demo values</span></div>
         <div className="responsive-table"><table><thead><tr><th>Measure</th><th>Baseline</th><th>What-if</th><th>Change</th></tr></thead><tbody>
           {[
@@ -223,7 +225,7 @@ function ProfitabilityLabPage() {
         </tbody></table></div>
       </section>
       {skuResult && (
-        <section className="profit-section" aria-labelledby="sku-economics-heading">
+        <section className="profit-section" aria-labelledby="sku-economics-heading" hidden={step !== 1}>
           <div className="sales-section-header"><div><span className="section-kicker">SKU UNIT ECONOMICS</span><h2 id="sku-economics-heading">Per-SKU landed cost, contribution and return rate</h2></div><span className="section-aside">Inventory cost method: moving weighted average</span></div>
           <p className="profit-source-note"><CheckCircle2 size={15} /><span>Actual recorded costs (purchase, packaging, delivery as entered on the product, recorded sales quantity and return counts) are shown separately from estimated/configured landed-cost fields. Courier fees are not counted twice when delivery already includes them.</span></p>
           <div className="responsive-table"><table>
@@ -259,3 +261,4 @@ function ProfitabilityLabPage() {
 }
 
 export default ProfitabilityLabPage
+

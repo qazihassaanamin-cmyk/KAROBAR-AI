@@ -52,6 +52,7 @@ function UpcomingList({ forecast, kind }: { forecast: CashFlowForecast; kind: 'i
 }
 
 function CashFlowRadarPage() {
+  const [step, setStep] = useState(0)
   const [data, setData] = useState<SharedBusinessData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -110,12 +111,13 @@ function CashFlowRadarPage() {
         <span className="preview-badge"><span />Forecast · PKR</span>
       </div>
 
+      <nav className="workflow-nav" aria-label="Cash Flow views">{['Cash forecast', 'Scenario simulator', 'Upcoming transactions'].map((label, index) => <button type="button" key={label} aria-current={step === index ? "step" : undefined}  onClick={() => setStep(index)}><span className="workflow-number">{index + 1}</span>{label}</button>)}</nav>
       <section className="cash-warning" aria-live="polite">
         <span className={`cash-warning-icon ${changed.firstNegativeDate ? 'negative' : changed.firstLowBalanceDate ? 'low' : 'healthy'}`}><AlertTriangle size={17} /></span>
         <div><strong>{changed.firstNegativeDate ? 'Negative cash balance forecast' : changed.firstLowBalanceDate ? 'Low cash balance forecast' : 'Cash outlook'}</strong><p>{firstWarning} Figures include actual opening cash, scheduled expected amounts, and estimated expenses.</p></div>
       </section>
 
-      <section className="cash-panel runway-panel" aria-label="Cash runway">
+      <section className="cash-panel runway-panel" hidden={step !== 0} aria-label="Cash runway">
         <div className="cash-panel-heading"><div><span className="section-kicker">RUNWAY &amp; LOW-CASH ALERTS</span><h2>Cash runway</h2></div></div>
         <div className="reconciliation-summary">
           <div><span>Minimum cash buffer</span><strong>{money(normal.lowBalanceThresholdMinor)}</strong></div>
@@ -131,19 +133,19 @@ function CashFlowRadarPage() {
         {message && <p className="empty-copy" role="status">{message}</p>}
       </section>
 
-      <section className="cash-summary" aria-label="Forecast totals">
+      <section className="cash-summary" hidden={step === 2} aria-label="Forecast totals">
         <article><span><Wallet size={14} /> Opening balance <i className="certainty actual">Actual</i></span><strong>{money(normal.openingMinor)}</strong><small>Available at {shortDate(startDate!)}</small></article>
         <article><span><ArrowDownRight size={14} /> Expected incoming <i className="certainty expected">Expected</i></span><strong className="cash-in">{money(normal.incomingMinor)}</strong><small>Scheduled and linked receipts in {horizonDays} days</small></article>
         <article><span><ArrowUpRight size={14} /> Expected outgoing <i className="certainty expected">Expected</i></span><strong className="cash-out">{money(normal.outgoingMinor)}</strong><small>Scheduled and linked obligations</small></article>
         <article className={normal.closingMinor < 0 ? 'summary-negative' : ''}><span><CalendarClock size={14} /> Day {horizonDays} closing <i className="certainty estimated">Projected</i></span><strong>{money(normal.closingMinor)}</strong><small>Normal scenario · {shortDate(normal.days[horizonDays - 1].date)}</small></article>
       </section>
 
-      <section className="cash-panel cash-chart-panel">
+      <section className="cash-panel cash-chart-panel" hidden={step === 2}>
         <div className="cash-panel-heading"><div><span className="section-kicker">DAILY PROJECTED CLOSING</span><h2>{horizonDays}-day cash outlook</h2></div><div className="cash-panel-heading"><label>Forecast horizon<select value={horizonDays} onChange={(event) => setHorizonDays(Number(event.target.value) as 30 | 60 | 90)}><option value={30}>30 days</option><option value={60}>60 days</option><option value={90}>90 days</option></select></label><label className="compare-toggle"><input type="checkbox" checked={compare} onChange={(event) => setCompare(event.target.checked)} /> Compare normal and changed</label></div></div>
         <CashFlowChart forecast={changed} comparison={compare ? normal : undefined} />
       </section>
 
-      <section className="cash-panel scenario-panel">
+      <section className="cash-panel scenario-panel" hidden={step !== 1}>
         <div className="cash-panel-heading"><div><span className="section-kicker">WHAT-IF PLANNING</span><h2>Test a changed scenario</h2><p>These controls affect the changed scenario only. Saved business records stay unchanged.</p></div><button className="secondary-button" type="button" onClick={reset}><RotateCcw size={13} /> Reset demo scenario</button></div>
         <div className="scenario-controls">
           <label>Expected payment<select value={overrides.obligationId ?? ''} onChange={(event) => {
@@ -162,7 +164,7 @@ function CashFlowRadarPage() {
         <div className="scenario-delta"><span>Changed scenario closing</span><strong>{money(changed.closingMinor)}</strong><span>Difference vs normal</span><strong className={changed.closingMinor - normal.closingMinor < 0 ? 'cash-out' : 'cash-in'}>{money(changed.closingMinor - normal.closingMinor)}</strong></div>
       </section>
 
-      <div className="cash-upcoming-grid">
+      <div className="cash-upcoming-grid" hidden={step !== 2}>
         <section className="cash-panel"><div className="cash-panel-heading"><div><span className="section-kicker">MONEY DUE IN</span><h2>Upcoming receivables</h2></div><span className="upcoming-total cash-in">{money(normal.incomingMinor)}</span></div><UpcomingList forecast={normal} kind="incoming" /></section>
         <section className="cash-panel"><div className="cash-panel-heading"><div><span className="section-kicker">MONEY DUE OUT</span><h2>Upcoming payments</h2></div><span className="upcoming-total cash-out">{money(normal.outgoingMinor)}</span></div><UpcomingList forecast={normal} kind="outgoing" /></section>
       </div>
@@ -172,3 +174,4 @@ function CashFlowRadarPage() {
 }
 
 export default CashFlowRadarPage
+

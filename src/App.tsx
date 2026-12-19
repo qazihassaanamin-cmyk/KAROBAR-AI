@@ -356,9 +356,10 @@ function Dashboard() {
         </section>
       ) : <CommandCentre data={businessData} />}
 
-      <section className="data-actions" aria-labelledby="data-actions-title">
+      <details className="data-actions dashboard-disclosure" open={!hasBusiness}>
+        <summary id="data-actions-title">Manage this workspace</summary>
         <div className="section-title-row">
-          <div><span className="section-kicker">DATA CONTROLS</span><h2 id="data-actions-title">Manage this workspace</h2></div>
+          <div><span className="section-kicker">DATA CONTROLS</span></div>
           <span className="section-aside">Browser-local storage</span>
         </div>
         <div className="action-grid">
@@ -372,11 +373,11 @@ function Dashboard() {
           }} />
         </div>
         {status && <div className="data-status" role="status"><CheckCircle2 size={15} /><span>{status}</span></div>}
-      </section>
+      </details>
 
-      <section className="module-section" aria-labelledby="modules-heading">
+      <details className="module-section dashboard-disclosure"><summary id="modules-heading">Business tools</summary>
         <div className="section-title-row">
-          <div><span className="section-kicker">MODULES</span><h2 id="modules-heading">Business tools</h2></div>
+          <div><span className="section-kicker">MODULES</span></div>
           <span className="section-aside">All modules share this workspace data</span>
         </div>
         <div className="module-grid">
@@ -391,7 +392,7 @@ function Dashboard() {
             )
           })}
         </div>
-      </section>
+      </details>
 
       <section className="trust-note" aria-label="Product boundaries">
         <span className="trust-icon"><ArrowDownLeft size={16} /></span>
@@ -407,6 +408,7 @@ function PageNotFound() {
 
 function ApplicationShell() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const mobileNavRef = useRef<HTMLElement>(null)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const location = useLocation()
@@ -447,7 +449,7 @@ function ApplicationShell() {
   }, [mobileNavOpen])
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${sidebarCollapsed ? " sidebar-collapsed" : ""}`}>
       {mobileNavOpen && <button className="nav-backdrop" aria-label="Close navigation" onClick={closeMobileNav} />}
       <aside ref={mobileNavRef} className={`sidebar${mobileNavOpen ? ' sidebar-open' : ''}`} aria-label="Main navigation">
         {mobileNavOpen && <button className="sidebar-close" type="button" aria-label="Close navigation" onClick={closeMobileNav}><X size={18} /></button>}
@@ -456,13 +458,20 @@ function ApplicationShell() {
           <span className="brand-copy"><strong>KAROBAR <span>IQ</span></strong><small>Retail &amp; financial operations</small></span>
         </NavLink>
 
-        <div className="workspace-label">SHOP &amp; FINANCE</div>
+        <button type="button" className="sidebar-collapse" aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!sidebarCollapsed} onClick={() => setSidebarCollapsed((value) => !value)}><Menu size={17}/><span>Collapse navigation</span></button>
         <nav className="side-nav" aria-label="Modules">
-          {navigation.map(({ path, label, icon: Icon }) => (
-            <NavLink className={({ isActive }) => `nav-link${isActive ? ' nav-link-active' : ''}`} to={path} onClick={closeMobileNav} key={path} end={path === '/'}>
-              <Icon size={17} strokeWidth={1.8} /><span>{label}</span>
-            </NavLink>
-          ))}
+          {[
+            { label: 'Overview', paths: ['/'] },
+            { label: 'Shop operations', paths: ['/catalogue', '/purchases', '/pos', '/sales-inventory'] },
+            { label: 'Financial management', paths: ['/settlements', '/cash-flow', '/khata', '/fxtrace'] },
+            { label: 'Business intelligence', paths: ['/analytics', '/profitability', '/karobar-score'] },
+            { label: 'Records & tools', paths: ['/documents', '/exports'] },
+          ].map((group) => <div className="nav-group" key={group.label}><div className="workspace-label">{group.label}</div>{group.paths.map((path) => {
+            const item = navigation.find((entry) => entry.path === path)
+            if (!item) return null
+            const Icon = item.icon
+            return <NavLink className={({ isActive }) => `nav-link${isActive ? ' nav-link-active' : ''}`} to={path} onClick={closeMobileNav} key={path} end={path === '/'} title={item.label} aria-label={item.label}><Icon size={17} strokeWidth={1.8} /><span>{item.label}</span></NavLink>
+          })}</div>)}
         </nav>
 
         <div className="sidebar-bottom">
@@ -485,6 +494,7 @@ function ApplicationShell() {
               <NavLink className="topbar-action-link" to="/settlements">Import Data</NavLink>
               <NavLink className="topbar-action-link" to="/exports">Exports</NavLink>
             </div>
+            <AskKarobarAssistant />
             <div className="topbar-status"><span className="status-indicator" />Local workspace <span className="status-divider" /><span className="status-context">Saved on this device</span></div>
           </div>
         </header>
@@ -495,7 +505,6 @@ function ApplicationShell() {
           <Route path="*" element={<PageNotFound />} />
         </Routes>
 
-        <AskKarobarAssistant />
 
         <footer className="page-footer"><span>KAROBAR IQ <span className="footer-separator">·</span> Business finance and operations</span><span>Saved on this device</span></footer>
       </main>
@@ -508,3 +517,4 @@ function App() {
 }
 
 export default App
+

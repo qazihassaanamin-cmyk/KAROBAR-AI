@@ -238,6 +238,7 @@ function RecordSummary({ invoice, payout, prc, onEdit, onDelete }: {
 }
 
 export default function FXTracePage() {
+  const [step, setStep] = useState(0)
   const [data, setData] = useState<SharedBusinessData | null>(null)
   const [form, setForm] = useState<FxForm | null>(null)
   const [loading, setLoading] = useState(true)
@@ -366,7 +367,8 @@ export default function FXTracePage() {
 
       <section className="fx-disclaimer"><CircleHelp size={15} /><p>Track only information you enter. KAROBAR IQ does not connect to banks, providers or regulators and does not issue ePRCs. Benchmark comparisons use your entered rate and are illustrative, not official or guaranteed.</p></section>
 
-      <section className="fx-records-section" aria-labelledby="fx-import-title">
+      <nav className="workflow-nav" aria-label="FXTRACE views">{['Foreign invoices & payouts', 'Import remittances'].map((label, index) => <button type="button" key={label} aria-current={step === index ? "step" : undefined}  onClick={() => setStep(index)}><span className="workflow-number">{index + 1}</span>{label}</button>)}</nav>
+      <section className="fx-records-section" aria-labelledby="fx-import-title" hidden={step !== 1}>
         <div className="sales-section-header"><div><span className="section-kicker">OUTGOING FOREIGN SUPPLIER PAYMENTS</span><h2 id="fx-import-title">Import remittance &amp; landed-cost links</h2></div></div>
         <p className="fx-disclaimer">Foreign principal and fees remain in the entered currency. Conversion rates are user-entered PKR per foreign unit; customs/freight and SKU allocations are PKR. Planned payments feed Cash Flow Radar once.</p>
         <div className="fx-form-grid">
@@ -398,7 +400,7 @@ export default function FXTracePage() {
       {status && <div className="data-status fx-status" role="status">{status}</div>}
       {error && <div className="data-status fx-error" role="alert"><AlertTriangle size={15} />{error}</div>}
 
-      <section className="fx-records-section" aria-labelledby="fx-records-title">
+      <section className="fx-records-section" aria-labelledby="fx-records-title" hidden={step !== 0}>
         <div className="sales-section-header">
           <div><span className="section-kicker">SHARED FOREIGN INVOICE RECORDS</span><h2 id="fx-records-title">Payment journey</h2></div>
           {!form && <button className="button-primary" type="button" onClick={startNew}><Plus size={14} /> Add FX invoice</button>}
@@ -465,3 +467,4 @@ export default function FXTracePage() {
     </div>
   )
 }
+

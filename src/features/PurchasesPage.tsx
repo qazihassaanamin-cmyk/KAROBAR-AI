@@ -79,7 +79,7 @@ export default function PurchasesPage() {
       <div className="page-heading">
         <div>
           <div className="eyebrow"><span className="eyebrow-line" />PURCHASING & RECEIVING</div>
-          <h1>Order from suppliers, receive goods and track costs.</h1>
+          <h1>Purchasing &amp; Receiving</h1>
           <p className="page-description">A purchase order does not change stock. Confirmed goods receipts do. Supplier bills and payments affect payables only and never add inventory again.</p>
         </div>
         <span className="preview-badge"><span />Manual records</span>
@@ -476,3 +476,4 @@ function PurchaseReturnForm({ receipt, data, onCancel, onSave }: {
     <div className="form-actions"><button className="secondary-button" type="button" onClick={onCancel}>Cancel</button><button className="button-primary" type="submit">Record purchase return</button></div>
   </form>
 }
+

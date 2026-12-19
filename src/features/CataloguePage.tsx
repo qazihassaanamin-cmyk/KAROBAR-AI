@@ -13,6 +13,7 @@ const rupeesInputToMinor = (value: string) => Math.round((Number(value) || 0) * 
 const splitValues = (value: string) => value.split(',').map((item) => item.trim()).filter(Boolean)
 
 export default function CataloguePage() {
+  const [step, setStep] = useState(0)
   const [data, setData] = useState<SharedBusinessData | null>(null)
   const [status, setStatus] = useState('')
   const [search, setSearch] = useState('')
@@ -101,7 +102,7 @@ export default function CataloguePage() {
       } else if (matches.length > 1) {
         setStatus(`Barcode is duplicated across ${matches.map((variant) => variant.sku).join(', ')}. Resolve the duplicate before scanning.`)
       } else {
-        setSelectedProductId(matches[0].productId)
+        setSelectedProductId(matches[0].productId); setStep(1)
         setSelectedVariantId(matches[0].id)
         setSearch('')
         setStatus(`Found ${matches[0].sku} · ${matches[0].displayName}.`)
@@ -167,11 +168,11 @@ export default function CataloguePage() {
   if (!data) return <div className="page-content module-content"><p>Loading product catalogue…</p></div>
 
   return (
-    <div className="page-content sales-page">
+    <div className="page-content sales-page catalogue-page">
       <div className="page-heading">
         <div>
           <div className="eyebrow"><span className="eyebrow-line" />PRODUCT CATALOGUE</div>
-          <h1>Parent products, sellable variants and location stock.</h1>
+          <h1>Product Catalogue</h1>
           <p className="page-description">Each variant has its own SKU, optional barcode, price, cost history and inventory balances. Stock records remain in this browser workspace.</p>
         </div>
         <span className="preview-badge"><span />Shared records</span>
@@ -187,7 +188,8 @@ export default function CataloguePage() {
       )}
       {duplicateSkus.length > 0 && <div className="data-status sales-status" role="alert"><Tag size={15} /><span>{duplicateSkus.length} duplicate SKU value(s) found in existing records: {duplicateSkus.map((issue) => issue.sku).join(', ')}. Correct these before further edits.</span></div>}
 
-      <section className="sales-section">
+      <nav className="workflow-nav" aria-label="Catalogue workflow">{['Products', 'Variants', 'Variant details', 'Stock by location'].map((label, index) => <button type="button" key={label} aria-current={step === index ? "step" : undefined} disabled={index === 1 ? !selectedProduct : index > 1 ? !selectedVariant : false} onClick={() => setStep(index)}><span className="workflow-number">{index + 1}</span>{label}</button>)}</nav>
+      <section className="sales-section" hidden={step !== 0}>
         <div className="sales-section-header">
           <div><span className="section-kicker">CATALOGUE</span><h2>Product families</h2></div>
           <button className="button-primary" type="button" onClick={() => setShowFamilyForm((show) => !show)}><PackagePlus size={15} />{showFamilyForm ? 'Close family form' : 'Create product family'}</button>
@@ -201,10 +203,10 @@ export default function CataloguePage() {
           <label className="search-field"><Search size={15} /><input value={barcodeQuery} onChange={(event) => setBarcodeQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void lookupBarcode() } }} placeholder="Scan or enter exact barcode" /></label>
           <button className="secondary-button" type="button" onClick={() => void lookupBarcode()} disabled={!barcodeQuery.trim()}><Barcode size={15} />Find barcode</button>
           <label className="secondary-button catalogue-file-button"><FileSpreadsheet size={15} />Import bulk edits<input className="visually-hidden" type="file" accept=".csv,text/csv" onChange={(event) => { const file = event.target.files?.[0]; if (file) void parseBulkFile(file); event.currentTarget.value = '' }} /></label>
-          <button className="text-button" type="button" onClick={downloadBulkTemplate}>Download CSV template</button>
+          <button className="secondary-button" type="button" onClick={downloadBulkTemplate}>Download CSV template</button>
           {bulkUpdates && <button className="button-primary" type="button" onClick={() => void run(() => bulkUpdateProductVariants(bulkUpdates), `${bulkUpdates.length} variant(s) updated.`).then((saved) => { if (saved) setBulkUpdates(null) })}>Apply {bulkUpdates.length} updates</button>}
         </div>
-        <p className="section-aside">CSV columns: sku, selling_price_pkr, purchase_cost_pkr, packaging_cost_pkr, delivery_cost_pkr, other_variable_cost_pkr, reorder_level, barcode. Blank values are left unchanged.</p>
+        <details className="inline-help"><summary>CSV import format</summary><p className="section-aside">CSV columns: sku, selling_price_pkr, purchase_cost_pkr, packaging_cost_pkr, delivery_cost_pkr, other_variable_cost_pkr, reorder_level, barcode. Blank values are left unchanged.</p></details>
         <label className="search-field"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search parent name, SKU, barcode, category or brand" /></label>
         <div className="responsive-table">
           <table>
@@ -212,7 +214,7 @@ export default function CataloguePage() {
             <tbody>{filteredProducts.map((product) => {
               const count = variants.filter((variant) => variant.productId === product.id).length
               return <tr key={product.id} className={product.id === selectedProductId ? 'selected-row' : ''}>
-                <td><button className="text-button" type="button" onClick={() => { setSelectedProductId(product.id); setSelectedVariantId('') }}><strong>{product.name}</strong></button><small>{product.sku}{product.tags?.length ? ` · ${product.tags.join(', ')}` : ''}</small></td>
+                <td><button className="text-button" type="button" onClick={() => { setSelectedProductId(product.id); setSelectedVariantId(''); setStep(1) }}><strong>{product.name}</strong></button><small>{product.sku}{product.tags?.length ? ` · ${product.tags.join(', ')}` : ''}</small></td>
                 <td>{[product.category, product.brand].filter(Boolean).join(' / ') || '—'}</td>
                 <td>{count}</td>
                 <td>{product.physicalStock} <span className={product.physicalStock <= product.reorderLevel ? 'stock-status low' : 'stock-status'}>{product.physicalStock <= product.reorderLevel ? 'Low' : 'Available'}</span></td>
@@ -224,7 +226,7 @@ export default function CataloguePage() {
       </section>
 
       {selectedProduct && (
-        <section className="sales-section">
+        <section className="sales-section" hidden={step !== 1}>
           <div className="sales-section-header">
             <div><span className="section-kicker">SELLABLE SKUS</span><h2>{selectedProduct.name}</h2></div>
             <div className="form-actions">
@@ -261,13 +263,13 @@ export default function CataloguePage() {
                 const variantBalances = balances.filter((balance) => balance.variantId === variant.id)
                 const duplicate = duplicateBarcodes.some((issue) => issue.variantIds.includes(variant.id))
                 return <tr key={variant.id} className={variant.id === selectedVariant?.id ? 'selected-row' : ''}>
-                  <td><button className="text-button" type="button" onClick={() => setSelectedVariantId(variant.id)}><strong>{variant.displayName}</strong></button></td>
+                  <td><button className="text-button" type="button" onClick={() => { setSelectedVariantId(variant.id); setStep(2) }}><strong>{variant.displayName}</strong></button></td>
                   <td>{variant.sku}</td><td>{variant.barcode ?? '—'}{duplicate && <span className="stock-status low">Duplicate</span>}</td>
                   <td>PKR {minorToRupees(variant.sellingPriceMinor)}</td>
                   <td>PKR {minorToRupees(variant.purchaseCostMinor + (variant.landedCost?.importCostMinor ?? 0) + (variant.landedCost?.inboundTransportMinor ?? 0) + (variant.landedCost?.otherLandedCostMinor ?? 0))}</td>
                   <td>{variant.reorderLevel}</td>
                   <td>{variantBalances.map((balance) => `${data.locations?.find((location) => location.id === balance.locationId)?.name ?? 'Location'}: ${balance.onHand} (${balance.reserved} reserved)`).join(' · ') || 'No balances'}</td>
-                  <td><button className="text-button" type="button" onClick={() => setSelectedVariantId(variant.id)}>Inspect</button></td>
+                  <td><button className="text-button" type="button" onClick={() => { setSelectedVariantId(variant.id); setStep(2) }}>Inspect</button></td>
                 </tr>
               })}</tbody>
             </table>
@@ -276,11 +278,12 @@ export default function CataloguePage() {
       )}
 
       {selectedVariant && (
-        <section className="sales-section">
+        <section className="sales-section" hidden={step < 2}>
           <div className="sales-section-header"><div><span className="section-kicker">VARIANT DETAIL</span><h2>{selectedVariant.sku} - {selectedVariant.displayName}</h2></div><button className="secondary-button" type="button" onClick={() => printLabels([selectedVariant])}><Printer size={14} />Print this label</button></div>
-          <VariantEditor key={selectedVariant.id} variant={selectedVariant} suppliers={data.suppliers} locations={data.locations ?? []} balances={balances.filter((balance) => balance.variantId === selectedVariant.id)} costHistory={data.productCostHistory.filter((entry) => entry.variantId === selectedVariant.id)} onSave={(draft) => void run(() => updateProductVariant(selectedVariant.id, draft), 'Variant details saved.')} onAdjust={(locationId, quantityChange, note) => void run(() => adjustStockBalance({ variantId: selectedVariant.id, locationId, quantityChange, note }), 'Stock adjustment saved.')} />
+          <VariantEditor stockView={step === 3} key={selectedVariant.id} variant={selectedVariant} suppliers={data.suppliers} locations={data.locations ?? []} balances={balances.filter((balance) => balance.variantId === selectedVariant.id)} costHistory={data.productCostHistory.filter((entry) => entry.variantId === selectedVariant.id)} onSave={(draft) => void run(() => updateProductVariant(selectedVariant.id, draft), 'Variant details saved.')} onAdjust={(locationId, quantityChange, note) => void run(() => adjustStockBalance({ variantId: selectedVariant.id, locationId, quantityChange, note }), 'Stock adjustment saved.')} />
         </section>
       )}
+      <div className="workflow-footer"><button type="button" className="secondary-button" disabled={step === 0} onClick={() => setStep(step - 1)}>Previous</button><button type="button" className="button-primary" disabled={step === 3 || (step === 0 && !selectedProduct) || (step === 1 && !selectedVariant)} onClick={() => setStep(step + 1)}>Next</button></div>
     </div>
   )
 }
@@ -453,7 +456,8 @@ function SingleVariantForm({ parentName, defaultSupplierId, suppliers, onCancel,
   </form>
 }
 
-function VariantEditor({ variant, suppliers, locations, balances, costHistory, onSave, onAdjust }: {
+function VariantEditor({ stockView, variant, suppliers, locations, balances, costHistory, onSave, onAdjust }: {
+  stockView: boolean
   variant: ProductVariant
   suppliers: SharedBusinessData['suppliers']
   locations: NonNullable<SharedBusinessData['locations']>
@@ -510,7 +514,7 @@ function VariantEditor({ variant, suppliers, locations, balances, costHistory, o
   }
 
   return <>
-    <form className="editor-panel" onSubmit={submit}>
+    <form className="editor-panel" hidden={stockView} onSubmit={submit}>
       <div className="form-grid">
         <label>Variant name<input required value={displayName} onChange={(event) => setDisplayName(event.target.value)} /></label>
         <label>SKU<input required value={sku} onChange={(event) => setSku(event.target.value)} /></label>
@@ -526,7 +530,7 @@ function VariantEditor({ variant, suppliers, locations, balances, costHistory, o
       </div>
       <div className="form-actions"><button className="button-primary" type="submit">Save variant details</button></div>
     </form>
-    <form className="editor-panel" onSubmit={submitAdjustment}>
+    <form className="editor-panel" hidden={!stockView} onSubmit={submitAdjustment}>
       <h3>Adjust stock by location</h3>
       <div className="form-grid">
         <label>Location<select required value={adjustLocationId} onChange={(event) => setAdjustLocationId(event.target.value)}>{locations.filter((location) => location.active).map((location) => <option value={location.id} key={location.id}>{location.name}</option>)}</select></label>
@@ -537,7 +541,7 @@ function VariantEditor({ variant, suppliers, locations, balances, costHistory, o
       {formError && <p className="data-status" role="alert">{formError}</p>}
       <div className="form-actions"><button className="secondary-button" type="submit">Save stock adjustment</button></div>
     </form>
-    <div className="responsive-table"><table><thead><tr><th>Cost history</th><th>Effective</th><th>Purchase cost</th><th>Landed unit cost</th><th>Source</th><th>Note</th></tr></thead><tbody>{costHistory.slice().sort((a, b) => b.effectiveDate.localeCompare(a.effectiveDate)).map((entry) => <tr key={entry.id}><td>{entry.goodsReceiptId ? 'Goods receipt' : 'Cost record'}</td><td>{entry.effectiveDate}</td><td>PKR {minorToRupees(entry.purchaseCostMinor)}</td><td>{entry.landedUnitCostMinor === undefined ? '—' : `PKR ${minorToRupees(entry.landedUnitCostMinor)}`}</td><td>{entry.source}</td><td>{entry.note ?? '—'}</td></tr>)}</tbody></table></div>
+    <div className="responsive-table" hidden={stockView}><table><thead><tr><th>Cost history</th><th>Effective</th><th>Purchase cost</th><th>Landed unit cost</th><th>Source</th><th>Note</th></tr></thead><tbody>{costHistory.slice().sort((a, b) => b.effectiveDate.localeCompare(a.effectiveDate)).map((entry) => <tr key={entry.id}><td>{entry.goodsReceiptId ? 'Goods receipt' : 'Cost record'}</td><td>{entry.effectiveDate}</td><td>PKR {minorToRupees(entry.purchaseCostMinor)}</td><td>{entry.landedUnitCostMinor === undefined ? '—' : `PKR ${minorToRupees(entry.landedUnitCostMinor)}`}</td><td>{entry.source}</td><td>{entry.note ?? '—'}</td></tr>)}</tbody></table></div>
   </>
 }
 
@@ -549,3 +553,4 @@ function LocationForm({ onCancel, onSave }: { onCancel: () => void; onSave: (inp
     <div className="form-actions"><button className="secondary-button" type="button" onClick={onCancel}>Cancel</button><button className="button-primary" type="submit">Add location</button></div>
   </form>
 }
+
