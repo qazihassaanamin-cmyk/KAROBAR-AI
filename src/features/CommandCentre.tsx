@@ -218,6 +218,7 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
     productId: 'all',
     comparePrevious: true,
   })
+  const [dashboardView, setDashboardView] = useState<'overview' | 'stock' | 'activity'>('overview')
   const [rankingMode, setRankingMode] = useState<RankingMode>('units')
   const [mixMode, setMixMode] = useState<'channel' | 'category'>('channel')
   const overview = useMemo(() => (data ? buildShopOverview(data, filter) : null), [data, filter])
@@ -351,7 +352,8 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
       </div>
 
       {/* Row 1: Business Performance KPIs */}
-      <div className="kpi-grid" aria-label="Business performance metrics">
+      <nav className="workflow-nav dashboard-views" aria-label="Dashboard views">{([{ key: 'overview', label: 'Overview' }, { key: 'stock', label: 'Products & stock' }, { key: 'activity', label: 'Attention & activity' }] as const).map((view) => <button type="button" key={view.key} aria-pressed={dashboardView === view.key} onClick={() => setDashboardView(view.key)}>{view.label}</button>)}</nav>
+      <div className="kpi-grid" aria-label="Business performance metrics" hidden={dashboardView !== 'overview'}>
         <NavLink className="kpi-card" to="/sales-inventory">
           <div className="kpi-card-head">
             <span>Net sales</span>
@@ -441,7 +443,7 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
       </div>
 
       {/* Main Charts: Sales & Profit Trend + Channel Mix */}
-      <div className="overview-charts-grid">
+      <div className="overview-charts-grid" hidden={dashboardView !== "overview"}>
         <section className="overview-panel" aria-labelledby="trend-chart-title">
           <div className="overview-panel-header">
             <div>
@@ -486,7 +488,7 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
       </div>
 
       {/* Analytics Row: Top Products (Separate Rankings) + Stock Health */}
-      <div className="overview-analytics-grid">
+      <div className="overview-analytics-grid" hidden={dashboardView !== "stock"}>
         <section className="overview-panel" aria-labelledby="top-products-title">
           <div className="overview-panel-header">
             <div>
@@ -676,7 +678,7 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
       </div>
 
       {/* Operational Panels */}
-      <div className="command-detail-grid">
+      <div className="command-detail-grid" hidden={dashboardView !== "activity"}>
         <section className="command-panel" aria-labelledby="attention-title">
           <div className="command-panel-heading">
             <span className="section-kicker">ATTENTION &amp; CONTROLS</span>
@@ -855,7 +857,7 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
         </section>
       </div>
 
-      <section className="command-copilot" aria-labelledby="copilot-title">
+      <section className="command-copilot" aria-labelledby="copilot-title" hidden={dashboardView !== "activity"}>
         <div className="command-copilot-icon"><CircleHelp size={20} /></div>
         <div className="command-copilot-content">
           <div className="command-panel-heading"><span className="section-kicker">OPTIONAL GENERAL + WORKSPACE ASSISTANT</span><h3 id="copilot-title">Ask KAROBAR</h3></div>
@@ -871,3 +873,4 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
     </section>
   )
 }
+
