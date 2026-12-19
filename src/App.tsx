@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import BusinessTutorial from './features/BusinessTutorial'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { BrowserRouter, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import {
   ArrowDownLeft,
@@ -8,7 +9,6 @@ import {
   Boxes,
   Building2,
   ChartNoAxesCombined,
-  CircleHelp,
   Download,
   FlaskConical,
   Gauge,
@@ -35,21 +35,24 @@ import { BUSINESS_DATA_UPDATED_EVENT, getAllBusinessData, replaceAllBusinessData
 import { downloadBackup, parseBackupFile } from './services/backup'
 import { createEmptyBusiness } from './services/salesRepository'
 import type { SharedBusinessData } from './types/data'
-import SalesInventoryPage from './features/SalesInventoryPage'
-import SettlementDetectivePage from './features/SettlementDetectivePage'
-import CashFlowRadarPage from './features/CashFlowRadarPage'
-import ProfitabilityLabPage from './features/ProfitabilityLabPage'
-import KarobarScorePage from './features/KarobarScorePage'
-import FXTracePage from './features/FXTracePage'
-import ReceiptVerificationPage from './features/ReceiptVerificationPage'
-import KhataPage from './features/KhataPage'
-import ExportsPage from './features/ExportsPage'
 import CommandCentre from './features/CommandCentre'
-import CataloguePage from './features/CataloguePage'
-import PurchasesPage from './features/PurchasesPage'
-import POSPage from './features/POSPage'
-import AnalyticsPage from './features/AnalyticsPage'
 import AskKarobarAssistant from './features/AskKarobarAssistant'
+
+const CustomerMarketingPage = lazy(() => import('./features/CustomerMarketingPage'))
+const RecordChecksPage = lazy(() => import('./features/RecordChecksPage'))
+const SalesInventoryPage = lazy(() => import('./features/SalesInventoryPage'))
+const SettlementDetectivePage = lazy(() => import('./features/SettlementDetectivePage'))
+const CashFlowRadarPage = lazy(() => import('./features/CashFlowRadarPage'))
+const ProfitabilityLabPage = lazy(() => import('./features/ProfitabilityLabPage'))
+const KarobarScorePage = lazy(() => import('./features/KarobarScorePage'))
+const FXTracePage = lazy(() => import('./features/FXTracePage'))
+const ReceiptVerificationPage = lazy(() => import('./features/ReceiptVerificationPage'))
+const KhataPage = lazy(() => import('./features/KhataPage'))
+const ExportsPage = lazy(() => import('./features/ExportsPage'))
+const CataloguePage = lazy(() => import('./features/CataloguePage'))
+const PurchasesPage = lazy(() => import('./features/PurchasesPage'))
+const POSPage = lazy(() => import('./features/POSPage'))
+const AnalyticsPage = lazy(() => import('./features/AnalyticsPage'))
 
 type ModulePage = {
   path: string
@@ -83,6 +86,7 @@ const modules: ModulePage[] = [
     description: 'Manage products, customers, orders, stock and invoices.',
     icon: Boxes,
   },
+  {path: '/marketing', label: 'Customer outreach', description: 'Find loyal buyers and prepare customer messages.', icon: BookOpen },
   {
     path: '/analytics',
     label: 'Analytics & Segments',
@@ -95,6 +99,7 @@ const modules: ModulePage[] = [
     description: 'Compare order expectations, courier reports and bank credits.',
     icon: GitCompareArrows,
   },
+  { path: '/reconciliation', label: 'Check records', description: 'Find missing links and unmatched amounts.', icon: CheckCircle2 },
   {
     path: '/cash-flow',
     label: 'Cash Flow Radar',
@@ -144,18 +149,6 @@ const navigation = [
   ...modules.map(({ path, label, icon }) => ({ path, label, icon })),
 ]
 
-type OnboardingAction = { label: string; hint: string; to: string }
-
-// Sensible first steps for a new, empty workspace. Each links to a real module.
-const onboardingActions: OnboardingAction[] = [
-  { label: 'Add products', hint: 'Create your product catalogue, stock levels and unit costs.', to: '/catalogue' },
-  { label: 'Add customers', hint: 'Record the people and businesses you sell to.', to: '/sales-inventory' },
-  { label: 'Import existing records', hint: 'Upload courier settlements and bank transactions from a spreadsheet.', to: '/settlements' },
-  { label: 'Review cash forecast', hint: 'Record opening cash and upcoming obligations to start planning.', to: '/cash-flow' },
-  { label: 'Set up courier partners and rates', hint: 'Prepare reconciliation and courier charge reviews.', to: '/settlements' },
-  { label: 'Configure financial obligations', hint: 'Add rent, salaries, utilities and supplier payments.', to: '/cash-flow' },
-]
-
 function Dashboard() {
   const [businessData, setBusinessData] = useState<SharedBusinessData | null>(null)
   const [dataLoadError, setDataLoadError] = useState('')
@@ -164,6 +157,7 @@ function Dashboard() {
   const [businessName, setBusinessName] = useState('')
   const [businessType, setBusinessType] = useState('')
   const [creating, setCreating] = useState(false)
+  const [showNewBusiness, setShowNewBusiness] = useState(false)
   const restoreInputRef = useRef<HTMLInputElement>(null)
 
   const refreshBusinessData = async () => {
@@ -215,7 +209,8 @@ function Dashboard() {
     setCreating(true)
     setStatus('')
     try {
-      await createEmptyBusiness(businessName, businessType)
+      if (hasSampleData && !window.confirm('Replace the demo shop with your new business? Demo changes will be removed.')) return
+      await createEmptyBusiness(businessName, businessType, hasSampleData)
       await refreshBusinessData()
       setBusinessName('')
       setBusinessType('')
@@ -228,14 +223,15 @@ function Dashboard() {
   }
 
   // Sample data is explicitly opt-in and always replaces the current workspace.
-  const loadSampleData = async (reference = false) => {
+  const loadSampleData = async (reference = false, tutorial = false) => {
     const hasBusiness = !(await getAllBusinessData().then((data) => data.businessProfiles.length === 0))
     if (hasBusiness && !window.confirm('Load sample data? This replaces the business currently saved in this browser. Export a backup first if needed.')) return
 
     try {
       await replaceAllBusinessData(reference ? createJReferenceData() : createDemoBusinessData())
       await refreshBusinessData()
-      setStatus('Sample business loaded. All records are clearly marked as sample data.')
+      setStatus('Demo shop ready.')
+      if (tutorial) window.dispatchEvent(new Event('karobar:open-tutorial'))
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'The sample business could not be loaded.')
     }
@@ -299,50 +295,20 @@ function Dashboard() {
         <span className="preview-badge"><span />Local workspace</span>
       </div>
 
-      <section className="welcome-panel" aria-labelledby="welcome-title">
-        <div className="welcome-icon">{hasBusiness ? <CheckCircle2 size={21} strokeWidth={1.7} /> : <WalletCards size={21} strokeWidth={1.7} />}</div>
-        <div className="welcome-copy">
-          <span className="section-kicker">WORKSPACE</span>
-          <h2 id="welcome-title">{loading ? 'Checking saved records…' : hasBusiness ? business?.name : 'No business workspace yet'}</h2>
-          <p>{hasBusiness ? 'Saved on this device.' : 'Create your workspace to get started.'}</p>
-          {hasBusiness && businessData && (
-            <div className="data-count-row" aria-label="Saved record counts">
-              <span><strong>{businessData.products.length}</strong> products</span>
-              <span><strong>{businessData.customers.length}</strong> customers</span>
-              <span><strong>{businessData.orders.length}</strong> orders</span>
-              <span><strong>{businessData.bankTransactions.length}</strong> bank records</span>
-            </div>
-          )}
-          {hasSampleData ? (
-            <div className="demo-disclaimer"><CircleHelp size={15} /><span><strong>Sample workspace.</strong> Example records only.</span></div>
-          ) : (
-            <div className="demo-disclaimer"><CircleHelp size={15} /><span>Records are entered or imported by you.</span></div>
-          )}
-        </div>
-      </section>
-
-      {!loading && !dataLoadError && !hasBusiness && (
-        <section className="onboarding-panel" aria-labelledby="onboarding-title">
-          <div className="section-title-row">
-            <div><span className="section-kicker">GET STARTED</span><h2 id="onboarding-title">Create your business workspace</h2></div>
+      {hasBusiness && <div className="compact-workspace"><h2>{business?.name}</h2>{hasSampleData && <span className="preview-badge">Demo shop</span>}<span>{businessData?.products.length} products · {businessData?.orders.length} orders</span>{hasSampleData && <button className="secondary-button" type="button" onClick={() => setShowNewBusiness(true)}>Start my business</button>}<button className="text-button" type="button" onClick={() => window.dispatchEvent(new Event('karobar:open-tutorial'))}>Tutorial</button></div>}
+      {!loading && !dataLoadError && (!hasBusiness || (hasSampleData && showNewBusiness)) && (
+        <section className="onboarding-panel">
+          <h2>Welcome to KAROBAR IQ</h2><p>How would you like to start?</p>
+          <div className="start-options">
+            <button className="data-action" type="button" onClick={() => setShowNewBusiness(true)}><Building2 size={24}/><span><strong>Start my business</strong><small>Start with no records.</small></span></button>
+            <button className="data-action" type="button" onClick={() => void loadSampleData(true)}><WalletCards size={24}/><span><strong>Explore J. reference workspace</strong><small>Try a demo shop.</small></span></button>
+            <button className="data-action" type="button" onClick={() => void loadSampleData(true, true)}><BookOpen size={24}/><span><strong>Learn with a demo</strong><small>Follow a step-by-step tutorial.</small></span></button>
           </div>
-          <div className="onboarding-form">
-            <label>Business name
-              <input type="text" value={businessName} onChange={(event) => setBusinessName(event.target.value)} placeholder="e.g. Include your business name" />
-            </label>
-            <label>Business type (optional)
-              <input type="text" value={businessType} onChange={(event) => setBusinessType(event.target.value)} placeholder="e.g. Online store, wholesaler, services" />
-            </label>
-            <button className="button-primary" type="button" disabled={creating || !businessName.trim()} onClick={() => void createBusiness()}>
-              <Building2 size={15} />{creating ? 'Creating…' : 'Create business'}
-            </button>
-          </div>
-          <p className="onboarding-note">Start empty, import records or restore a backup.</p>
-          <ul className="onboarding-actions">
-            {onboardingActions.map((action) => (
-              <li key={action.label}><strong>{action.label}</strong><span>{action.hint}</span></li>
-            ))}
-          </ul>
+          {showNewBusiness && <div className="onboarding-form">
+            <label>Business name<input value={businessName} onChange={event => setBusinessName(event.target.value)} placeholder="Your shop name"/></label>
+            <label>Business type (optional)<input value={businessType} onChange={event => setBusinessType(event.target.value)} placeholder="Clothing, grocery, etc."/></label>
+            <button className="button-primary" type="button" disabled={creating || !businessName.trim()} onClick={() => void createBusiness()}>{creating ? 'Creating…' : 'Create business'}</button>
+          </div>}
         </section>
       )}
 
@@ -356,7 +322,7 @@ function Dashboard() {
           <div><strong>Couldn’t open this workspace</strong><p>{dataLoadError}</p></div>
           <button className="secondary-button" type="button" onClick={() => void refreshBusinessData()}>Try again</button>
         </section>
-      ) : <CommandCentre data={businessData} />}
+      ) : hasBusiness ? <CommandCentre data={businessData} /> : null}
 
       <details className="data-actions dashboard-disclosure" open={!hasBusiness}>
         <summary id="data-actions-title">Manage this workspace</summary>
@@ -367,7 +333,7 @@ function Dashboard() {
         <div className="action-grid">
           <button className="data-action" type="button" onClick={() => restoreInputRef.current?.click()}><span className="data-action-icon"><Upload size={17} /></span><span><strong>Restore backup</strong><small>Validate and replace with a saved backup file</small></span></button>
           <button className="data-action" type="button" onClick={() => void exportData()} disabled={!hasBusiness}><span className="data-action-icon"><Download size={17} /></span><span><strong>Export backup</strong><small>Download a JSON backup of this workspace</small></span></button>
-          <button className="data-action" type="button" onClick={() => void loadSampleData(true)}><span className="data-action-icon"><WalletCards size={17} /></span><span><strong>Explore J. reference workspace</strong><small>Fashion retail example · not affiliated with J.</small></span></button>
+          {hasBusiness && <button className="data-action" type="button" onClick={() => void loadSampleData(true)}><span className="data-action-icon"><WalletCards size={17} /></span><span><strong>Explore J. reference workspace</strong><small>Fashion shop demo · not affiliated with J.</small></span></button>}
           <button className="data-action" type="button" onClick={() => void loadSampleData()}><span className="data-action-icon"><WalletCards size={17} /></span><span><strong>Load sample business</strong><small>Load fictional sample records for exploring the app</small></span></button>
           <button className="data-action" type="button" onClick={() => void resetSampleData()} disabled={!hasSampleData}><span className="data-action-icon"><RotateCcw size={17} /></span><span><strong>Reset sample business</strong><small>Restore the original sample records</small></span></button>
           <input ref={restoreInputRef} className="visually-hidden" type="file" accept="application/json,.json" onChange={(event) => {
@@ -413,6 +379,12 @@ function ApplicationShell() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [navSearch, setNavSearch] = useState('')
+  const [tutorialOpen, setTutorialOpen] = useState(false)
+  useEffect(() => {
+    const open = () => setTutorialOpen(true)
+    window.addEventListener('karobar:open-tutorial', open)
+    return () => window.removeEventListener('karobar:open-tutorial', open)
+  }, [])
   const mobileNavRef = useRef<HTMLElement>(null)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const location = useLocation()
@@ -468,13 +440,13 @@ function ApplicationShell() {
           {[
             { label: 'Overview', paths: ['/'] },
             { label: 'Shop operations', paths: ['/catalogue', '/purchases', '/pos', '/sales-inventory'] },
-            { label: 'Financial management', paths: ['/settlements', '/cash-flow', '/khata', '/fxtrace'] },
-            { label: 'Business intelligence', paths: ['/analytics', '/profitability', '/karobar-score'] },
+            { label: 'Financial management', paths: ['/settlements', '/reconciliation', '/cash-flow', '/khata', '/fxtrace'] },
+            { label: 'Business intelligence', paths: ['/analytics', '/marketing', '/profitability', '/karobar-score'] },
             { label: 'Records & tools', paths: ['/documents', '/exports'] },
           ].map((group) => ({ ...group, paths: group.paths.filter((path) => {
             const item = navigation.find((entry) => entry.path === path)
             const description = modules.find((entry) => entry.path === path)?.description ?? ''
-            return `${item?.label ?? ''} ${description}`.toLowerCase().includes(navSearch.trim().toLowerCase())
+            return navSearch.trim().toLowerCase().split(/\s+/).every(word => `${item?.label ?? ''} ${description}`.toLowerCase().includes(word))
           }) })).filter((group) => group.paths.length > 0).map((group) => <div className="nav-group" key={group.label}><div className="workspace-label">{group.label}</div>{group.paths.map((path) => {
             const item = navigation.find((entry) => entry.path === path)
             if (!item) return null
@@ -484,7 +456,7 @@ function ApplicationShell() {
         </nav>
 
         <div className="sidebar-bottom">
-          <p>Local workspace</p>
+          <button type="button" className="sidebar-collapse" onClick={() => { setTutorialOpen(true); closeMobileNav() }}><BookOpen size={16}/><span>Tutorial</span></button>
         </div>
       </aside>
 
@@ -507,11 +479,12 @@ function ApplicationShell() {
           </div>
         </header>
 
-        <Routes>
+        {tutorialOpen && <BusinessTutorial onClose={() => setTutorialOpen(false)} />}
+        <Suspense fallback={<div className="page-content" role="status">Opening page…</div>}><Routes>
           <Route path="/" element={<Dashboard />} />
-          {modules.map((module) => <Route path={module.path} element={module.path === '/sales-inventory' ? <SalesInventoryPage /> : module.path === '/analytics' ? <AnalyticsPage /> : module.path === '/catalogue' ? <CataloguePage /> : module.path === '/purchases' ? <PurchasesPage /> : module.path === '/pos' ? <POSPage /> : module.path === '/settlements' ? <SettlementDetectivePage /> : module.path === '/cash-flow' ? <CashFlowRadarPage /> : module.path === '/profitability' ? <ProfitabilityLabPage /> : module.path === '/karobar-score' ? <KarobarScorePage /> : module.path === '/documents' ? <ReceiptVerificationPage /> : module.path === '/khata' ? <KhataPage /> : module.path === '/exports' ? <ExportsPage /> : <FXTracePage />} key={module.path} />)}
+          {modules.map((module) => <Route path={module.path} element={module.path === '/sales-inventory' ? <SalesInventoryPage /> : module.path === '/marketing' ? <CustomerMarketingPage /> : module.path === '/analytics' ? <AnalyticsPage /> : module.path === '/catalogue' ? <CataloguePage /> : module.path === '/purchases' ? <PurchasesPage /> : module.path === '/pos' ? <POSPage /> : module.path === '/settlements' ? <SettlementDetectivePage /> : module.path === '/reconciliation' ? <RecordChecksPage /> : module.path === '/cash-flow' ? <CashFlowRadarPage /> : module.path === '/profitability' ? <ProfitabilityLabPage /> : module.path === '/karobar-score' ? <KarobarScorePage /> : module.path === '/documents' ? <ReceiptVerificationPage /> : module.path === '/khata' ? <KhataPage /> : module.path === '/exports' ? <ExportsPage /> : <FXTracePage />} key={module.path} />)}
           <Route path="*" element={<PageNotFound />} />
-        </Routes>
+        </Routes></Suspense>
 
 
         <footer className="page-footer"><span>KAROBAR IQ <span className="footer-separator">·</span> Business finance and operations</span><span>Saved on this device</span></footer>

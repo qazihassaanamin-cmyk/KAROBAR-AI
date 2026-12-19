@@ -1,4 +1,4 @@
-import { getAllBusinessData, replaceAllBusinessData } from './database'
+import { mutateBusinessDataAtomically } from './database'
 import type { BusinessProfile, Customer, FulfilmentStatus, Invoice, Location, Order, OrderChannel, OrderPaymentMethod, OrderStatus, OrderItem, Product, ProductVariant, SharedBusinessData, StockBalance } from '../types/data'
 import { calculateLineTotal, calculateOrderSubtotal, calculateInvoiceStatus, canDeleteProduct } from '../domain/sales'
 import { syncParentProductFromVariants } from '../domain/catalogue'
@@ -6,11 +6,8 @@ import { syncParentProductFromVariants } from '../domain/catalogue'
 const createId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`
 const now = () => new Date().toISOString()
 
-async function mutate(mutator: (data: SharedBusinessData) => void | Promise<void>): Promise<SharedBusinessData> {
-  const data = await getAllBusinessData()
-  await mutator(data)
-  await replaceAllBusinessData(data)
-  return data
+async function mutate(mutator: (data: SharedBusinessData) => void): Promise<void> {
+  await mutateBusinessDataAtomically(mutator)
 }
 
 function defaultLocation(data: SharedBusinessData): Location | undefined {
@@ -172,11 +169,14 @@ export async function deleteProduct(productId: string): Promise<void> {
   })
 }
 
-export async function createEmptyBusiness(name: string, businessType = 'business'): Promise<BusinessProfile> {
+export async function createEmptyBusiness(name: string, businessType = 'business', replaceDemo = false): Promise<BusinessProfile> {
   const trimmed = name.trim()
   if (!trimmed) throw new Error('Business name is required.')
   let created: BusinessProfile
   await mutate((data) => {
+    if (replaceDemo && data.businessProfiles.length === 1 && data.businessProfiles[0].provenance === 'demo') {
+      for (const records of Object.values(data)) if (Array.isArray(records)) records.length = 0
+    }
     if (data.businessProfiles.length) {
       throw new Error('A business already exists in this workspace. Restore a backup or reset to replace it.')
     }
@@ -660,3 +660,4 @@ export async function updateInvoiceTax(invoiceId: string, manualTaxMinor: number
   })
   return saved!
 }
+

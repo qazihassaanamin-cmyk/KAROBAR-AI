@@ -1,3 +1,4 @@
+import { orderChannel } from '../domain/orderChannels'
 import { useEffect, useMemo, useState } from "react";
 import { Download, FileSpreadsheet } from "lucide-react";
 import { getAllBusinessData } from "../services/database";
@@ -313,7 +314,7 @@ export default function ExportsPage() {
               Channel
               <select value={filters.channel ?? ""} onChange={(event) => setFilter({ channel: event.target.value || undefined })}>
                 <option value="">All</option>
-                {[...new Set(data.orders.map((order) => order.channel))].sort().map((channel) => <option key={channel} value={channel}>{channel}</option>)}
+                {[...new Set(data.orders.map((order) => orderChannel(order)))].sort().map((channel) => <option key={channel} value={channel}>{channel}</option>)}
               </select>
             </label>
           )}

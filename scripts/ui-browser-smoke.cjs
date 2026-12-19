@@ -5,7 +5,7 @@ const {chromium}=require('playwright');
  let errors=[];p.on('pageerror',e=>errors.push(e.message));
  const base=process.env.UI_BASE_URL || 'http://127.0.0.1:4173';
  await p.goto(base);await p.getByRole('button',{name:/Load sample business/}).click();await p.getByText('Ahsan Clothing Store · Last 30 days').waitFor();
- const routes=['/','/catalogue','/purchases','/pos','/sales-inventory','/analytics','/settlements','/cash-flow','/profitability','/karobar-score','/fxtrace','/documents','/khata','/exports'];
+ const routes=['/','/catalogue','/purchases','/pos','/sales-inventory','/analytics','/settlements','/cash-flow','/profitability','/karobar-score','/fxtrace','/documents','/khata','/exports','/reconciliation','/marketing'];
  let overflow=[];let totals=[];for(const width of [1920,1440,1280,1024,768,430,390,360,320]) {await p.setViewportSize({width,height:900});for(const route of routes){ await p.goto(base+route);await p.locator('.page-content h1').waitFor({timeout:10000}); await p.waitForTimeout(80);const m=await p.evaluate(()=>({width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight,viewport:innerWidth}));if(m.width>m.viewport+2)overflow.push({width,route,actual:m.width});if(width===1440)totals.push({route,h:m.height});}}
  await p.setViewportSize({width:1440,height:900});
  await p.goto(base); await p.getByRole('button',{name:'Products & stock',exact:true}).click(); await p.getByRole('heading',{name:/Top products/}).waitFor(); await p.getByRole('button',{name:'Attention & activity',exact:true}).click(); await p.getByRole('heading',{name:/What needs attention/}).waitFor();

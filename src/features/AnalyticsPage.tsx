@@ -1,3 +1,5 @@
+import { orderChannel } from '../domain/orderChannels'
+import SalesDonut from './SalesDonut'
 import { useEffect, useMemo, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { AlertCircle, BarChart3, ChevronDown, ChevronUp, Info, Package, Users, X } from 'lucide-react'
@@ -458,8 +460,7 @@ export default function AnalyticsPage() {
                   </div>
                   <aside className="analytics-breakdown-chart" aria-label="Net sales visual breakdown">
                     <h3>Net sales by {breakdownTabs.find((tab) => tab.id === breakdownTab)?.label.toLowerCase()}</h3>
-                    {[...breakdownRows].sort((a, b) => Math.abs(b.netSalesMinor) - Math.abs(a.netSalesMinor)).slice(0, 8).map((row) => <div key={row.key} className="analytics-chart-row"><div><span>{row.label}</span><strong>{formatMoney(row.netSalesMinor)}</strong></div><div className="analytics-chart-track"><span className={row.netSalesMinor < 0 ? "negative" : ""} style={{ width: `${Math.abs(row.netSalesMinor) / Math.max(1, ...breakdownRows.map((entry) => Math.abs(entry.netSalesMinor))) * 100}%` }} /></div></div>)}
-                    {breakdownRows.length > 8 && <small>Top 8 by absolute net sales; full breakdown in the table.</small>}
+                    <SalesDonut rows={breakdownRows} format={formatMoney} />
                   </aside>
                   </div>
                 )}
@@ -470,7 +471,7 @@ export default function AnalyticsPage() {
                       <button className="secondary-button" type="button" onClick={() => setSelectedBreakdownKey(null)}>Close details</button>
                     </div>
                     <div className="responsive-table"><table className="analytics-table"><thead><tr><th>Order</th><th>Business date</th><th>Channel</th><th>Status</th><th className="num">Order total</th></tr></thead>
-                      <tbody>{data.orders.filter((order) => selectedBreakdown.orderIds.includes(order.id)).map((order) => <tr key={order.id}><td>{order.id}</td><td>{order.orderDate}</td><td>{order.channel}</td><td>{order.fulfilmentStatus ?? order.status}</td><td className="num">{formatMoney(order.grossTotalMinor)}</td></tr>)}</tbody>
+                      <tbody>{data.orders.filter((order) => selectedBreakdown.orderIds.includes(order.id)).map((order) => <tr key={order.id}><td>{order.id}</td><td>{order.orderDate}</td><td>{orderChannel(order)}</td><td>{order.fulfilmentStatus ?? order.status}</td><td className="num">{formatMoney(order.grossTotalMinor)}</td></tr>)}</tbody>
                     </table></div>
                     {!selectedBreakdown.orderIds.length && <p className="analytics-muted">No included sales in this period.</p>}
                     {selectedBreakdown.returnIds.length > 0 && <p>Return / stock movement references: {selectedBreakdown.returnIds.join(', ')}</p>}

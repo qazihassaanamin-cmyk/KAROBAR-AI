@@ -212,11 +212,15 @@ export async function getAllBusinessData(): Promise<SharedBusinessData> {
   const database = await openKarobarDatabase()
   const result: Record<string, unknown[]> = {}
 
-  for (const storeName of STORE_NAMES) {
-    result[storeName] = await database.getAll(storeName)
+  try {
+    const transaction = database.transaction(STORE_NAMES as unknown as StoreName[], 'readonly')
+    await Promise.all(STORE_NAMES.map(async (storeName) => {
+      result[storeName] = await transaction.objectStore(storeName).getAll()
+    }))
+    await transaction.done
+  } finally {
+    database.close()
   }
-
-  database.close()
   const validated = validateSharedBusinessData(result)
   const variants = validated.productVariants ?? []
   const balances = validated.stockBalances ?? []
@@ -234,3 +238,4 @@ export async function isBusinessDataEmpty(): Promise<boolean> {
   const data = await getAllBusinessData()
   return data.businessProfiles.length === 0
 }
+

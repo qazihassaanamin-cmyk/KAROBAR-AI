@@ -1,3 +1,4 @@
+import { orderChannel } from '../domain/orderChannels'
 import * as XLSX from "xlsx";
 import type { Product, ProductVariant, SharedBusinessData } from "../types/data";
 import { calculateCourierFeeVariances } from "../domain/courierFees";
@@ -458,7 +459,7 @@ export function buildExportTable(
             matchesCurrency(order.currency, filters) &&
             (!filters.status || order.status === filters.status || order.fulfilmentStatus === filters.status) &&
             (!filters.customerId || order.customerId === filters.customerId) &&
-            (!filters.channel || order.channel === filters.channel) &&
+            (!filters.channel || orderChannel(order) === filters.channel) &&
             (!filters.locationId || data.orderItems.some((item) => item.orderId === order.id && item.locationId === filters.locationId)) &&
             (!filters.courierName ||
               order.courierPartner === filters.courierName) &&
@@ -470,7 +471,7 @@ export function buildExportTable(
           customer_id: order.customerId ?? "",
           status: order.status,
           payment_method: order.paymentMethod,
-          channel: order.channel,
+          channel: orderChannel(order),
           currency: order.currency,
           gross_total: minorToAmount(order.grossTotalMinor),
           discount: minorToAmount(order.discountMinor),
@@ -494,14 +495,14 @@ export function buildExportTable(
     case "sales_by_channel": {
       const groups = new Map<string, { orders: number; gross: number; discounts: number; refunds: number }>();
       for (const order of data.orders) {
-        if (!inDateRange(order.orderDate, filters) || (filters.channel && filters.channel !== order.channel) || (filters.customerId && filters.customerId !== order.customerId)) continue;
+        if (!inDateRange(order.orderDate, filters) || (filters.channel && filters.channel !== orderChannel(order)) || (filters.customerId && filters.customerId !== order.customerId)) continue;
         if (filters.locationId && !data.orderItems.some((item) => item.orderId === order.id && item.locationId === filters.locationId)) continue;
-        const group = groups.get(order.channel) ?? { orders: 0, gross: 0, discounts: 0, refunds: 0 };
+        const group = groups.get(orderChannel(order)) ?? { orders: 0, gross: 0, discounts: 0, refunds: 0 };
         group.orders += 1;
         group.gross += order.grossTotalMinor;
         group.discounts += order.discountMinor;
         group.refunds += (data.saleReturns ?? []).filter((item) => item.originalOrderId === order.id && ['refunded', 'exchanged', 'written_off'].includes(item.status)).reduce((sum, item) => sum + item.refundAmountMinor, 0);
-        groups.set(order.channel, group);
+        groups.set(orderChannel(order), group);
       }
       const rows = [...groups.entries()].map(([channel, group]) => ({ channel, order_count: group.orders, gross_sales: minorToAmount(group.gross), discounts: minorToAmount(group.discounts), refunds: minorToAmount(group.refunds), net_sales: minorToAmount(Math.max(0, group.gross - group.discounts - group.refunds)) }));
       return { columns: ['channel', 'order_count', 'gross_sales', 'discounts', 'refunds', 'net_sales'], rows, rowCount: rows.length, summary: `${rows.length} sales channel(s)` };
@@ -1376,3 +1377,4 @@ export function downloadReport(
 
 export type { SharedBusinessData };
 export { buildCashFlowForecast, supplierBillOutstanding };
+
