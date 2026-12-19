@@ -67,7 +67,7 @@ export default function SalesInventoryPage() {
         <div>
           <div className="eyebrow"><span className="eyebrow-line" />SALES & INVENTORY</div>
           <h1>Manage products, customers and sales.</h1>
-          <p className="page-description">Changes are saved to the shared KAROBAR IQ browser database. An invoice is not proof of payment.</p>
+          <p className="page-description">Manage products, customers, orders and invoices.</p>
         </div>
         <span className="preview-badge"><span />Local records</span>
       </div>
@@ -238,3 +238,4 @@ function printInvoice(invoice: Invoice, data: SharedBusinessData) {
   printWindow.focus()
   printWindow.print()
 }
+

@@ -80,10 +80,11 @@ export default function AskKarobarAssistant() {
   const [messages, setMessages] = useState<CopilotChatMessage[]>([])
   const [sources, setSources] = useState<Array<{ label: string; path: string }>>([])
   const [draftMode, setDraftMode] = useState(false)
+  const [chatScope, setChatScope] = useState<'auto' | 'general'>('auto')
   const [draftType, setDraftType] = useState<CopilotDraftType>('product_setup')
   const [draftPreview, setDraftPreview] = useState<ValidatedCopilotDraft | null>(null)
   const [savedNotice, setSavedNotice] = useState('')
-  const prompts = useMemo(() => starters[path] ?? starters['/'], [path])
+  const prompts = useMemo(() => chatScope === 'general' ? ['How can I grow a retail business?', 'Write a product description', 'Explain a concept simply'] : starters[path] ?? starters['/'], [path, chatScope])
 
   useEffect(() => {
     const openAssistant = () => setOpen(true)
@@ -111,17 +112,17 @@ export default function AskKarobarAssistant() {
     setBusy(true)
     try {
       let data: SharedBusinessData | null = null
-      try { data = await getAllBusinessData() } catch { /* General chat remains available if local workspace storage is unavailable. */ }
+      try { if (chatScope !== 'general') data = await getAllBusinessData() } catch { /* General chat remains available if local workspace storage is unavailable. */ }
       let tools = data ? executeCopilotTools(data, question) : []
       // Preserve workspace intent for short follow-ups such as “and last month?”
-      if (data && !tools.length && messages.length) {
+      if (data && !tools.length && messages.length && /^(and\b|what about\b|how about\b|which ones\b|why\b|how so\b)/i.test(question)) {
         const previousBusinessTurn = [...messages].reverse().find((message) => message.role === 'user' && executeCopilotTools(data!, message.content).length)
         if (previousBusinessTurn) tools = executeCopilotTools(data, `${previousBusinessTurn.content} ${question}`)
       }
-      setContextMessage(describeCopilotContext(tools.map((tool) => tool.tool), data !== null))
+      setContextMessage(chatScope === 'general' ? 'General chat · no workspace facts sent' : describeCopilotContext(tools.map((tool) => tool.tool), data !== null))
       const facts = tools.flatMap((tool) => tool.facts).slice(0, 40).map((fact) => ({ label: fact.label.slice(0, 120), value: fact.value.slice(0, 600) }))
       const sourceLinks = [...new Map(tools.flatMap((tool) => tool.sources).map((source) => [source.path, source])).values()]
-      const reply = await chatWithCopilot({ mode: 'chat', messages: next, context: path, facts, sources: sourceLinks })
+      const reply = await chatWithCopilot({ mode: 'chat', messages: next.map((message) => ({ ...message, content: message.content.slice(0, 1200) })), context: chatScope === 'general' ? 'general' : path, facts, sources: sourceLinks })
       setMessages((current) => [...current, { role: 'assistant' as const, content: reply }].slice(-12))
       setSources(sourceLinks)
     } catch (reason) {
@@ -161,11 +162,12 @@ export default function AskKarobarAssistant() {
     <button className="ask-karobar-launcher" type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}><Bot size={17} /> Ask KAROBAR <ChevronDown size={14} /></button>
     {open && <section className="ask-karobar-panel" role="dialog" aria-label="Ask KAROBAR assistant">
       <header className="ask-karobar-header"><div><span className="section-kicker"><Sparkles size={13} /> OPTIONAL ASSISTANT</span><h2>Ask KAROBAR</h2><p>{healthMessage || 'Checking optional AI connection…'}</p><p className="ask-karobar-context" role="status">{contextMessage}</p></div><button type="button" aria-label="Close assistant" onClick={() => setOpen(false)}><X size={18} /></button></header>
-      <div className="ask-karobar-prompts">{prompts.map((prompt) => <button key={prompt} type="button" disabled={busy} onClick={() => { setDraftMode(/draft|prepare/i.test(prompt)); setInput(prompt.replace(/^prepare a |^help draft /i, '')); }}>{prompt}</button>)}</div>
-      <div className="ask-karobar-mode"><label><input type="checkbox" checked={draftMode} onChange={(event) => { setDraftMode(event.target.checked); setDraftPreview(null) }} /> Prepare a structured draft</label>{draftMode && <select aria-label="Draft type" value={draftType} onChange={(event) => setDraftType(event.target.value as CopilotDraftType)}>{draftOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>}</div>
+      <div className="ask-karobar-prompts">{prompts.map((prompt) => <button key={prompt} type="button" disabled={busy} onClick={() => { setDraftMode(chatScope !== 'general' && /draft|prepare/i.test(prompt)); setInput(prompt.replace(/^prepare a |^help draft /i, '')); }}>{prompt}</button>)}</div>
+      <div className="ask-karobar-mode"><label>Chat mode <select aria-label="Chat mode" disabled={busy} value={chatScope} onChange={(event) => { setChatScope(event.target.value as 'auto' | 'general'); setMessages([]); setSources([]); setError(''); setDraftMode(false); setDraftPreview(null); setContextMessage(event.target.value === 'general' ? 'General chat · no workspace facts sent' : 'Workspace context is used for relevant questions.'); }}><option value="auto">Auto / workspace</option><option value="general">General chat</option></select></label><label><input type="checkbox" checked={draftMode} disabled={chatScope === 'general' || busy} onChange={(event) => { setDraftMode(event.target.checked); setDraftPreview(null) }} /> Prepare a structured draft</label>{draftMode && <select aria-label="Draft type" value={draftType} onChange={(event) => setDraftType(event.target.value as CopilotDraftType)}>{draftOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>}</div>
       <div className="ask-karobar-thread" aria-live="polite">{messages.map((message, index) => <article className={`ask-karobar-message ${message.role}`} key={`${index}-${message.role}`}><strong>{message.role === 'user' ? 'You' : 'KAROBAR IQ · AI-generated'}</strong><p>{message.content}</p></article>)}{busy && <p className="section-aside">Working… your workspace data is not being changed.</p>}{error && <p className="ask-karobar-error" role="alert">{error}</p>}{savedNotice && <p className="ask-karobar-success" role="status"><Check size={14} />{savedNotice}</p>}{draftPreview && <article className="ask-karobar-draft"><h3>Draft preview · {draftPreview.kind.replaceAll('_', ' ')}</h3><strong>{draftPreview.title}</strong><pre>{JSON.stringify(draftPreview.payload, null, 2)}</pre><p>Review before approval. Saving stores an auditable proposal only; it does not execute this draft.</p><button className="button-primary" type="button" onClick={() => void approveDraft()}>Approve &amp; save draft</button></article>}{sources.length > 0 && <nav className="ask-karobar-sources" aria-label="Business sources">{sources.map((source) => <Link key={source.path} to={source.path}>{source.label} ↗</Link>)}</nav>}</div>
       <form className="ask-karobar-input" onSubmit={(event) => { event.preventDefault(); void (draftMode ? prepareDraft(input) : ask(input)) }}><textarea value={input} onChange={(event) => setInput(event.target.value)} placeholder={draftMode ? 'Describe the draft to prepare…' : 'Ask a general question or about your workspace…'} maxLength={600} rows={2} /><button type="submit" disabled={busy || !input.trim()} aria-label={draftMode ? 'Prepare draft' : 'Send question'}>{draftMode ? <Sparkles size={16} /> : <Send size={16} />}</button></form>
       <p className="ask-karobar-privacy"><MessageCircle size={12} /> No raw financial files or contact details are sent. The assistant has no live web search and cannot perform business actions.</p>
     </section>}
   </>
 }
+

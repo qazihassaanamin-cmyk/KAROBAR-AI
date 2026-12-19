@@ -49,7 +49,6 @@ export default function KarobarScorePage() {
   if (error) return <div className="page-content score-page"><div className="data-status" role="alert"><AlertTriangle size={16} />{error}</div></div>
   if (!data || !result) return <div className="page-content score-page"><p className="empty-copy">Business records are unavailable.</p></div>
 
-  const business = data.businessProfiles[0]
   const unavailable = result.components.filter((item) => item.score === null)
   const strengths = result.components.filter((item) => item.score !== null && item.score >= 75)
   const areasToImprove = result.components.filter((item) => item.score !== null && item.score < 75)
@@ -60,7 +59,7 @@ export default function KarobarScorePage() {
   return (
     <div className="page-content score-page">
       <div className="page-heading">
-        <div><div className="eyebrow"><span className="eyebrow-line" />BUSINESS READINESS INDEX</div><h1>Karobar Score</h1><p className="page-description">A Business Readiness Index to see what is working, what needs attention and what information is missing{business ? ` for ${business.name}` : ''}.</p></div>
+        <div><div className="eyebrow"><span className="eyebrow-line" />BUSINESS READINESS INDEX</div><h1>Karobar Score</h1><p className="page-description">See where your business is strong and where it needs attention.</p></div>
         <span className="preview-badge"><span />Not a credit score</span>
       </div>
 
@@ -74,7 +73,7 @@ export default function KarobarScorePage() {
 
       <p className="readiness-method-version">Methodology version {result.methodologyVersion} · weights remain unchanged from the documented baseline.</p>
 
-      <div className="readiness-disclaimer"><ShieldAlert size={16} /><p><strong>This is not an official credit score.</strong> It does not measure creditworthiness, predict loan eligibility, or promise business performance. It summarizes only the records currently saved here; demo records are fictional and locally entered data is not independently verified.</p></div>
+      <div className="readiness-disclaimer"><ShieldAlert size={16} /><p><strong>This is not an official credit score.</strong> Based on your saved records, not an assessment of loan eligibility.</p></div>
 
       <section className="readiness-highlights" aria-label="Positive factors and areas to improve">
         <article><span className="section-kicker">POSITIVE FACTORS</span>{strengths.length ? <ul>{strengths.map((item) => <li key={item.id}><strong>{item.label}</strong><span>{item.evidence[0]}</span></li>)}</ul> : <p>No category currently meets the descriptive “Strong” band. See the category details for practical next steps.</p>}</article>

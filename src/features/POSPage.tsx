@@ -67,6 +67,15 @@ export default function POSPage() {
   const idempotencyKeyRef = useRef<string | null>(null)
 
   const searchInputRef = useRef<HTMLInputElement>(null)
+  const receiptCloseRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!receiptModal.open) return
+    const searchInput = searchInputRef.current
+    receiptCloseRef.current?.focus()
+    const dismiss = (event: KeyboardEvent) => { if (event.key === 'Escape') setReceiptModal({ open: false }) }
+    window.addEventListener('keydown', dismiss)
+    return () => { window.removeEventListener('keydown', dismiss); searchInput?.focus() }
+  }, [receiptModal.open])
 
   useEffect(() => {
     let active = true
@@ -87,23 +96,25 @@ export default function POSPage() {
   const changeDue = useMemo(() => Math.max(0, totalTendered - orderTotalMinor), [totalTendered, orderTotalMinor])
   const tenderShortfall = useMemo(() => Math.max(0, orderTotalMinor - totalTendered), [orderTotalMinor, totalTendered])
 
-  const handleSearch = useCallback(async () => {
-    const q = searchQuery.trim()
-    if (!q) { setSearchResults([]); return }
-    setSearching(true)
-    try {
-      const results = await searchProducts(q)
-      setSearchResults(results.slice(0, 12))
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : 'Product search failed.')
-      setStatusKind('error')
-    } finally { setSearching(false) }
-  }, [searchQuery])
-
   useEffect(() => {
-    const timer = setTimeout(handleSearch, 150)
-    return () => clearTimeout(timer)
-  }, [handleSearch])
+    let active = true
+    const q = searchQuery.trim()
+    const timer = setTimeout(async () => {
+      if (!q) { setSearchResults([]); setSearching(false); return }
+      setSearching(true)
+      try {
+        const results = await searchProducts(q)
+        if (active) setSearchResults(results.slice(0, 50))
+      } catch (error) {
+        if (active) {
+          setSearchResults([])
+          setStatus(error instanceof Error ? error.message : 'Product search failed.')
+          setStatusKind('error')
+        }
+      } finally { if (active) setSearching(false) }
+    }, 150)
+    return () => { active = false; clearTimeout(timer) }
+  }, [searchQuery, data])
 
   const addToCart = useCallback((result: typeof searchResults[number]) => {
     if (result.availableOnHand <= 0) {
@@ -488,7 +499,7 @@ export default function POSPage() {
               onChange={(event) => setSearchQuery(event.target.value)}
               placeholder="Name, SKU or barcode…"
               autoFocus
-              disabled={searching}
+              aria-label="Search products by name, SKU or barcode"
             />
             {searching && <span className="search-busy">Searching…</span>}
           </div>
@@ -510,7 +521,7 @@ export default function POSPage() {
                     type="button"
                     className={`shortcut-button ${available <= 0 ? 'shortcut-out' : ''}`}
                     disabled={available <= 0}
-                    onClick={() => available > 0 && addToCart({
+                    onClick={() => { if (variants.length > 1) { setSearchQuery(product.name); searchInputRef.current?.focus(); return } if (available > 0) addToCart({
                       id: product.id,
                       name: product.name,
                       sku: variant?.sku ?? product.sku,
@@ -521,11 +532,11 @@ export default function POSPage() {
                       sellingPriceMinor: variant?.sellingPriceMinor ?? product.sellingPriceMinor,
                       availableOnHand: available,
                       locationId: undefined,
-                    })}
+                    }) }}
                   >
                     <span className="shortcut-sku">{variant?.sku ?? product.sku}</span>
                     <span className="shortcut-name">{product.name}{variant && variant.displayName !== "Default" ? ` · ${variant.displayName}` : ""}</span>
-                    <span className="shortcut-price">PKR {minorToRupees(variant?.sellingPriceMinor ?? product.sellingPriceMinor)}</span>
+                    <span className="shortcut-price">{variants.length > 1 ? 'Choose variant' : `PKR ${minorToRupees(variant?.sellingPriceMinor ?? product.sellingPriceMinor)}`}</span>
                     <span className={`shortcut-stock ${available <= 0 ? 'stock-zero' : ''}`}>{available}</span>
                   </button>
                 )
@@ -568,8 +579,8 @@ export default function POSPage() {
 
       {receiptModal.open && (
         <div className="modal-overlay" onClick={() => setReceiptModal({ open: false })}>
-          <div className="modal receipt-modal" onClick={(event) => event.stopPropagation()}>
-            <div className="modal-header"><span>Receipt</span><button type="button" className="modal-close" onClick={() => setReceiptModal({ open: false })}><X size={15} strokeWidth={1.8} /></button></div>
+          <div className="modal receipt-modal" role="dialog" aria-modal="true" aria-label="Sale receipt" onClick={(event) => event.stopPropagation()}>
+            <div className="modal-header"><span>Receipt</span><button ref={receiptCloseRef} type="button" className="modal-close" aria-label="Close receipt" onClick={() => setReceiptModal({ open: false })}><X size={15} strokeWidth={1.8} /></button></div>
             <div className="receipt-body">
               <div className="receipt-head"><strong>KAROBAR IQ</strong><div>Point of Sale Receipt</div></div>
               <div className="receipt-meta">
@@ -591,7 +602,7 @@ export default function POSPage() {
                 <div><span>Subtotal</span><span>PKR {minorToRupees(receiptModal.subtotalMinor ?? 0)}</span></div>
                 <div><span>Discount</span><span>- PKR {minorToRupees(receiptModal.discountMinor ?? 0)}</span></div>
                 <div className="receipt-total"><span>Total</span><span>PKR {minorToRupees(receiptModal.totalMinor ?? 0)}</span></div>
-                <div><span>Tendered</span><span>PKR {minorToRupees(receiptModal.totalMinor ?? 0)}</span></div>
+                <div><span>Tendered</span><span>PKR {minorToRupees((receiptModal.tenders ?? []).reduce((sum, tender) => sum + tender.amountMinor, 0))}</span></div>
                 <div><span>Change</span><span>PKR {minorToRupees(receiptModal.changeDueMinor ?? 0)}</span></div>
               </div>
               <div className="receipt-foot">

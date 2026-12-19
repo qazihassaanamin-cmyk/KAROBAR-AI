@@ -69,9 +69,22 @@ export async function askCopilot(context: AskCopilotContext): Promise<string> {
 }
 
 export async function chatWithCopilot(context: CopilotChatRequest): Promise<string> {
-  return postCopilot(context, 'reply')
+  // Stay below the server's 16 KiB request cap, including UTF-8 Urdu text.
+  // Keep the newest question; prune old conversation first, then extra facts.
+  const bounded: CopilotChatRequest = {
+    ...context,
+    messages: context.messages.slice(-12).map((message) => ({ ...message, content: message.content.slice(0, 1200) })),
+    facts: context.facts.slice(0, 40),
+    sources: context.sources.slice(0, 20),
+  }
+  const bytes = () => new TextEncoder().encode(JSON.stringify(bounded)).byteLength
+  while (bytes() > 15_000 && bounded.messages.length > 1) bounded.messages.shift()
+  while (bytes() > 15_000 && bounded.facts.length > 0) bounded.facts.pop()
+  while (bytes() > 15_000 && bounded.sources.length > 0) bounded.sources.pop()
+  return postCopilot(bounded, 'reply')
 }
 
 export async function requestCopilotDraft(input: { mode: 'draft'; draftType: CopilotDraftType; request: string; facts: Array<{ label: string; value: string }> }): Promise<string> {
   return postCopilot(input, 'draft')
 }
+

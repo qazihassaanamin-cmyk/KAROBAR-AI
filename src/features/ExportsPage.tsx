@@ -100,9 +100,7 @@ export default function ExportsPage() {
           </div>
           <h1>Export business reports</h1>
           <p className="page-description">
-            Download filtered CSV or XLSX reports from your saved records.
-            Exports are read-only projections — they never modify your workspace
-            data. Spreadsheet formula injection is neutralised in every cell.
+            Download your filtered business reports in CSV or Excel.
           </p>
         </div>
         <span className="preview-badge">

@@ -187,7 +187,7 @@ function RecordSummary({ invoice, payout, prc, onEdit, onDelete }: {
     <article className="fx-record-card">
       <header className="fx-record-header">
         <div>
-          <span className="section-kicker">{invoice.provenance === 'demo' ? 'FICTIONAL DEMO RECORD' : 'MANUALLY ENTERED RECORD'}</span>
+          <span className="section-kicker">{invoice.provenance === 'demo' ? 'EXAMPLE RECORD' : 'ENTERED RECORD'}</span>
           <h3>{invoice.reference}</h3>
           <p>{invoice.invoiceDate}{invoice.clientName ? ` · ${invoice.clientName}` : ''} · {invoice.provider}</p>
         </div>
@@ -361,7 +361,7 @@ export default function FXTracePage() {
   return (
     <div className="page-content fxtrace-page">
       <div className="page-heading">
-        <div><div className="eyebrow"><span className="eyebrow-line" />FOREIGN-PAYMENT TRACKING</div><h1>FXTRACE</h1><p className="page-description">Follow foreign invoice value through provider fees to the Pakistani bank credit for {business.name}.</p></div>
+        <div><div className="eyebrow"><span className="eyebrow-line" />FOREIGN-PAYMENT TRACKING</div><h1>FXTRACE</h1><p className="page-description">Track foreign invoices, fees and bank receipts.</p></div>
         <span className="preview-badge"><span />Manual records · no live connections</span>
       </div>
 

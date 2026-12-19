@@ -290,3 +290,20 @@ test('Copilot maps provider errors (rate limit, key, model, outage) without expo
   assert.match(chatError, /could not be reached/)
   assert.equal(chatError.includes('private provider diagnostic'), false)
 })
+
+
+// Chat mode is available without workspace context, and malformed context is a client error.
+test('Copilot accepts context-free general chat and rejects malformed chat facts', async (t) => {
+  let calls = 0
+  const handler = createCopilotHandler(baseConfig, async () => {
+    calls++
+    return new Response(JSON.stringify({ choices: [{ message: { content: 'Hello!' } }] }), {status: 200})
+  })
+  const url = await startTestServer(handler, t)
+  const body = {mode:'chat', context:'general', messages:[{role:'user', content:'Hello'}]}
+  const ask = (payload) => fetch(url, {method:'POST', headers:{origin, 'content-type':'application/json'}, body:JSON.stringify(payload)})
+  assert.equal((await ask(body)).status, 200)
+  assert.equal((await ask({...body, facts:'invalid'})).status, 400)
+  assert.equal((await ask({...body, sources:'invalid'})).status, 400)
+  assert.equal(calls, 1)
+})

@@ -73,8 +73,8 @@ function syncVariantAndParent(data: SharedBusinessData, variant: ProductVariant)
   if (productIndex >= 0) {
     data.products[productIndex] = {
       ...data.products[productIndex],
-      physicalStock: balances.reduce((sum, b) => sum + b.onHand, 0),
-      reservedStock: balances.reduce((sum, b) => sum + b.reserved, 0),
+      physicalStock: (data.stockBalances ?? []).filter((b) => b.productId === variant.productId).reduce((sum, b) => sum + b.onHand, 0),
+      reservedStock: (data.stockBalances ?? []).filter((b) => b.productId === variant.productId).reduce((sum, b) => sum + b.reserved, 0),
     }
   }
 }
@@ -608,19 +608,20 @@ export async function searchProducts(query: string, locationId?: string): Promis
   const results: ProductSearchResult[] = []
 
   for (const product of data.products) {
+    if (!product.active) continue
     const familyVariants = (data.productVariants ?? []).filter((variant) => variant.productId === product.id)
     const variantsToSearch: Array<{ id: string | undefined; productId: string; sku: string; barcode: string | undefined; sellingPriceMinor: number; attributes: Record<string, string>; displayName: string; physicalStock: number }> = familyVariants.length
       ? familyVariants as unknown as Array<{ id: string | undefined; productId: string; sku: string; barcode: string | undefined; sellingPriceMinor: number; attributes: Record<string, string>; displayName: string; physicalStock: number }>
       : [{ id: undefined, productId: product.id, sku: product.sku, barcode: undefined, sellingPriceMinor: product.sellingPriceMinor, attributes: {}, displayName: product.name, physicalStock: product.physicalStock }]
 
     for (const variant of variantsToSearch) {
-      const matchText = `${product.name} ${product.sku} ${variant.barcode ?? ''} ${variant.displayName ?? ''}`.toLowerCase()
-      if (!matchText.includes(normalized)) continue
+      if (variant.id && !familyVariants.find((candidate) => candidate.id === variant.id)?.active) continue
+      const matchText = `${product.name} ${product.sku} ${variant.sku} ${variant.barcode ?? ''} ${variant.displayName ?? ''} ${product.category ?? ''} ${product.brand ?? ''} ${Object.values(variant.attributes ?? {}).join(' ')} ${(product.tags ?? []).join(' ')}`.toLowerCase()
+      if (!normalized.split(/\s+/).every((token) => matchText.includes(token))) continue
 
       const variantId = variant.id
-      const onHand = variantId
-        ? (balanceFor(data, variant as unknown as ProductVariant, locId).onHand - balanceFor(data, variant as unknown as ProductVariant, locId).reserved)
-        : Math.max(0, product.physicalStock - product.reservedStock)
+      const balance = data.stockBalances?.find((row) => row.variantId === variantId && row.locationId === locId)
+      const onHand = variantId ? Math.max(0, (balance?.onHand ?? 0) - (balance?.reserved ?? 0)) : Math.max(0, product.physicalStock - product.reservedStock)
 
       results.push({
         id: product.id,
@@ -637,7 +638,8 @@ export async function searchProducts(query: string, locationId?: string): Promis
     }
   }
 
-  return results.sort((a, b) => b.availableOnHand - a.availableOnHand || a.sku.localeCompare(b.sku))
+  const exact = (row: ProductSearchResult) => Number(row.sku.toLowerCase() === normalized || row.barcode?.toLowerCase() === normalized)
+  return results.sort((a, b) => exact(b) - exact(a) || b.availableOnHand - a.availableOnHand || a.sku.localeCompare(b.sku))
 }
 
 export async function updateOrderFulfilment(
@@ -686,3 +688,4 @@ export async function updateOrderFulfilment(
   })
   return (updated.orders ?? []).find((item) => item.id === orderId)!
 }
+

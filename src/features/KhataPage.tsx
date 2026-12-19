@@ -109,7 +109,7 @@ export default function KhataPage() {
         <div>
           <div className="eyebrow"><span className="eyebrow-line" />KHATA, AGING &amp; RECURRING OBLIGATIONS</div>
           <h1>Khata &amp; Aging</h1>
-          <p className="page-description">Party ledgers, aging buckets and recurring obligations built from your existing invoices, bills, payments and obligations. Balances are derived from the underlying records — nothing is duplicated.</p>
+          <p className="page-description">Track who owes you, what you owe and upcoming bills.</p>
         </div>
         <span className="preview-badge"><span />Subledger</span>
       </div>

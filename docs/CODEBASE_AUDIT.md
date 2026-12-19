@@ -1,3 +1,9 @@
+# Current product excellence update
+
+The older Workstream A snapshot below is historical: the current source uses IndexedDB schema version **11**, including variants, stock locations, purchasing, POS, returns and Analytics. See [Product excellence update](PRODUCT_EXCELLENCE_UPDATE.md) for this branch’s verified repairs and current limitations. Do not treat the original schema-v6 or missing-module claims as current.
+
+---
+
 # Current Workstream A Audit — Verified Repository State
 
 This section supersedes conflicting older findings retained below. It reflects the current working tree inspected for the Retail Commerce master specification. The working tree was already dirty before this audit; no application or documentation files were changed to produce the initial audit. The existing Git remote remains `https://github.com/qazihassaanamin-cmyk/KAROBAR-AI.git`.
@@ -498,3 +504,4 @@ This was investigated in particular, as requested.
 | Audit trail                                | No       | **Missing**               |
 | Docs aligned to spec                       | Partial  | **Partially aligned**     |
 | Tests for all financial rules              | Partial  | **Partially implemented** |
+

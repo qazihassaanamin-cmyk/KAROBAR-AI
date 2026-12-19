@@ -1,4 +1,5 @@
 import { buildReceivablesAging, customerOutstanding, supplierOutstanding } from './khata'
+import { resolveSaleCost } from './historicalCosts'
 import { calculateLineTotal } from './sales'
 import { type DateRangePreset, type ResolvedDateWindow } from './shopOverview'
 import type {
@@ -6,6 +7,7 @@ import type {
   OrderItem,
   Product,
   ProductVariant,
+  ProductCostHistory,
   SaleReturn,
   SharedBusinessData,
   StockBalance,
@@ -278,6 +280,7 @@ export interface SalesBreakdownRow {
   sharePercent: number
   averageOrderValueMinor: number | null
   orderIds: string[]
+  returnIds: string[]
 }
 
 export interface SalesBreakdowns {
@@ -329,7 +332,7 @@ export interface ShopAnalyticsResult {
     netSalesMinor: number
     cogsMinor: number
     variableCostMinor: number
-    contributionMinor: number
+    contributionMinor: number | null
     averageOrderValueMinor: number | null
     sellThroughPercent: number | null
     activeBuyersCount: number
@@ -351,6 +354,7 @@ export interface ShopAnalyticsResult {
     staff: Array<{ value: string; label: string }>
     categories: Array<{ value: string; label: string }>
     products: Array<{ value: string; label: string }>
+    variants: Array<{ value: string; label: string; productId?: string }>
   }
 }
 
@@ -531,6 +535,7 @@ function allocateOrderLines(
   courierActualByOrder: Map<string, number>,
   productsById: Map<string, Product>,
   variantsById: Map<string, ProductVariant>,
+  costHistory: ProductCostHistory[],
 ): AllocatedLine[] {
   if (!allItems.length) return []
   const subtotals = allItems.map((item) => calculateLineTotal(item.unitPriceMinor, item.quantity, item.discountMinor))
@@ -563,13 +568,14 @@ function allocateOrderLines(
     const locationId = item.locationId || 'unassigned'
     const staffId = order.staffId || 'unassigned'
 
-    const unitPurchase = variant?.purchaseCostMinor ?? product?.purchaseCostMinor ?? 0
+    const cost = resolveSaleCost(product, variant, costHistory, order.orderDate)
+    const unitPurchase = cost.purchaseCostMinor
     const hasCostData = unitPurchase > 0
-    const unitPackaging = variant?.packagingCostMinor ?? product?.packagingCostMinor ?? 0
-    const unitOther = variant?.otherVariableCostMinor ?? product?.otherVariableCostMinor ?? 0
+    const unitPackaging = cost.packagingCostMinor
+    const unitOther = cost.otherVariableCostMinor
     const deliveryIncludesCourier = product?.deliveryIncludesCourier ?? false
-    const unitDelivery = deliveryIncludesCourier ? 0 : (variant?.deliveryCostMinor ?? product?.deliveryCostMinor ?? 0)
-    const landed = variant?.landedCost ?? product?.landedCost
+    const unitDelivery = deliveryIncludesCourier ? 0 : cost.deliveryCostMinor
+    const landed = cost.landedCost
     const extraLanded = (landed?.importCostMinor ?? 0)
       + (landed?.inboundTransportMinor ?? 0)
       + (landed?.storageCostMinor ?? 0)
@@ -773,7 +779,7 @@ export function calculateCustomerRfm(
   const variantsById = new Map((data.productVariants ?? []).map((variant) => [variant.id, variant]))
   const itemsByOrder = buildItemsByOrderMap(data.orderItems)
   const courierActualByOrder = buildCourierActualMap(data)
-  const saleReturns = data.saleReturns ?? []
+  const saleReturns = (data.saleReturns ?? []).filter((ret) => ret.status !== 'requested')
   const returnsByOrder = new Map<string, SaleReturn[]>()
   for (const ret of saleReturns) {
     if (ret.createdAt.slice(0, 10) > window.endDate) continue
@@ -834,7 +840,7 @@ export function calculateCustomerRfm(
 
   for (const order of completedOrdersUpToEnd) {
     const allItems = itemsByOrder.get(order.id) ?? []
-    const allocatedLines = allocateOrderLines(order, allItems, courierActualByOrder, productsById, variantsById)
+    const allocatedLines = allocateOrderLines(order, allItems, courierActualByOrder, productsById, variantsById, data.productCostHistory)
     const matchingLines = allocatedLines.filter((line) => lineMatchesFilter(line, fullFilter))
 
     const hasLineFilter = Boolean(
@@ -1154,7 +1160,7 @@ export function calculateProductSegmentation(
   const stockBalances = data.stockBalances ?? []
   const itemsByOrder = buildItemsByOrderMap(data.orderItems)
   const courierActualByOrder = buildCourierActualMap(data)
-  const saleReturns = data.saleReturns ?? []
+  const saleReturns = (data.saleReturns ?? []).filter((ret) => ret.status !== 'requested')
   const saleReturnSourceKeys = indexSaleReturnsBySource(saleReturns)
   const receiptsById = new Map((data.goodsReceipts ?? []).map((grn) => [grn.id, grn]))
   const fullFilter: ShopAnalyticsFilter = { preset: 'custom', customStart: window.startDate, customEnd: window.endDate, ...filter }
@@ -1293,9 +1299,9 @@ export function calculateProductSegmentation(
   }
 
   const resolveEntityId = (variantId: string | undefined, productId: string): string | undefined => {
-    if (variantId && entityMap.has(variantId)) return variantId
+    if (variantId) return entityMap.has(variantId) ? variantId : undefined
     if (entityMap.has(productId)) return productId
-    return fallbackEntityByProduct.get(productId)
+    return fullFilter.variantId && fullFilter.variantId !== 'all' ? undefined : fallbackEntityByProduct.get(productId)
   }
 
   // Last received date from goodsReceipts + purchase_receipt stockMovements
@@ -1332,7 +1338,7 @@ export function calculateProductSegmentation(
     const orderDate = order.orderDate.slice(0, 10)
     if (orderDate > window.endDate) continue
     const allItems = itemsByOrder.get(order.id) ?? []
-    const allocatedLines = allocateOrderLines(order, allItems, courierActualByOrder, productsById, variantsById)
+    const allocatedLines = allocateOrderLines(order, allItems, courierActualByOrder, productsById, variantsById, data.productCostHistory)
     for (const line of allocatedLines) {
       orderLineById.set(line.item.id, line)
       if (!lineMatchesFilter(line, fullFilter)) continue
@@ -1436,8 +1442,8 @@ export function calculateProductSegmentation(
     )
 
     const netUnitsSold = Math.max(0, acc.grossUnitsSold - acc.returnedUnits)
-    const netRevenueMinor = Math.max(0, acc.grossRevenueMinor - acc.discountsMinor - acc.returnsMinor)
-    const netCogsMinor = Math.max(0, acc.cogsMinor - acc.returnedCogsMinor)
+    const netRevenueMinor = acc.grossRevenueMinor - acc.discountsMinor - acc.returnsMinor
+    const netCogsMinor = acc.cogsMinor - acc.returnedCogsMinor
     const totalCostMinor = netCogsMinor + acc.variableOtherMinor + acc.allocatedCourierMinor
     const hasCompleteCostData = acc.sawLine ? !acc.anyLineMissingCost : entity.unitCostMinor !== null
 
@@ -1812,6 +1818,7 @@ interface BreakdownAccum {
   label: string
   sublabel?: string
   orderIds: Set<string>
+  returnIds: Set<string>
   grossUnitsSold: number
   returnedUnits: number
   grossRevenueMinor: number
@@ -1825,7 +1832,7 @@ interface BreakdownAccum {
 
 function finalizeBreakdowns(map: Map<string, BreakdownAccum>): SalesBreakdownRow[] {
   const rows = Array.from(map.entries()).map(([key, acc]) => {
-    const netSalesMinor = Math.max(0, acc.grossRevenueMinor - acc.discountsMinor - acc.returnsMinor)
+    const netSalesMinor = acc.grossRevenueMinor - acc.discountsMinor - acc.returnsMinor
     const netUnitsSold = Math.max(0, acc.grossUnitsSold - acc.returnedUnits)
     const contributionMinor = acc.missingCost ? null : netSalesMinor - acc.cogsMinor - acc.variableOtherMinor - acc.allocatedCourierMinor
     return {
@@ -1844,6 +1851,7 @@ function finalizeBreakdowns(map: Map<string, BreakdownAccum>): SalesBreakdownRow
       sharePercent: 0,
       averageOrderValueMinor: acc.orderIds.size > 0 ? Math.round(netSalesMinor / acc.orderIds.size) : null,
       orderIds: Array.from(acc.orderIds),
+      returnIds: Array.from(acc.returnIds),
     }
   })
   const totalNet = rows.reduce((sum, row) => sum + row.netSalesMinor, 0)
@@ -1868,7 +1876,7 @@ export function calculateShopAnalytics(
   const locationsById = new Map((data.locations ?? []).map((loc) => [loc.id, loc]))
   const itemsByOrder = buildItemsByOrderMap(data.orderItems)
   const courierActualByOrder = buildCourierActualMap(data)
-  const saleReturns = data.saleReturns ?? []
+  const saleReturns = (data.saleReturns ?? []).filter((ret) => ret.status !== 'requested')
   const saleReturnSourceKeys = indexSaleReturnsBySource(saleReturns)
 
   const channelMap = new Map<string, BreakdownAccum>()
@@ -1898,6 +1906,7 @@ export function calculateShopAnalytics(
         label,
         sublabel,
         orderIds: new Set(),
+        returnIds: new Set(),
         grossUnitsSold: 0,
         returnedUnits: 0,
         grossRevenueMinor: 0,
@@ -1928,6 +1937,7 @@ export function calculateShopAnalytics(
     units: number,
     refundMinor: number,
     returnedCogsMinor: number,
+    sourceId: string,
   ) => {
     let acc = target.get(key)
     if (!acc) {
@@ -1935,6 +1945,7 @@ export function calculateShopAnalytics(
         label,
         sublabel,
         orderIds: new Set(),
+        returnIds: new Set(),
         grossUnitsSold: 0,
         returnedUnits: 0,
         grossRevenueMinor: 0,
@@ -1947,9 +1958,10 @@ export function calculateShopAnalytics(
       }
       target.set(key, acc)
     }
+    acc.returnIds.add(sourceId)
     acc.returnedUnits += units
     acc.returnsMinor += refundMinor
-    acc.cogsMinor = Math.max(0, acc.cogsMinor - returnedCogsMinor)
+    acc.cogsMinor -= returnedCogsMinor
   }
 
   let completedOrderCount = 0
@@ -1962,6 +1974,7 @@ export function calculateShopAnalytics(
   let cogsMinor = 0
   let returnedCogsMinor = 0
   let variableCostMinor = 0
+  let missingCostEvidence = false
   let costedNetMinor = 0
   let totalNetBeforeReturnsMinor = 0
 
@@ -1969,8 +1982,8 @@ export function calculateShopAnalytics(
   for (const order of data.orders) {
     const orderDate = order.orderDate.slice(0, 10)
     const allItems = itemsByOrder.get(order.id) ?? []
-    const allocatedLines = allocateOrderLines(order, allItems, courierActualByOrder, productsById, variantsById)
-    for (const line of allocatedLines) orderLineById.set(line.item.id, line)
+    const allocatedLines = allocateOrderLines(order, allItems, courierActualByOrder, productsById, variantsById, data.productCostHistory)
+    if (isCompletedOrder(order)) for (const line of allocatedLines) orderLineById.set(line.item.id, line)
 
     if (!inDateRange(orderDate, window.startDate, window.endDate)) continue
     if (!isCompletedOrder(order)) {
@@ -2000,6 +2013,7 @@ export function calculateShopAnalytics(
       const prodName = line.product?.name ?? line.item.productId
       const skuSublabel = line.variant ? `${prodName} · ${line.variant.displayName}` : prodName
       const missingCost = !line.hasCostData
+      if (missingCost) missingCostEvidence = true
 
       grossUnitsSold += line.item.quantity
       grossRevenueMinor += line.grossRevenueMinor
@@ -2046,15 +2060,16 @@ export function calculateShopAnalytics(
     returnedUnits += ret.quantity
     returnsMinor += refundMinor
     returnedCogsMinor += retCogs
+    if (ret.inspectionResult === 'sellable' && retCogs <= 0) missingCostEvidence = true
 
-    pushReturnTo(channelMap, channel, labelForChannel(channel), undefined, ret.quantity, refundMinor, retCogs)
-    pushReturnTo(locationMap, locId, locLabel, undefined, ret.quantity, refundMinor, retCogs)
-    pushReturnTo(staffMap, staffId, staffLabel, undefined, ret.quantity, refundMinor, retCogs)
-    pushReturnTo(categoryMap, category, labelForCategory(category), undefined, ret.quantity, refundMinor, retCogs)
+    pushReturnTo(channelMap, channel, labelForChannel(channel), undefined, ret.quantity, refundMinor, retCogs, ret.id)
+    pushReturnTo(locationMap, locId, locLabel, undefined, ret.quantity, refundMinor, retCogs, ret.id)
+    pushReturnTo(staffMap, staffId, staffLabel, undefined, ret.quantity, refundMinor, retCogs, ret.id)
+    pushReturnTo(categoryMap, category, labelForCategory(category), undefined, ret.quantity, refundMinor, retCogs, ret.id)
     if (linkedLine) {
-      pushReturnTo(productMap, linkedLine.item.productId, product?.name ?? linkedLine.item.productId, product?.sku, ret.quantity, refundMinor, retCogs)
+      pushReturnTo(productMap, linkedLine.item.productId, product?.name ?? linkedLine.item.productId, product?.sku, ret.quantity, refundMinor, retCogs, ret.id)
     }
-    pushReturnTo(skuMap, entityId, sku, variant?.displayName ?? product?.name, ret.quantity, refundMinor, retCogs)
+    pushReturnTo(skuMap, entityId, sku, variant?.displayName ?? product?.name, ret.quantity, refundMinor, retCogs, ret.id)
   }
 
   // Legacy unlinked return stockMovements
@@ -2084,15 +2099,18 @@ export function calculateShopAnalytics(
     returnsMinor += refundMinor
     returnedCogsMinor += retCogs
 
-    pushReturnTo(locationMap, locId, locLabel, undefined, movement.quantity, refundMinor, retCogs)
-    pushReturnTo(categoryMap, category, labelForCategory(category), undefined, movement.quantity, refundMinor, retCogs)
-    pushReturnTo(productMap, movement.productId, product?.name ?? movement.productId, product?.sku, movement.quantity, refundMinor, retCogs)
-    pushReturnTo(skuMap, entityId, variant?.sku ?? product?.sku ?? movement.productId, variant?.displayName ?? product?.name, movement.quantity, refundMinor, retCogs)
+    if (movement.kind === 'sellable_return' && retCogs <= 0) missingCostEvidence = true
+    pushReturnTo(channelMap, 'unassigned', 'Unassigned channel', undefined, movement.quantity, refundMinor, retCogs, movement.id)
+    pushReturnTo(staffMap, 'unassigned', 'Unassigned staff', undefined, movement.quantity, refundMinor, retCogs, movement.id)
+    pushReturnTo(locationMap, locId, locLabel, undefined, movement.quantity, refundMinor, retCogs, movement.id)
+    pushReturnTo(categoryMap, category, labelForCategory(category), undefined, movement.quantity, refundMinor, retCogs, movement.id)
+    pushReturnTo(productMap, movement.productId, product?.name ?? movement.productId, product?.sku, movement.quantity, refundMinor, retCogs, movement.id)
+    pushReturnTo(skuMap, entityId, variant?.sku ?? product?.sku ?? movement.productId, variant?.displayName ?? product?.name, movement.quantity, refundMinor, retCogs, movement.id)
   }
 
-  const netCogsMinor = Math.max(0, cogsMinor - returnedCogsMinor)
-  const netSalesMinor = Math.max(0, grossRevenueMinor - discountsMinor - returnsMinor)
-  const contributionMinor = netSalesMinor - netCogsMinor - variableCostMinor
+  const netCogsMinor = cogsMinor - returnedCogsMinor
+  const netSalesMinor = grossRevenueMinor - discountsMinor - returnsMinor
+  const contributionMinor = missingCostEvidence ? null : netSalesMinor - netCogsMinor - variableCostMinor
   const netUnitsSold = Math.max(0, grossUnitsSold - returnedUnits)
 
   const rfm = calculateCustomerRfm(data, window, rfmConfig, filter)
@@ -2169,6 +2187,10 @@ export function calculateShopAnalytics(
         { value: 'all', label: 'All categories' },
         ...categoryKeys.map((value) => ({ value, label: labelForCategory(value) })),
       ],
+      variants: [
+        { value: 'all', label: 'All SKUs' },
+        ...(data.productVariants ?? []).map((variant) => ({ value: variant.id, label: variant.sku, productId: variant.productId })),
+      ],
       products: [
         { value: 'all', label: 'All products' },
         ...data.products.map((product) => ({ value: product.id, label: `${product.name} (${product.sku})` })),
@@ -2176,3 +2198,4 @@ export function calculateShopAnalytics(
     },
   }
 }
+
