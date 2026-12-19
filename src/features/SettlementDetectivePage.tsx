@@ -66,6 +66,7 @@ function mappingForHeaders(headers: string[], target: ImportTarget): Record<stri
 }
 
 export default function SettlementDetectivePage() {
+  const [step, setStep] = useState(0)
   const [data, setData] = useState<SharedBusinessData | null>(null)
   const [status, setStatus] = useState('')
   const [target, setTarget] = useState<ImportTarget>('courierSettlementLines')
@@ -337,7 +338,7 @@ export default function SettlementDetectivePage() {
   return (
     <div className="page-content settlement-page">
       <div className="page-heading">
-        <div><div className="eyebrow"><span className="eyebrow-line" />ORDER-TO-BANK RECONCILIATION</div><h1>Reconcile orders, couriers and banks.</h1><p className="page-description">Imported records remain separate from manual allocations. No row is confirmed until you review and approve it.</p></div>
+        <div><div className="eyebrow"><span className="eyebrow-line" />ORDER-TO-BANK RECONCILIATION</div><h1>Settlement Detective</h1><p className="page-description">Imported records remain separate from manual allocations. No row is confirmed until you review and approve it.</p></div>
         <span className="preview-badge"><span />Manual allocations</span>
       </div>
 
@@ -345,7 +346,8 @@ export default function SettlementDetectivePage() {
 
       {status && <div className="data-status sales-status" role="status"><span>{status}</span></div>}
 
-      <section className="import-section">
+      <nav className="workflow-nav" aria-label="Settlement workflow">{['Import data', 'Match transactions', 'Review discrepancies', 'Reports & audit', 'Courier settings'].map((label, index) => <button type="button" key={label} aria-current={step === index ? "step" : undefined}  onClick={() => setStep(index)}><span className="workflow-number">{index + 1}</span>{label}</button>)}</nav>
+      <section className="import-section" hidden={step !== 0}>
         <div className="sales-section-header"><div><span className="section-kicker">STANDARD IMPORT</span><h2>Upload CSV or Excel</h2></div><span className="section-aside">.xlsx, .xls or .csv · 10 MB maximum</span></div>
         <div className="import-targets" role="tablist"><button type="button" className={target === 'courierSettlementLines' ? 'sales-tab active' : 'sales-tab'} onClick={() => { setTarget('courierSettlementLines'); setMapping(mappingForHeaders(headers, 'courierSettlementLines')) }}>Courier settlements</button><button type="button" className={target === 'bankTransactions' ? 'sales-tab active' : 'sales-tab'} onClick={() => { setTarget('bankTransactions'); setMapping(mappingForHeaders(headers, 'bankTransactions')) }}>Bank transactions</button></div>
         <label className="file-drop"><Upload size={19} /><span>{fileLoading ? 'Reading file…' : 'Choose an accepted file'}</span><input type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" onChange={(event) => { const file = event.target.files?.[0]; event.currentTarget.value = ''; void handleFile(file) }} /></label>
@@ -370,22 +372,22 @@ export default function SettlementDetectivePage() {
         )}
       </section>
 
-      <div className="settlement-grid">
+      <div className="settlement-grid" hidden={step !== 1}>
         <section className="settlement-panel"><div className="sales-section-header"><div><span className="section-kicker">ORDERS</span><h2>Orders</h2></div></div><div className="responsive-table"><table><thead><tr><th>Order</th><th>Gross</th><th>Expected net</th></tr></thead><tbody>{data.orders.map((order) => <tr key={order.id}><td><strong>{order.id}</strong></td><td>PKR {r(order.grossTotalMinor)}</td><td>PKR {r(order.expectedNetSettlementMinor)}</td></tr>)}</tbody></table></div></section>
         <section className="settlement-panel"><div className="sales-section-header"><div><span className="section-kicker">COURIER</span><h2>Settlement lines</h2></div></div><div className="responsive-table"><table><thead><tr><th>Order</th><th>Expected</th><th>Reported</th><th>Source</th></tr></thead><tbody>{data.courierSettlementLines.map((line) => <tr key={line.id}><td>{line.orderId || 'Batch'}</td><td>PKR {r(line.expectedNetMinor)}</td><td>PKR {r(line.reportedNetMinor)}</td><td>{line.sourceImportId ? 'Imported' : 'Demo'}</td></tr>)}</tbody></table></div></section>
       </div>
 
-      <section className="settlement-panel"><div className="sales-section-header"><div><span className="section-kicker">BANK & ALLOCATION</span><h2>Bank transactions</h2></div></div><div className="responsive-table"><table><thead><tr><th>Reference</th><th>Amount</th><th>Allocated</th><th>Date</th></tr></thead><tbody>{data.bankTransactions.map((bank) => { const allocated = data.bankAllocations.filter((allocation) => allocation.bankTransactionId === bank.id).reduce((sum, allocation) => sum + allocation.allocatedMinor, 0); return <tr key={bank.id}><td><strong>{bank.bankReference}</strong></td><td>PKR {r(bank.amountMinor)}</td><td>PKR {r(allocated)}</td><td>{bank.postedAt}</td></tr> })}</tbody></table></div>
+      <section className="settlement-panel" hidden={step !== 1}><div className="sales-section-header"><div><span className="section-kicker">BANK & ALLOCATION</span><h2>Bank transactions</h2></div></div><div className="responsive-table"><table><thead><tr><th>Reference</th><th>Amount</th><th>Allocated</th><th>Date</th></tr></thead><tbody>{data.bankTransactions.map((bank) => { const allocated = data.bankAllocations.filter((allocation) => allocation.bankTransactionId === bank.id).reduce((sum, allocation) => sum + allocation.allocatedMinor, 0); return <tr key={bank.id}><td><strong>{bank.bankReference}</strong></td><td>PKR {r(bank.amountMinor)}</td><td>PKR {r(allocated)}</td><td>{bank.postedAt}</td></tr> })}</tbody></table></div>
         <div className="allocation-form"><label>Bank credit<select value={allocationBankId} onChange={(event) => setAllocationBankId(event.target.value)}><option value="">Select bank credit</option>{data.bankTransactions.map((bank) => <option value={bank.id} key={bank.id}>{bank.bankReference} · PKR {r(bank.amountMinor)}</option>)}</select></label><label>Courier line<select value={allocationLineId} onChange={(event) => setAllocationLineId(event.target.value)}><option value="">Select courier line</option>{data.courierSettlementLines.map((line) => <option value={line.id} key={line.id}>{line.orderId || 'Batch'} · PKR {r(line.reportedNetMinor)}</option>)}</select></label><label>Amount (PKR)<input type="number" min="0.01" step="0.01" value={allocationAmount} onChange={(event) => setAllocationAmount(event.target.value)} /></label><button className="button-primary" type="button" onClick={async () => { try { await createBankAllocation(allocationBankId, allocationLineId, undefined, Math.round((Number(allocationAmount) || 0) * 100)); await refresh(); setStatus('Manual allocation saved.') } catch (error) { setStatus(error instanceof Error ? error.message : 'Allocation could not be saved.') } }}><RefreshCw size={14} />Allocate</button></div>
         <div className="responsive-table"><table><thead><tr><th>Bank</th><th>Courier / order</th><th>Amount</th><th>Type</th><th><span className="visually-hidden">Actions</span></th></tr></thead><tbody>{data.bankAllocations.map((allocation) => <tr key={allocation.id}><td>{data.bankTransactions.find((bank) => bank.id === allocation.bankTransactionId)?.bankReference || '—'}</td><td>{allocation.orderId || allocation.courierSettlementLineId || '—'}</td><td>PKR {r(allocation.allocatedMinor)}</td><td>{allocation.allocationType}</td><td>{allocation.allocationType === 'manual' && <button className="text-button" type="button" onClick={async () => { await removeBankAllocation(allocation.id); await refresh(); setStatus('Allocation removed.') }}><Trash2 size={13} />Remove</button>}</td></tr>)}</tbody></table></div>
       </section>
 
-      <div className="settlement-grid">
-        <section className="settlement-panel"><div className="sales-section-header"><div><span className="section-kicker">DISCREPANCIES</span><h2>Reconciliation issues</h2></div></div>{data.reconciliationIssues.length ? <div className="issue-list">{data.reconciliationIssues.map((issue) => <article key={issue.id} className="issue-card"><AlertTriangle size={16} /><div><strong>{issue.type.replace(/_/g, ' ')}</strong><p>{issue.explanation}</p><span>PKR {r(issue.amountMinor)} · {issue.stage.replace(/_/g, ' ')}</span></div></article>)}</div> : <p className="empty-copy">No reconciliation issues found.</p>}</section>
-        <section className="settlement-panel"><div className="sales-section-header"><div><span className="section-kicker">IMPORT HISTORY</span><h2>Import batches</h2></div></div>{data.importBatches.length ? <div className="responsive-table"><table><thead><tr><th>File</th><th>Target</th><th>Rows</th><th>Status</th></tr></thead><tbody>{data.importBatches.map((batch) => <tr key={batch.id}><td>{batch.fileName}</td><td>{batch.targetStore}</td><td>{batch.acceptedRowCount}/{batch.rowCount}</td><td>{batch.status}</td></tr>)}</tbody></table></div> : <p className="empty-copy">No imports confirmed yet.</p>}</section>
+      <div className="settlement-grid" hidden={step !== 2 && step !== 3}>
+        <section className="settlement-panel" hidden={step !== 2}><div className="sales-section-header"><div><span className="section-kicker">DISCREPANCIES</span><h2>Reconciliation issues</h2></div></div>{data.reconciliationIssues.length ? <div className="issue-list">{data.reconciliationIssues.map((issue) => <article key={issue.id} className="issue-card"><AlertTriangle size={16} /><div><strong>{issue.type.replace(/_/g, ' ')}</strong><p>{issue.explanation}</p><span>PKR {r(issue.amountMinor)} · {issue.stage.replace(/_/g, ' ')}</span></div></article>)}</div> : <p className="empty-copy">No reconciliation issues found.</p>}</section>
+        <section className="settlement-panel" hidden={step !== 3}><div className="sales-section-header"><div><span className="section-kicker">IMPORT HISTORY</span><h2>Import batches</h2></div></div>{data.importBatches.length ? <div className="responsive-table"><table><thead><tr><th>File</th><th>Target</th><th>Rows</th><th>Status</th></tr></thead><tbody>{data.importBatches.map((batch) => <tr key={batch.id}><td>{batch.fileName}</td><td>{batch.targetStore}</td><td>{batch.acceptedRowCount}/{batch.rowCount}</td><td>{batch.status}</td></tr>)}</tbody></table></div> : <p className="empty-copy">No imports confirmed yet.</p>}</section>
       </div>
 
-      <section className="settlement-panel" id="reconciliation-reports">
+      <section className="settlement-panel" id="reconciliation-reports" hidden={step !== 3}>
         <div className="sales-section-header"><div><span className="section-kicker">REPORTS</span><h2>Reconciliation &amp; courier reports</h2></div><span className="section-aside">From shared stored records</span></div>
         <div className="settlement-grid">
           <div>
@@ -405,8 +407,8 @@ export default function SettlementDetectivePage() {
         </div>
       </section>
 
-      <section className="settlement-panel" id="automated-matching">
-        <div className="sales-section-header"><div><span className="section-kicker">AUTOMATED MATCHING</span><h2>Deterministic order-to-courier-to-bank matching</h2></div><span className="section-aside">No AI — fixed rules only</span></div>
+      <section className="settlement-panel" id="automated-matching" hidden={step !== 1}>
+        <div className="sales-section-header"><div><span className="section-kicker">AUTOMATED MATCHING</span><h2>Automatic matching</h2></div><span className="section-aside">No AI — fixed rules only</span></div>
         <div className="allocation-form">
           <label>Date tolerance (days)<input type="number" min="0" max="60" value={dateToleranceDays} onChange={(event) => setDateToleranceDays(Math.max(0, Number(event.target.value) || 0))} /></label>
           <label className="checkbox-label"><input type="checkbox" checked={allowAmountMatching} onChange={(event) => setAllowAmountMatching(event.target.checked)} /> Allow amount-based candidates (review only)</label>
@@ -443,7 +445,7 @@ export default function SettlementDetectivePage() {
         </div>
       </section>
 
-      <section className="settlement-panel" id="allocation-corrections">
+      <section className="settlement-panel" id="allocation-corrections" hidden={step !== 2}>
         <div className="sales-section-header"><div><span className="section-kicker">CORRECTIONS &amp; AUDIT</span><h2>Correct an allocation (with reason)</h2></div></div>
         <div className="allocation-form">
           <label>Allocation<select value={correctionId} onChange={(event) => setCorrectionId(event.target.value)}><option value="">Select allocation</option>{data.bankAllocations.map((allocation) => <option key={allocation.id} value={allocation.id}>{allocation.id.slice(0, 16)} · {bankById.get(allocation.bankTransactionId)?.bankReference ?? allocation.bankTransactionId} → {allocation.orderId ?? allocation.courierSettlementLineId ?? '—'} · PKR {r(allocation.allocatedMinor)}</option>)}</select></label>
@@ -454,7 +456,7 @@ export default function SettlementDetectivePage() {
         {data.matchAuditLog.length ? <div className="responsive-table"><table><thead><tr><th>When</th><th>Actor</th><th>Action</th><th>Rule</th><th>Reason</th></tr></thead><tbody>{[...data.matchAuditLog].reverse().slice(0, 25).map((entry) => <tr key={entry.id}><td>{entry.createdAt.slice(0, 19).replace('T', ' ')}</td><td>{entry.actor}</td><td>{entry.action}</td><td>{entry.rule ?? '—'}</td><td>{entry.reason ?? '—'}</td></tr>)}</tbody></table></div> : <p className="empty-copy">No matching or correction audit entries yet.</p>}
       </section>
 
-      <section className="settlement-panel" id="courier-fee-variance">
+      <section className="settlement-panel" id="courier-fee-variance" hidden={step !== 3}>
         <div className="sales-section-header"><div><span className="section-kicker">COURIER FEES</span><h2>Courier fee &amp; return variance</h2></div><span className="section-aside">Expected vs actual</span></div>
         <p className="empty-copy">Expected fees come from rate cards that apply on the order date. If no rate card exists, the expected fee is shown as unavailable — never as zero.</p>
         <div className="reconciliation-summary">
@@ -473,7 +475,7 @@ export default function SettlementDetectivePage() {
         </>}
       </section>
 
-      <section className="settlement-panel" id="courier-rate-cards">
+      <section className="settlement-panel" id="courier-rate-cards" hidden={step !== 4}>
         <div className="sales-section-header"><div><span className="section-kicker">COURIER PARTNERS &amp; RATE CARDS</span><h2>Configure courier charges</h2></div><span className="section-aside">Enter your own agreed rates</span></div>
         <div className="allocation-form">
           <label>Courier partner<input type="text" value={partnerName} onChange={(event) => setPartnerName(event.target.value)} placeholder="e.g. Courier partner name" /></label>
@@ -503,3 +505,4 @@ export default function SettlementDetectivePage() {
     </div>
   )
 }
+
