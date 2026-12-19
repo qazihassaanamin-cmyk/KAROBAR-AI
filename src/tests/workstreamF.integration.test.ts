@@ -13,7 +13,7 @@ import type { SharedBusinessData } from '../types/data'
 const r = (amount: number) => Math.round(amount * 100)
 const timestamp = '2026-12-15T12:00:00.000Z'
 
-function nisaFixture(): SharedBusinessData {
+export function nisaFixture(): SharedBusinessData {
   const data = createDemoBusinessData()
   data.businessProfiles = [{ ...data.businessProfiles[0], id: 'nisa-fixture', name: 'Nisa Apparel & Lifestyle', snapshotDate: '2026-12-15' }]
   const products = [
