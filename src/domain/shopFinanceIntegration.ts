@@ -1,3 +1,4 @@
+import { orderChannel } from '../domain/orderChannels'
 import type { SharedBusinessData } from '../types/data'
 
 export const KAROBAR_SCORE_METHOD_VERSION = '1.0.0'
@@ -114,7 +115,7 @@ export function calculateShopProfitBridge(data: SharedBusinessData, options: { s
     addTo(skuRows, key, item.sku ?? variant?.sku ?? parent?.sku ?? key, lineNetSales, cogs, contribution, actualCost)
     const category = parent?.category || 'Uncategorised'
     addTo(categoryRows, category, category, lineNetSales, cogs, contribution, actualCost)
-    addTo(channelRows, order.channel, order.channel, lineNetSales, cogs, contribution, actualCost)
+    addTo(channelRows, orderChannel(order), orderChannel(order), lineNetSales, cogs, contribution, actualCost)
   }
   const netSalesMinor = Math.max(0, soldSalesMinor - returnsMinor)
   const grossProfitMinor = netSalesMinor - cogsMinor
@@ -174,3 +175,4 @@ export function recurringDates(startDate: string, endDate: string, frequency: st
   }
   return dates
 }
+

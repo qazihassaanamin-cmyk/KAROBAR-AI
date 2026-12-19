@@ -1,3 +1,4 @@
+import { orderChannel } from './orderChannels'
 import { buildReceivablesAging, customerOutstanding, supplierOutstanding } from './khata'
 import { resolveSaleCost } from './historicalCosts'
 import { calculateLineTotal } from './sales'
@@ -408,7 +409,7 @@ function labelForCategory(category: string): string {
 }
 
 function labelForChannel(channel: string): string {
-  return CHANNEL_LABELS[channel] ?? channel.toUpperCase()
+  return channel === 'unassigned' ? 'Not set' : CHANNEL_LABELS[channel] ?? channel.toUpperCase()
 }
 
 export function isCompletedOrder(order: Order): boolean {
@@ -614,7 +615,7 @@ function allocateOrderLines(
 }
 
 function lineMatchesFilter(line: AllocatedLine, filter: ShopAnalyticsFilter): boolean {
-  if (filter.channel && filter.channel !== 'all' && line.order.channel !== filter.channel) return false
+  if (filter.channel && filter.channel !== 'all' && orderChannel(line.order) !== filter.channel) return false
   if (filter.locationId && filter.locationId !== 'all' && line.locationId !== filter.locationId) return false
   if (filter.staffId && filter.staffId !== 'all' && line.staffId !== filter.staffId) return false
   if (filter.category && filter.category !== 'all' && line.category !== filter.category) return false
@@ -849,7 +850,7 @@ export function calculateCustomerRfm(
       || (fullFilter.productId && fullFilter.productId !== 'all')
       || (fullFilter.variantId && fullFilter.variantId !== 'all'),
     )
-    if (fullFilter.channel && fullFilter.channel !== 'all' && order.channel !== fullFilter.channel) continue
+    if (fullFilter.channel && fullFilter.channel !== 'all' && orderChannel(order) !== fullFilter.channel) continue
     if (fullFilter.staffId && fullFilter.staffId !== 'all' && (order.staffId || 'unassigned') !== fullFilter.staffId) continue
     if (hasLineFilter && !matchingLines.length) continue
 
@@ -1367,7 +1368,7 @@ export function calculateProductSegmentation(
     const retDate = ret.createdAt.slice(0, 10)
     if (!inDateRange(retDate, window.startDate, window.endDate)) continue
     const linkedLine = orderLineById.get(ret.originalOrderItemId)
-    if (fullFilter.channel && fullFilter.channel !== 'all' && linkedLine?.order.channel !== fullFilter.channel) continue
+    if (fullFilter.channel && fullFilter.channel !== 'all' && orderChannel(linkedLine?.order) !== fullFilter.channel) continue
     if (fullFilter.staffId && fullFilter.staffId !== 'all' && (ret.staffId || linkedLine?.staffId || 'unassigned') !== fullFilter.staffId) continue
     if (fullFilter.locationId && fullFilter.locationId !== 'all' && (ret.locationId || 'unassigned') !== fullFilter.locationId) continue
     const entityId = resolveEntityId(ret.variantId, linkedLine?.item.productId ?? '')
@@ -1998,7 +1999,7 @@ export function calculateShopAnalytics(
       || (filter.productId && filter.productId !== 'all')
       || (filter.variantId && filter.variantId !== 'all'),
     )
-    if (filter.channel && filter.channel !== 'all' && order.channel !== filter.channel) continue
+    if (filter.channel && filter.channel !== 'all' && orderChannel(order) !== filter.channel) continue
     if (filter.staffId && filter.staffId !== 'all' && (order.staffId || 'unassigned') !== filter.staffId) continue
     if (hasLineFilter && !matchingLines.length) continue
 
@@ -2023,7 +2024,7 @@ export function calculateShopAnalytics(
       totalNetBeforeReturnsMinor += line.netRevenueBeforeReturnsMinor
       if (line.hasCostData) costedNetMinor += line.netRevenueBeforeReturnsMinor
 
-      pushTo(channelMap, order.channel, labelForChannel(order.channel), undefined, order.id, line.item.quantity, line.grossRevenueMinor, lineDisc, line.cogsMinor, line.variableOtherMinor, line.allocatedCourierMinor, missingCost)
+      pushTo(channelMap, orderChannel(order), labelForChannel(orderChannel(order)), undefined, order.id, line.item.quantity, line.grossRevenueMinor, lineDisc, line.cogsMinor, line.variableOtherMinor, line.allocatedCourierMinor, missingCost)
       pushTo(locationMap, line.locationId, locLabel, undefined, order.id, line.item.quantity, line.grossRevenueMinor, lineDisc, line.cogsMinor, line.variableOtherMinor, line.allocatedCourierMinor, missingCost)
       pushTo(staffMap, line.staffId, staffLabel, undefined, order.id, line.item.quantity, line.grossRevenueMinor, lineDisc, line.cogsMinor, line.variableOtherMinor, line.allocatedCourierMinor, missingCost)
       pushTo(categoryMap, line.category, labelForCategory(line.category), undefined, order.id, line.item.quantity, line.grossRevenueMinor, lineDisc, line.cogsMinor, line.variableOtherMinor, line.allocatedCourierMinor, missingCost)
@@ -2035,7 +2036,7 @@ export function calculateShopAnalytics(
   for (const ret of saleReturns) {
     if (!inDateRange(ret.createdAt, window.startDate, window.endDate)) continue
     const linkedLine = orderLineById.get(ret.originalOrderItemId)
-    if (filter.channel && filter.channel !== 'all' && linkedLine?.order.channel !== filter.channel) continue
+    if (filter.channel && filter.channel !== 'all' && orderChannel(linkedLine?.order) !== filter.channel) continue
     if (filter.staffId && filter.staffId !== 'all' && (ret.staffId || linkedLine?.staffId || 'unassigned') !== filter.staffId) continue
     if (filter.locationId && filter.locationId !== 'all' && (ret.locationId || 'unassigned') !== filter.locationId) continue
     if (filter.category && filter.category !== 'all' && linkedLine?.category !== filter.category) continue
@@ -2051,7 +2052,7 @@ export function calculateShopAnalytics(
     const locLabel = locId === 'unassigned' ? 'Unassigned location' : (locationsById.get(locId)?.name ?? locId)
     const staffId = ret.staffId || linkedLine?.staffId || 'unassigned'
     const staffLabel = staffId === 'unassigned' ? 'Unassigned staff' : staffId
-    const channel = linkedLine?.order.channel ?? 'pos'
+    const channel = orderChannel(linkedLine?.order)
     const refundMinor = Math.max(0, ret.refundAmountMinor)
     const retCogs = ret.inspectionResult === 'sellable'
       ? (linkedLine?.unitPurchaseCostMinor ?? variant?.purchaseCostMinor ?? product?.purchaseCostMinor ?? 0) * ret.quantity
@@ -2120,7 +2121,7 @@ export function calculateShopAnalytics(
   const sellThroughDenom = netUnitsSold + products.totals.sellableUnits
   const sellThroughPercent = sellThroughDenom > 0 ? round1((netUnitsSold / sellThroughDenom) * 100) : null
 
-  const channelKeys = Array.from(new Set(data.orders.map((order) => order.channel))).sort()
+  const channelKeys = Array.from(new Set(data.orders.map((order) => orderChannel(order)))).sort()
   const locationKeys = Array.from(
     new Set([
       ...(data.locations ?? []).map((loc) => loc.id),

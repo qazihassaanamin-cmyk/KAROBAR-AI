@@ -1,8 +1,9 @@
+import { orderChannel } from './orderChannels'
 import { calculateCommandCentreSummary, type CommandCentreSummary } from './commandCentre'
 import { buildPayablesAging, buildReceivablesAging, type AgingReport } from './khata'
 import { resolveSaleCost } from './historicalCosts'
 import { calculateLineTotal } from './sales'
-import type { Order, OrderItem, Product, SharedBusinessData } from '../types/data'
+import type { OrderItem, Product, SharedBusinessData } from '../types/data'
 
 export type DateRangePreset = 'today' | 'yesterday' | '7d' | '30d' | 'mtd' | 'prev_month' | 'all' | 'custom'
 
@@ -188,13 +189,8 @@ function diffDaysInclusive(startDate: string, endDate: string): number {
   return Math.max(1, Math.floor((end.getTime() - start.getTime()) / 86_400_000) + 1)
 }
 
-function orderChannel(order: Order): string {
-  const maybeChannel = (order as Order & { channel?: string }).channel
-  return maybeChannel || order.paymentMethod || 'cod'
-}
-
 function labelForChannel(channel: string): string {
-  return CHANNEL_LABELS[channel] ?? channel.toUpperCase()
+  return channel === 'unassigned' ? 'Not set' : CHANNEL_LABELS[channel] ?? channel.toUpperCase()
 }
 
 function categoryForProduct(product: Product | undefined): string {

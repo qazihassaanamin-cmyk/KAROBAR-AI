@@ -85,6 +85,8 @@ export function channelLabel(channel: OrderPaymentMethod | string): string {
     marketplace: 'Marketplace',
     cod: 'COD',
     wholesale: 'Wholesale',
+    unassigned: 'Not set',
   }
   return labels[channel] ?? channel
 }
+

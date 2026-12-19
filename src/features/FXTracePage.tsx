@@ -1,3 +1,4 @@
+import { orderChannel } from '../domain/orderChannels'
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, ArrowDownToLine, ArrowUpRight, CircleHelp, FileText, Plus, Save, Trash2, X } from 'lucide-react'
 import { calculateFxPayout, calculateFxBreakdown, FX_CURRENCIES } from '../domain/fxtrace'
@@ -411,7 +412,7 @@ export default function FXTracePage() {
             <header className="sales-section-header"><div><span className="section-kicker">{form.id ? 'EDIT SHARED RECORD' : 'NEW SHARED RECORD'}</span><h2 id="fx-editor-title">{form.id ? 'Review foreign payment details' : 'Record a foreign invoice'}</h2></div><button className="secondary-button" type="button" onClick={cancel}><X size={13} /> Cancel</button></header>
             <div className="fx-form-grid">
               <label>Foreign invoice number<input required value={form.invoiceNumber} onChange={(event) => updateForm({ invoiceNumber: event.target.value })} /></label>
-              <label>Linked shop order <span className="fx-optional">(optional)</span><select value={form.exportOrderId} onChange={(event) => updateForm({ exportOrderId: event.target.value })}><option value="">Not linked</option>{data.orders.map((order) => <option key={order.id} value={order.id}>{order.id} · {order.channel}</option>)}</select></label>
+              <label>Linked shop order <span className="fx-optional">(optional)</span><select value={form.exportOrderId} onChange={(event) => updateForm({ exportOrderId: event.target.value })}><option value="">Not linked</option>{data.orders.map((order) => <option key={order.id} value={order.id}>{order.id} · {orderChannel(order)}</option>)}</select></label>
               <label>Invoice date<input required type="date" value={form.invoiceDate} onChange={(event) => updateForm({ invoiceDate: event.target.value })} /></label>
               <label>Foreign client <span className="fx-optional">(optional)</span><input value={form.clientName} onChange={(event) => updateForm({ clientName: event.target.value })} /></label>
               <label>Invoice currency<select value={form.invoiceCurrency} onChange={(event) => updateForm({ invoiceCurrency: event.target.value })}>{FX_CURRENCIES.map((currency) => <option value={currency} key={currency}>{currency}</option>)}</select></label>

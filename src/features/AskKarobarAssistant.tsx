@@ -14,6 +14,8 @@ const starters: Record<string, string[]> = {
   '/purchases': ['Which variants are below reorder level?', 'Help draft a purchase order', 'Summarize supplier payables'],
   '/pos': ['Explain today’s POS activity', 'Which products sell best?', 'Draft a customer reminder'],
   '/sales-inventory': ['Summarize recent sales', 'Show top products', 'Which items need reordering?'],
+  '/marketing': ['How can I bring customers back?', 'Write a friendly customer message', 'How can I grow repeat sales?'],
+  '/reconciliation': ['How do I check a bank payment?', 'Explain payment reconciliation simply', 'What records should I check?'],
   '/analytics': ['Summarize customer segments', 'Who is at risk of becoming inactive?', 'Draft a customer reminder'],
   '/settlements': ['What settlement issues need review?', 'Explain courier fee variances', 'Show source records for open issues'],
   '/cash-flow': ['Summarize the 90-day forecast', 'What could cause a cash shortfall?', 'Prepare a cash-flow scenario draft'],
@@ -87,7 +89,11 @@ export default function AskKarobarAssistant() {
   const prompts = useMemo(() => chatScope === 'general' ? ['How can I grow a retail business?', 'Write a product description', 'Explain a concept simply'] : starters[path] ?? starters['/'], [path, chatScope])
 
   useEffect(() => {
-    const openAssistant = () => setOpen(true)
+    const openAssistant = (event: Event) => {
+      setOpen(true)
+      const question = (event as CustomEvent<{ question?: string }>).detail?.question
+      if (question) { setInput(question); setDraftMode(false) }
+    }
     window.addEventListener('karobar:open-assistant', openAssistant)
     let active = true
     void getCopilotHealth().then((health) => {
@@ -162,7 +168,7 @@ export default function AskKarobarAssistant() {
     <button className="ask-karobar-launcher" type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}><Bot size={17} /> Ask KAROBAR <ChevronDown size={14} /></button>
     {open && <section className="ask-karobar-panel" role="dialog" aria-label="Ask KAROBAR assistant">
       <header className="ask-karobar-header"><div><span className="section-kicker"><Sparkles size={13} /> OPTIONAL ASSISTANT</span><h2>Ask KAROBAR</h2><p>{healthMessage || 'Checking optional AI connection…'}</p><p className="ask-karobar-context" role="status">{contextMessage}</p></div><button type="button" aria-label="Close assistant" onClick={() => setOpen(false)}><X size={18} /></button></header>
-      <div className="ask-karobar-prompts">{prompts.map((prompt) => <button key={prompt} type="button" disabled={busy} onClick={() => { setDraftMode(chatScope !== 'general' && /draft|prepare/i.test(prompt)); setInput(prompt.replace(/^prepare a |^help draft /i, '')); }}>{prompt}</button>)}</div>
+      <div className="ask-karobar-prompts">{prompts.map((prompt) => <button key={prompt} type="button" disabled={busy} onClick={() => { const draft = chatScope !== 'general' && /draft|prepare/i.test(prompt); setDraftMode(draft); if (draft) setDraftType(/purchase order/i.test(prompt) ? 'purchase_order' : /customer reminder/i.test(prompt) ? 'customer_reminder' : /cash.flow/i.test(prompt) ? 'cash_flow_scenario' : /report definition/i.test(prompt) ? 'report_definition' : 'product_setup'); setInput(prompt.replace(/^prepare a |^help draft /i, '')); }}>{prompt}</button>)}</div>
       <div className="ask-karobar-mode"><label>Chat mode <select aria-label="Chat mode" disabled={busy} value={chatScope} onChange={(event) => { setChatScope(event.target.value as 'auto' | 'general'); setMessages([]); setSources([]); setError(''); setDraftMode(false); setDraftPreview(null); setContextMessage(event.target.value === 'general' ? 'General chat · no workspace facts sent' : 'Workspace context is used for relevant questions.'); }}><option value="auto">Auto / workspace</option><option value="general">General chat</option></select></label><label><input type="checkbox" checked={draftMode} disabled={chatScope === 'general' || busy} onChange={(event) => { setDraftMode(event.target.checked); setDraftPreview(null) }} /> Prepare a structured draft</label>{draftMode && <select aria-label="Draft type" value={draftType} onChange={(event) => setDraftType(event.target.value as CopilotDraftType)}>{draftOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>}</div>
       <div className="ask-karobar-thread" aria-live="polite">{messages.map((message, index) => <article className={`ask-karobar-message ${message.role}`} key={`${index}-${message.role}`}><strong>{message.role === 'user' ? 'You' : 'KAROBAR IQ · AI-generated'}</strong><p>{message.content}</p></article>)}{busy && <p className="section-aside">Working… your workspace data is not being changed.</p>}{error && <p className="ask-karobar-error" role="alert">{error}</p>}{savedNotice && <p className="ask-karobar-success" role="status"><Check size={14} />{savedNotice}</p>}{draftPreview && <article className="ask-karobar-draft"><h3>Draft preview · {draftPreview.kind.replaceAll('_', ' ')}</h3><strong>{draftPreview.title}</strong><pre>{JSON.stringify(draftPreview.payload, null, 2)}</pre><p>Review before approval. Saving stores an auditable proposal only; it does not execute this draft.</p><button className="button-primary" type="button" onClick={() => void approveDraft()}>Approve &amp; save draft</button></article>}{sources.length > 0 && <nav className="ask-karobar-sources" aria-label="Business sources">{sources.map((source) => <Link key={source.path} to={source.path}>{source.label} ↗</Link>)}</nav>}</div>
       <form className="ask-karobar-input" onSubmit={(event) => { event.preventDefault(); void (draftMode ? prepareDraft(input) : ask(input)) }}><textarea value={input} onChange={(event) => setInput(event.target.value)} placeholder={draftMode ? 'Describe the draft to prepare…' : 'Ask a general question or about your workspace…'} maxLength={600} rows={2} /><button type="submit" disabled={busy || !input.trim()} aria-label={draftMode ? 'Prepare draft' : 'Send question'}>{draftMode ? <Sparkles size={16} /> : <Send size={16} />}</button></form>

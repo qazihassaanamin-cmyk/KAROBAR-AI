@@ -1,3 +1,4 @@
+import SalesDonut from './SalesDonut'
 import { useMemo, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import {
@@ -74,23 +75,23 @@ function SalesProfitTrendChart({
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null)
   const [showTable, setShowTable] = useState(false)
 
-  const hasActivity = points.some((point) => point.netSalesMinor > 0 || point.grossProfitMinor !== 0)
+  const hasActivity = points.some((point) => point.netSalesMinor !== 0 || point.grossProfitMinor !== 0)
   if (!points.length || !hasActivity) {
     return (
       <p className="command-empty-copy">
-        No non-cancelled orders fall inside this date and filter selection. Adjust the date range or record an order in Sales &amp; Inventory.
+        No sales for these dates. Choose another date range or add a sale.
       </p>
     )
   }
 
   const width = 680
   const height = 220
-  const pad = { top: 18, right: 16, bottom: 30, left: 16 }
+  const pad = { top: 18, right: 16, bottom: 30, left: 82 }
   const maxVal = Math.max(
     1,
     ...points.map((point) => Math.max(point.netSalesMinor, point.grossProfitMinor)),
   )
-  const minVal = Math.min(0, ...points.map((point) => point.grossProfitMinor))
+  const minVal = Math.min(0, ...points.map((point) => Math.min(point.grossProfitMinor, point.netSalesMinor)))
   const range = Math.max(maxVal - minVal, 1)
   const innerWidth = width - pad.left - pad.right
   const innerHeight = height - pad.top - pad.bottom
@@ -127,17 +128,21 @@ function SalesProfitTrendChart({
           role="img"
           aria-label="Daily net sales and gross profit trend"
         >
+          {[0, 1, 2, 3, 4].map(i => {
+            const value = minVal + range * i / 4
+            return <g key={i}><line x1={pad.left} x2={width - pad.right} y1={yPos(value)} y2={yPos(value)} stroke="#e2e8f0" strokeDasharray="3 4"/><text x={pad.left - 8} y={yPos(value) + 4} textAnchor="end" className="cash-chart-label">{money(value)}</text></g>
+          })}
           <line x1={pad.left} x2={width - pad.right} y1={zeroY} y2={zeroY} className="cash-chart-zero" />
-          <path d={salesPath} fill="none" stroke="#14533c" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-          <path d={profitPath} fill="none" stroke="#5b8a72" strokeWidth="2.2" strokeDasharray="5 4" strokeLinecap="round" strokeLinejoin="round" />
+          <path d={salesPath} fill="none" stroke="#2563eb" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+          <path d={profitPath} fill="none" stroke="#0d9488" strokeWidth="2.2" strokeDasharray="5 4" strokeLinecap="round" strokeLinejoin="round" />
           {points.map((point, index) => (
             <g key={point.date}>
               <circle
                 cx={xPos(index)}
                 cy={yPos(point.netSalesMinor)}
                 r={index === activeIndex ? 5 : 3}
-                fill={index === activeIndex ? '#14533c' : '#ffffff'}
-                stroke="#14533c"
+                fill={index === activeIndex ? '#2563eb' : '#ffffff'}
+                stroke="#2563eb"
                 strokeWidth="2"
                 style={{ cursor: 'pointer' }}
                 onMouseEnter={() => setSelectedIndex(index)}
@@ -161,7 +166,7 @@ function SalesProfitTrendChart({
 
       <div className="chart-legend">
         <span><i />Net sales</span>
-        <span><i className="legend-base" />Gross profit</span>
+        <span><i className="legend-base" style={{ background: "#0d9488" }} />Gross profit</span>
         <button
           type="button"
           className="text-button"
@@ -448,9 +453,9 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
           <div className="overview-panel-header">
             <div>
               <span className="section-kicker">DAILY PERFORMANCE</span>
-              <h3 id="trend-chart-title">Sales &amp; gross profit trend</h3>
+              <h3 id="trend-chart-title">Sales and profit by day</h3>
             </div>
-            <span className="overview-panel-sub">{kpis.profitBasisLabel}</span>
+            
           </div>
           <SalesProfitTrendChart points={overview.trend} />
         </section>
@@ -466,24 +471,8 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
               <button type="button" className={mixMode === 'category' ? 'pill-tab active' : 'pill-tab'} aria-pressed={mixMode === 'category'} onClick={() => setMixMode('category')}>Category</button>
             </div>
           </div>
-          {(mixMode === 'channel' ? overview.channels : overview.categories).length ? (
-            <div className="channel-bar-list">
-              {(mixMode === 'channel' ? overview.channels : overview.categories).map((entry) => (
-                <div className="channel-bar-row" key={`${mixMode}-${entry.label}`}>
-                  <div className="channel-bar-top">
-                    <span>{entry.label}</span>
-                    <strong>{money(entry.netSalesMinor)} ({entry.sharePercent.toFixed(1)}%)</strong>
-                  </div>
-                  <div className="channel-bar-track">
-                    <div className="channel-bar-fill" style={{ width: `${Math.min(100, Math.max(0, entry.sharePercent))}%` }} />
-                  </div>
-                  <span className="channel-bar-meta">{entry.orderCount} order(s) · {entry.unitsSold} unit(s)</span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="command-empty-copy">No {mixMode === 'channel' ? 'channel' : 'category'} sales in the selected period.</p>
-          )}
+          <SalesDonut rows={mixMode === 'channel' ? overview.channels : overview.categories} format={money} />
+
         </section>
       </div>
 
