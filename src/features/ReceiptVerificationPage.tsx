@@ -59,6 +59,7 @@ function numberOrUndefined(value: string): number | undefined {
 export default function ReceiptVerificationPage() {
   const [data, setData] = useState<SharedBusinessData | null>(null)
   const [status, setStatus] = useState('')
+  const [queueFilter, setQueueFilter] = useState<SourceDocument['status'] | 'all'>('all')
   const [selectedId, setSelectedId] = useState('')
   const [previewUrl, setPreviewUrl] = useState('')
   const [previewError, setPreviewError] = useState('')
@@ -156,7 +157,7 @@ export default function ReceiptVerificationPage() {
       <div className="page-heading">
         <div>
           <div className="eyebrow"><span className="eyebrow-line" />SOURCE-DOCUMENT VERIFICATION</div>
-          <h1>Receipt and document verification</h1>
+          <h1>Document Verification</h1>
           <p className="page-description">Attach receipts, supplier bills, purchases and payment confirmations to your records. The original file is stored unchanged. Extraction only suggests values — a document is never verified automatically.</p>
         </div>
         <span className="preview-badge"><span />Local storage</span>
@@ -171,7 +172,7 @@ export default function ReceiptVerificationPage() {
 
       {status && <div className="data-status sales-status" role="status"><span>{status}</span></div>}
 
-      <section className="import-section">
+      <div className="document-workspace"><section className="import-section">
         <div className="sales-section-header"><div><span className="section-kicker">ATTACH A DOCUMENT</span><h2>Upload a receipt or source document</h2></div><span className="section-aside">JPG, JPEG, PNG, WebP, PDF · 10 MB maximum</span></div>
         <div className="allocation-form">
           <label>Document type<select value={uploadKind} onChange={(event) => setUploadKind(event.target.value as DocumentLinkKind)}>{(Object.keys(kindLabels) as DocumentLinkKind[]).map((kind) => <option key={kind} value={kind}>{kindLabels[kind]}</option>)}</select></label>
@@ -190,9 +191,10 @@ export default function ReceiptVerificationPage() {
 
       <section className="settlement-panel">
         <div className="sales-section-header"><div><span className="section-kicker">DOCUMENTS</span><h2>Verification queue</h2></div></div>
-        {documents.length ? (
+        <div className="sales-tabs" aria-label="Document status filter">{(['all', 'needs_review', 'verified', 'flagged'] as const).map((filter) => <button type="button" key={filter} className={`sales-tab${queueFilter === filter ? ' active' : ''}`} aria-pressed={queueFilter === filter} onClick={() => setQueueFilter(filter)}>{filter === 'all' ? 'All' : statusLabels[filter]}</button>)}</div>
+        {documents.some((doc) => queueFilter === "all" || doc.status === queueFilter) ? (
           <div className="responsive-table"><table><thead><tr><th>Document</th><th>Type</th><th>Status</th><th>Total</th><th>Linked</th><th></th></tr></thead><tbody>
-            {documents.map((doc) => (
+            {documents.filter((doc) => queueFilter === "all" || doc.status === queueFilter).map((doc) => (
               <tr key={doc.id}>
                 <td><strong>{doc.name}</strong><br /><small>{doc.fileName}</small></td>
                 <td>{kindLabels[doc.kind]}</td>
@@ -203,9 +205,10 @@ export default function ReceiptVerificationPage() {
               </tr>
             ))}
           </tbody></table></div>
-        ) : <p className="empty-copy">No documents yet. Upload a receipt, supplier bill, purchase invoice or payment confirmation to begin verification.</p>}
+        ) : <p className="empty-copy">No documents match this view. Choose All or upload a document to begin verification.</p>}
       </section>
 
+      </div>
       {selected && (
         <section className="settlement-panel">
           <div className="sales-section-header">
@@ -286,3 +289,4 @@ export default function ReceiptVerificationPage() {
     </div>
   )
 }
+
