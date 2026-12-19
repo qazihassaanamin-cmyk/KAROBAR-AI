@@ -183,7 +183,7 @@ export default function POSPage() {
   }, [])
 
   const openDrawer = useCallback(async () => {
-    const amount = Number(cashDrawerAmount)
+    const amount = rupeesToMinor(Number(cashDrawerAmount))
     if (!Number.isInteger(amount) || amount < 0) {
       setStatus('Enter a valid opening cash amount.'); setStatusKind('error')
       return
@@ -203,7 +203,7 @@ export default function POSPage() {
       setStatus('No open cash drawer session.'); setStatusKind('error')
       return
     }
-    const amount = Number(closingAmount)
+    const amount = rupeesToMinor(Number(closingAmount))
     if (!Number.isInteger(amount) || amount < 0) {
       setStatus('Enter a valid closing cash amount.'); setStatusKind('error')
       return
@@ -298,7 +298,7 @@ export default function POSPage() {
               <div className="drawer-open"><CheckCircle2 size={13} strokeWidth={1.8} /><span>Drawer open · {cashDrawer.openingCashMinor !== undefined ? `PKR ${minorToRupees(cashDrawer.openingCashMinor)}` : ''}</span></div>
             ) : (
               <div className="drawer-open-controls">
-                <label>Opening cash (PKR minor units)<input aria-label="Opening cash amount in minor units" type="number" min="0" step="1" value={cashDrawerAmount} onChange={(event) => setCashDrawerAmount(event.target.value)} placeholder="0" /></label>
+                <label>Opening cash (PKR)<input aria-label="Opening cash amount in PKR" type="number" min="0" step="0.01" value={cashDrawerAmount} onChange={(event) => setCashDrawerAmount(event.target.value)} placeholder="0" /></label>
                 <button className="drawer-closed" type="button" onClick={openDrawer}>
                   <Wallet size={13} strokeWidth={1.8} />Open cash drawer
                 </button>
@@ -311,97 +311,7 @@ export default function POSPage() {
       {status && <div className={`data-status pos-status ${statusKind}`} role="status"><span>{statusKind === 'success' ? <CheckCircle2 size={13} /> : statusKind === 'error' ? <AlertCircle size={13} /> : <Clock size={13} />}</span><span>{status}</span><button type="button" aria-label="Dismiss message" onClick={() => { setStatus(''); setStatusKind('info') }}><X size={12} /></button></div>}
 
       <div className="pos-body">
-        <aside className="pos-search-panel">
-          <div className="pos-panel-header">
-            <Search size={15} /><span>Scan or search products</span>
-          </div>
-          <div className="search-input-wrap">
-            <input
-              ref={searchInputRef}
-              className="search-input"
-              type="text"
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="Name, SKU or barcode…"
-              autoFocus
-              disabled={searching}
-            />
-            {searching && <span className="search-busy">Searching…</span>}
-          </div>
-
-          <div className="category-shortcuts">
-            <span className="shortcut-label">Categories · quick add</span>
-            <div className="shortcut-grid category-filter-grid">
-              <button type="button" className={!categoryFilter ? 'category-filter active' : 'category-filter'} onClick={() => setCategoryFilter('')}>All</button>
-              {categories.map((category) => <button type="button" key={category} className={categoryFilter === category ? 'category-filter active' : 'category-filter'} onClick={() => setCategoryFilter(category)}>{category}</button>)}
-            </div>
-            <div className="shortcut-grid">
-              {shortcutProducts.map((product) => {
-                const variants = (data.productVariants ?? []).filter((variant) => variant.productId === product.id)
-                const variant = variants.length === 1 ? variants[0] : undefined
-                const available = variant ? Math.max(0, (data.stockBalances ?? []).filter((b) => b.variantId === variant.id).reduce((sum, b) => sum + b.onHand - b.reserved, 0)) : Math.max(0, product.physicalStock - product.reservedStock)
-                return (
-                  <button
-                    key={product.id}
-                    type="button"
-                    className={`shortcut-button ${available <= 0 ? 'shortcut-out' : ''}`}
-                    disabled={available <= 0}
-                    onClick={() => available > 0 && addToCart({
-                      id: product.id,
-                      name: product.name,
-                      sku: variant?.sku ?? product.sku,
-                      barcode: variant?.barcode,
-                      variantId: variant?.id,
-                      variantDisplayName: variant?.displayName,
-                      attributes: variant?.attributes ? Object.fromEntries(Object.entries(variant.attributes).filter(([, value]) => Boolean(value))) : {},
-                      sellingPriceMinor: variant?.sellingPriceMinor ?? product.sellingPriceMinor,
-                      availableOnHand: available,
-                      locationId: undefined,
-                    })}
-                  >
-                    <span className="shortcut-sku">{variant?.sku ?? product.sku}</span>
-                    <span className="shortcut-name">{variant?.displayName ?? product.name}</span>
-                    <span className="shortcut-price">PKR {minorToRupees(variant?.sellingPriceMinor ?? product.sellingPriceMinor)}</span>
-                    <span className={`shortcut-stock ${available <= 0 ? 'stock-zero' : ''}`}>{available}</span>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-
-          {searchResults.length > 0 && (
-            <div className="search-results">
-              <span className="results-label">Results</span>
-              <div className="results-list">
-                {searchResults.map((result) => (
-                  <button
-                    key={`${result.id}|${result.variantId ?? ''}`}
-                    type="button"
-                    className={`result-row ${result.availableOnHand <= 0 ? 'result-out' : ''}`}
-                    disabled={result.availableOnHand <= 0}
-                    onClick={() => result.availableOnHand > 0 && addToCart(result)}
-                  >
-                    <div className="result-info">
-                      <div className="result-name">{result.name}</div>
-                      <div className="result-sku">{result.sku}{result.variantDisplayName ? ` · ${result.variantDisplayName}` : ''}</div>
-                      {result.barcode && <div className="result-barcode">{result.barcode}</div>}
-                    </div>
-                    <div className="result-meta">
-                      <span className="result-price">PKR {minorToRupees(result.sellingPriceMinor)}</span>
-                      <span className={`result-stock ${result.availableOnHand <= 0 ? 'stock-zero' : ''}`}>{result.availableOnHand}</span>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {searchQuery.trim() && searchResults.length === 0 && !searching && (
-            <div className="no-results">No products match "<span>{searchQuery}</span>"</div>
-          )}
-        </aside>
-
-        <main className="pos-cart-panel">
+        <section className="pos-cart-panel" aria-label="Cart and payment">
           <div className="pos-panel-header">
             <ShoppingCart size={15} /><span>Cart ({cart.reduce((sum, item) => sum + item.quantity, 0)})</span>
           </div>
@@ -459,10 +369,9 @@ export default function POSPage() {
           )}
 
           {cart.length > 0 && (
-            <div className="notes-section">
-              <label>Notes</label>
-              <textarea value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Sale notes…" rows={2} />
-            </div>
+            <details className="notes-section"><summary>Sale notes (optional)</summary>
+              <textarea value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Sale notes…" aria-label="Sale notes" rows={2} />
+            </details>
           )}
 
           <div className="tender-panel">
@@ -482,7 +391,13 @@ export default function POSPage() {
                         setEditingTenderIndex(null)
                         return
                       }
-                      setEditingTenderIndex(existing ? tenders.findIndex((t) => t.method === method) : null)
+                      if (existing) {
+                        setEditingTenderIndex(tenders.findIndex((t) => t.method === method))
+                      } else {
+                        const remaining = Math.max(0, orderTotalMinor - totalTendered)
+                        if (remaining <= 0) return
+                        setTenders((current) => [...current, { method, amountMinor: remaining, reference: '' }])
+                      }
                     }}
                   >
                     <span className="tender-icon">
@@ -500,9 +415,9 @@ export default function POSPage() {
             </div>
             {editingTenderIndex !== null && (
               <div className="tender-edit">
-                <input type="number" min="0" step="1" value={tenders[editingTenderIndex]?.amountMinor ?? 0} onChange={(event) => {
+                <input type="number" min="0" step="0.01" aria-label="Tender amount in PKR" value={(tenders[editingTenderIndex]?.amountMinor ?? 0) / 100} onChange={(event) => {
                   const tender = tenders[editingTenderIndex]
-                  if (tender) setTenders(tenders.map((t, i) => i === editingTenderIndex ? { ...t, amountMinor: Number(event.target.value) || 0 } : t))
+                  if (tender) setTenders(tenders.map((t, i) => i === editingTenderIndex ? { ...t, amountMinor: rupeesToMinor(Number(event.target.value) || 0) } : t))
                 }} />
                 <input type="text" value={tenders[editingTenderIndex]?.reference ?? ''} onChange={(event) => {
                   const tender = tenders[editingTenderIndex]
@@ -516,7 +431,7 @@ export default function POSPage() {
                 <button type="button" className="button-outline" onClick={() => setEditingTenderIndex(null)}>Cancel</button>
               </div>
             )}
-            <div className="tender-quick-add">
+            <details className="split-tenders"><summary>Add another / split tender</summary><div className="tender-quick-add">
               {TENDER_METHODS.map((method) => (
                 <button key={method} type="button" className="button-outline" onClick={() => {
                   const remaining = Math.max(0, orderTotalMinor - totalTendered)
@@ -525,7 +440,7 @@ export default function POSPage() {
                   setTenders((current) => [...current, { method, amountMinor: remaining, reference: '' }])
                 }}>+ {tenderMethodLabel(method)}</button>
               ))}
-            </div>
+            </div></details>
             <div className="tender-list">
               {tenders.map((tender, index) => (
                 <div key={index} className="tender-entry">
@@ -553,12 +468,102 @@ export default function POSPage() {
 
           {hasOpenDrawer && (
             <div className="drawer-close-panel">
-              <label>Close cash drawer</label>
-              <input type="number" min="0" step="1" value={closingAmount} onChange={(event) => setClosingAmount(event.target.value)} placeholder="Closing cash count" />
+              <label>Closing cash (PKR)</label>
+              <input type="number" min="0" step="0.01" value={closingAmount} onChange={(event) => setClosingAmount(event.target.value)} placeholder="Closing cash count" />
               <button type="button" className="button-outline" disabled={!closingAmount} onClick={closeDrawer}><Banknote size={13} strokeWidth={1.8} />Close drawer</button>
             </div>
           )}
-        </main>
+        </section>
+
+        <aside className="pos-search-panel">
+          <div className="pos-panel-header">
+            <Search size={15} /><span>Scan or search products</span>
+          </div>
+          <div className="search-input-wrap">
+            <input
+              ref={searchInputRef}
+              className="search-input"
+              type="text"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Name, SKU or barcode…"
+              autoFocus
+              disabled={searching}
+            />
+            {searching && <span className="search-busy">Searching…</span>}
+          </div>
+
+          <div className="category-shortcuts">
+            <span className="shortcut-label">Categories · quick add</span>
+            <div className="shortcut-grid category-filter-grid">
+              <button type="button" className={!categoryFilter ? 'category-filter active' : 'category-filter'} onClick={() => setCategoryFilter('')}>All</button>
+              {categories.map((category) => <button type="button" key={category} className={categoryFilter === category ? 'category-filter active' : 'category-filter'} onClick={() => setCategoryFilter(category)}>{category}</button>)}
+            </div>
+            <div className="shortcut-grid">
+              {shortcutProducts.map((product) => {
+                const variants = (data.productVariants ?? []).filter((variant) => variant.productId === product.id)
+                const variant = variants.length === 1 ? variants[0] : undefined
+                const available = variant ? Math.max(0, (data.stockBalances ?? []).filter((b) => b.variantId === variant.id).reduce((sum, b) => sum + b.onHand - b.reserved, 0)) : Math.max(0, product.physicalStock - product.reservedStock)
+                return (
+                  <button
+                    key={product.id}
+                    type="button"
+                    className={`shortcut-button ${available <= 0 ? 'shortcut-out' : ''}`}
+                    disabled={available <= 0}
+                    onClick={() => available > 0 && addToCart({
+                      id: product.id,
+                      name: product.name,
+                      sku: variant?.sku ?? product.sku,
+                      barcode: variant?.barcode,
+                      variantId: variant?.id,
+                      variantDisplayName: variant?.displayName,
+                      attributes: variant?.attributes ? Object.fromEntries(Object.entries(variant.attributes).filter(([, value]) => Boolean(value))) : {},
+                      sellingPriceMinor: variant?.sellingPriceMinor ?? product.sellingPriceMinor,
+                      availableOnHand: available,
+                      locationId: undefined,
+                    })}
+                  >
+                    <span className="shortcut-sku">{variant?.sku ?? product.sku}</span>
+                    <span className="shortcut-name">{product.name}{variant && variant.displayName !== "Default" ? ` · ${variant.displayName}` : ""}</span>
+                    <span className="shortcut-price">PKR {minorToRupees(variant?.sellingPriceMinor ?? product.sellingPriceMinor)}</span>
+                    <span className={`shortcut-stock ${available <= 0 ? 'stock-zero' : ''}`}>{available}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          {searchResults.length > 0 && (
+            <div className="search-results">
+              <span className="results-label">Results</span>
+              <div className="results-list">
+                {searchResults.map((result) => (
+                  <button
+                    key={`${result.id}|${result.variantId ?? ''}`}
+                    type="button"
+                    className={`result-row ${result.availableOnHand <= 0 ? 'result-out' : ''}`}
+                    disabled={result.availableOnHand <= 0}
+                    onClick={() => result.availableOnHand > 0 && addToCart(result)}
+                  >
+                    <div className="result-info">
+                      <div className="result-name">{result.name}</div>
+                      <div className="result-sku">{result.sku}{result.variantDisplayName ? ` · ${result.variantDisplayName}` : ''}</div>
+                      {result.barcode && <div className="result-barcode">{result.barcode}</div>}
+                    </div>
+                    <div className="result-meta">
+                      <span className="result-price">PKR {minorToRupees(result.sellingPriceMinor)}</span>
+                      <span className={`result-stock ${result.availableOnHand <= 0 ? 'stock-zero' : ''}`}>{result.availableOnHand}</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {searchQuery.trim() && searchResults.length === 0 && !searching && (
+            <div className="no-results">No products match "<span>{searchQuery}</span>"</div>
+          )}
+        </aside>
       </div>
 
       {receiptModal.open && (
@@ -603,3 +608,4 @@ export default function POSPage() {
     </div>
   )
 }
+
