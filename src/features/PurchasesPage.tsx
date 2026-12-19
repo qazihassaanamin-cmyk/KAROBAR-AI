@@ -3,7 +3,7 @@ import { Plus } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { supplierBillOutstanding } from '../domain/khata'
 import { BUSINESS_DATA_UPDATED_EVENT, getAllBusinessData } from '../services/database'
-import { recordSupplierBillPayment, saveSupplierBill } from '../services/khataRepository'
+import { recordSupplierBillPayment, saveSupplierBill, saveSupplier } from '../services/khataRepository'
 import {
   allocateReceiptLandedCost,
   cancelPurchaseOrder,
@@ -32,6 +32,11 @@ export default function PurchasesPage() {
   const [landedReceipt, setLandedReceipt] = useState<GoodsReceipt | null>(null)
   const [returnReceipt, setReturnReceipt] = useState<GoodsReceipt | null>(null)
   const [paymentBillId, setPaymentBillId] = useState('')
+  const [supplierSetup, setSupplierSetup] = useState(false)
+  const [supplierName, setSupplierName] = useState('')
+  const [supplierPhone, setSupplierPhone] = useState('')
+  const [savingSupplier, setSavingSupplier] = useState(false)
+  const [purchaseSetup, setPurchaseSetup] = useState(false)
 
   const refresh = async (): Promise<boolean> => {
     try {
@@ -72,6 +77,23 @@ export default function PurchasesPage() {
   const receiptLines = data.goodsReceiptLines ?? []
   const allocations = data.landedCostAllocations ?? []
   const purchaseReturns = data.purchaseReturns ?? []
+  const readyToOrder = Boolean(data.productVariants?.length && data.locations?.length)
+  const newOrder = (supplierId = '') => {
+    setEditingPo({ id: '', poNumber: '', supplierId, locationId: '', orderDate: today(), status: 'draft', currency: 'PKR', expectedShippingMinor: 0, expectedOtherCostMinor: 0, provenance: 'manual', createdAt: '', updatedAt: '' })
+    setPurchaseSetup(false)
+  }
+  const addSupplier = async () => {
+    if (savingSupplier) return
+    setSavingSupplier(true)
+    try {
+      const supplier = await saveSupplier({ name: supplierName, phone: supplierPhone })
+      if (!await refresh()) return
+      setSupplierName(''); setSupplierPhone(''); setSupplierSetup(false)
+      setStatus('Supplier added.')
+      if (readyToOrder && purchaseSetup) newOrder(supplier.id)
+    } catch (error) { setStatus(error instanceof Error ? error.message : 'Could not add supplier.') }
+    finally { setSavingSupplier(false) }
+  }
   const selectedPaymentBill = data.supplierBills.find((bill) => bill.id === paymentBillId)
 
   return (
@@ -80,24 +102,39 @@ export default function PurchasesPage() {
         <div>
           <div className="eyebrow"><span className="eyebrow-line" />PURCHASING & RECEIVING</div>
           <h1>Purchasing &amp; Receiving</h1>
-          <p className="page-description">A purchase order does not change stock. Confirmed goods receipts do. Supplier bills and payments affect payables only and never add inventory again.</p>
+          <p className="page-description">Order goods, receive stock and pay suppliers.</p>
         </div>
         <span className="preview-badge"><span />Manual records</span>
       </div>
 
       {status && <div className="data-status sales-status" role="status"><span>{status}</span><button type="button" aria-label="Dismiss message" onClick={() => setStatus('')}>×</button></div>}
-      {data.suppliers.length === 0 && <div className="data-status sales-status" role="status">Add a supplier in <NavLink to="/khata">Khata &amp; Aging</NavLink> before creating a purchase order.</div>}
-      {(!data.productVariants?.length || !data.locations?.length) && <div className="data-status sales-status" role="status">Create product variants and a stock location in <NavLink to="/catalogue">Product Catalogue</NavLink> before purchasing.</div>}
+      {purchaseSetup && <section className="overview-panel purchase-setup">
+        <h2>Get ready to buy stock</h2>
+        {!data.suppliers.length && <p>Add a supplier below.</p>}
+        {!readyToOrder && <p>Add a product with a stock location first. <NavLink className="text-button" to="/catalogue">Add products</NavLink></p>}
+      </section>}
+      {supplierSetup && <section className="overview-panel purchase-setup"><h2>Add supplier</h2><form className="onboarding-form" onSubmit={event => { event.preventDefault(); void addSupplier() }}>
+        <label>Supplier name<input value={supplierName} onChange={event => setSupplierName(event.target.value)} required autoFocus/></label>
+        <label>Phone (optional)<input value={supplierPhone} onChange={event => setSupplierPhone(event.target.value)} type="tel"/></label>
+        <button className="button-primary" type="submit" disabled={savingSupplier || !supplierName.trim()}>{savingSupplier ? 'Saving…' : 'Save supplier'}</button>
+        <button className="secondary-button" type="button" onClick={() => setSupplierSetup(false)}>Cancel</button>
+      </form></section>}
 
       <section className="sales-section">
         <div className="sales-section-header">
           <div><span className="section-kicker">PURCHASE ORDERS</span><h2>Supplier orders</h2></div>
-          <button className="button-primary" type="button" onClick={() => setEditingPo(editingPo ? null : ({ id: '', poNumber: '', supplierId: '', locationId: '', orderDate: today(), status: 'draft', currency: 'PKR', expectedShippingMinor: 0, expectedOtherCostMinor: 0, provenance: 'manual', createdAt: '', updatedAt: '' }))} disabled={!data.suppliers.length || !data.productVariants?.length || !data.locations?.length}><Plus size={15} />{editingPo ? 'Close form' : 'New purchase order'}</button>
+          <div className="tutorial-actions"><button className="secondary-button" type="button" onClick={() => setSupplierSetup(value => !value)}><Plus size={15}/>Add supplier</button>
+          <button className="button-primary" type="button" onClick={() => {
+            if (editingPo) { setEditingPo(null); return }
+            if (!data.suppliers.length || !readyToOrder) { setPurchaseSetup(true); if (!data.suppliers.length) setSupplierSetup(true); return }
+            newOrder()
+          }}><Plus size={15}/>{editingPo ? 'Close form' : 'New purchase order'}</button></div>
         </div>
         {editingPo && <PurchaseOrderForm
           key={editingPo.id || 'new'}
           data={data}
           purchaseOrder={editingPo.id ? editingPo : null}
+          initialSupplierId={editingPo.supplierId}
           lines={orderLines.filter((line) => line.purchaseOrderId === editingPo.id)}
           onCancel={() => setEditingPo(null)}
           onSave={(draft) => void run(() => savePurchaseOrder(draft), 'Purchase order saved; stock remains unchanged.').then((saved) => { if (saved) setEditingPo(null) })}
@@ -125,7 +162,7 @@ export default function PurchasesPage() {
             </tr>
           })}</tbody>
         </table></div>
-        {orders.length === 0 && <p className="empty-state">No purchase orders recorded yet. Create an order to begin; it will not increase stock until a receipt is posted.</p>}
+        {orders.length === 0 && <p className="empty-state">No purchase orders yet.</p>}
       </section>
 
       {receivingPo && <section className="sales-section">
@@ -162,7 +199,7 @@ export default function PurchasesPage() {
             </tr>
           })}</tbody>
         </table></div>
-        {receipts.length === 0 && <p className="empty-state">No goods receipts yet. Post a receipt from an open purchase order to increase on-hand stock.</p>}
+        {receipts.length === 0 && <p className="empty-state">No stock received yet.</p>}
       </section>
 
       {landedReceipt && <section className="sales-section">
@@ -189,7 +226,7 @@ export default function PurchasesPage() {
             return <tr key={bill.id}><td><strong>{bill.billNumber}</strong></td><td>{data.suppliers.find((supplier) => supplier.id === bill.supplierId)?.name ?? 'Unknown supplier'}</td><td>{receipts.find((receipt) => receipt.id === bill.goodsReceiptId)?.grnNumber ?? '—'}</td><td>PKR {minorToRupees(bill.amountMinor)}</td><td>PKR {minorToRupees(outstanding)}</td><td><span className="order-status">{bill.status}</span></td><td>{outstanding > 0 && <button className="text-button" type="button" onClick={() => setPaymentBillId(bill.id)}>Record payment</button>}</td></tr>
           })}</tbody>
         </table></div>
-        {data.supplierBills.length === 0 && <p className="empty-state">No supplier bills recorded. A bill may be linked to a receipt, but it does not post stock.</p>}
+        {data.supplierBills.length === 0 && <p className="empty-state">No supplier bills yet.</p>}
       </section>
 
       {selectedPaymentBill && <section className="sales-section">
@@ -205,15 +242,16 @@ export default function PurchasesPage() {
   )
 }
 
-function PurchaseOrderForm({ data, purchaseOrder, lines, onCancel, onSave }: {
+function PurchaseOrderForm({ data, purchaseOrder, initialSupplierId, lines, onCancel, onSave }: {
   data: SharedBusinessData
   purchaseOrder: PurchaseOrder | null
+  initialSupplierId?: string
   lines: NonNullable<SharedBusinessData['purchaseOrderLines']>
   onCancel: () => void
   onSave: (draft: Parameters<typeof savePurchaseOrder>[0]) => void
 }) {
   const [poNumber, setPoNumber] = useState(purchaseOrder?.poNumber ?? '')
-  const [supplierId, setSupplierId] = useState(purchaseOrder?.supplierId ?? data.suppliers[0]?.id ?? '')
+  const [supplierId, setSupplierId] = useState(purchaseOrder?.supplierId || initialSupplierId || data.suppliers[0]?.id || '')
   const [locationId, setLocationId] = useState(purchaseOrder?.locationId ?? data.locations?.find((location) => location.isDefault)?.id ?? data.locations?.[0]?.id ?? '')
   const [orderDate, setOrderDate] = useState(purchaseOrder?.orderDate ?? today())
   const [expectedDate, setExpectedDate] = useState(purchaseOrder?.expectedDate ?? '')

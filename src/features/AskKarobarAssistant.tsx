@@ -15,6 +15,7 @@ const starters: Record<string, string[]> = {
   '/pos': ['Explain today’s POS activity', 'Which products sell best?', 'Draft a customer reminder'],
   '/sales-inventory': ['Summarize recent sales', 'Show top products', 'Which items need reordering?'],
   '/marketing': ['How can I bring customers back?', 'Write a friendly customer message', 'How can I grow repeat sales?'],
+  '/accounting': ['Explain debit and credit simply', 'How do I record an opening balance?', 'How do I read a trial balance?'],
   '/reconciliation': ['How do I check a bank payment?', 'Explain payment reconciliation simply', 'What records should I check?'],
   '/analytics': ['Summarize customer segments', 'Who is at risk of becoming inactive?', 'Draft a customer reminder'],
   '/settlements': ['What settlement issues need review?', 'Explain courier fee variances', 'Show source records for open issues'],

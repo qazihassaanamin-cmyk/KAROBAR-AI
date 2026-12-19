@@ -1,3 +1,4 @@
+import BarcodeScanner from './BarcodeScanner'
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Barcode, FileSpreadsheet, MapPin, PackagePlus, Pencil, Printer, Search, Tag } from 'lucide-react'
@@ -16,7 +17,7 @@ export default function CataloguePage() {
   const [step, setStep] = useState(0)
   const [data, setData] = useState<SharedBusinessData | null>(null)
   const [status, setStatus] = useState('')
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get('q') ?? '')
   const [selectedProductId, setSelectedProductId] = useState('')
   const [selectedVariantId, setSelectedVariantId] = useState('')
   const [showFamilyForm, setShowFamilyForm] = useState(false)
@@ -24,6 +25,7 @@ export default function CataloguePage() {
   const [showVariantForm, setShowVariantForm] = useState(false)
   const [showLocationForm, setShowLocationForm] = useState(false)
   const [bulkUpdates, setBulkUpdates] = useState<BulkVariantUpdate[] | null>(null)
+  const [scannerOpen,setScannerOpen]=useState(false)
   const [barcodeQuery, setBarcodeQuery] = useState('')
 
   const refresh = async (): Promise<boolean> => {
@@ -94,9 +96,9 @@ export default function CataloguePage() {
     labelWindow.document.close()
   }
 
-  const lookupBarcode = async () => {
+  const lookupBarcode = async (code=barcodeQuery) => {
     try {
-      const matches = await import('../services/catalogueRepository').then(({ lookupVariantByBarcode }) => lookupVariantByBarcode(barcodeQuery))
+      const matches = await import('../services/catalogueRepository').then(({ lookupVariantByBarcode }) => lookupVariantByBarcode(code))
       if (matches.length === 0) {
         setStatus('No variant matches that barcode.')
       } else if (matches.length > 1) {
@@ -202,6 +204,8 @@ export default function CataloguePage() {
         <div className="catalogue-toolbar">
           <label className="search-field"><Search size={15} /><input value={barcodeQuery} onChange={(event) => setBarcodeQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void lookupBarcode() } }} placeholder="Scan or enter exact barcode" /></label>
           <button className="secondary-button" type="button" onClick={() => void lookupBarcode()} disabled={!barcodeQuery.trim()}><Barcode size={15} />Find barcode</button>
+          <button className="secondary-button" type="button" onClick={()=>setScannerOpen(true)}>Scan barcode</button>
+          {scannerOpen&&<BarcodeScanner onClose={()=>setScannerOpen(false)} onScan={code=>{setBarcodeQuery(code);void lookupBarcode(code)}}/>}
           <label className="secondary-button catalogue-file-button"><FileSpreadsheet size={15} />Import bulk edits<input className="visually-hidden" type="file" accept=".csv,text/csv" onChange={(event) => { const file = event.target.files?.[0]; if (file) void parseBulkFile(file); event.currentTarget.value = '' }} /></label>
           <button className="secondary-button" type="button" onClick={downloadBulkTemplate}>Download CSV template</button>
           {bulkUpdates && <button className="button-primary" type="button" onClick={() => void run(() => bulkUpdateProductVariants(bulkUpdates), `${bulkUpdates.length} variant(s) updated.`).then((saved) => { if (saved) setBulkUpdates(null) })}>Apply {bulkUpdates.length} updates</button>}

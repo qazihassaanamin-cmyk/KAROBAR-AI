@@ -43,6 +43,7 @@ function parseCsvMatrix(text: string): unknown[][] {
     const first = parsed.errors[0]
     throw new Error(`CSV could not be read safely: ${first.message}`)
   }
+  if(parsed.data.length>25000 || parsed.data.some(row=>row.length>100)) throw new Error('Import up to 25,000 rows and 100 columns at a time.')
   return parsed.data
 }
 
@@ -73,15 +74,24 @@ export async function parseImportFile(file: File): Promise<ParsedImport> {
     cellFormula: true,
     cellHTML: false,
     cellStyles: false,
-    bookVBA: false,
+    bookVBA: true,
   })
 
   if ((workbook as unknown as { vbaraw?: unknown }).vbaraw) throw new Error('This workbook contains VBA/macros. Macro-containing workbooks are not accepted.')
 
   const worksheets: Record<string, ImportRow[]> = {}
   const worksheetMatrices: Record<string, unknown[][]> = {}
+  if(workbook.SheetNames.length>25) throw new Error('Import up to 25 sheets at a time.')
+  let cells=0
   for (const sheetName of workbook.SheetNames) {
     const sheet = workbook.Sheets[sheetName]
+    const reference=sheet['!ref']
+    if(reference){
+      const range=XLSX.utils.decode_range(reference)
+      const rows=range.e.r-range.s.r+1, columns=range.e.c-range.s.c+1
+      cells+=rows*columns
+      if(rows>25000 || columns>100 || cells>1000000) throw new Error('Workbook is too large. Split it into smaller files.')
+    }
     let formulaFound = false
     Object.values(sheet).forEach((cell) => {
       if (cell && typeof cell === 'object' && 'f' in cell) formulaFound = true
@@ -187,3 +197,4 @@ export function downloadStandardImportTemplate(type: ImportTemplateType): void {
   link.remove()
   URL.revokeObjectURL(url)
 }
+

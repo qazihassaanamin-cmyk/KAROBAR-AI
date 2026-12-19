@@ -35,8 +35,8 @@ type Tab = 'customers' | 'suppliers' | 'aging' | 'recurring'
 export default function KhataPage() {
   const [data, setData] = useState<SharedBusinessData | null>(null)
   const [status, setStatus] = useState('')
-  const [tab, setTab] = useState<Tab>('customers')
-  const [accountSearch, setAccountSearch] = useState('')
+  const [tab, setTab] = useState<Tab>(()=>new URLSearchParams(window.location.search).get('tab')==='suppliers'?'suppliers':'customers')
+  const [accountSearch, setAccountSearch] = useState(()=>new URLSearchParams(window.location.search).get('q')??'')
   const [agingAsOfDate, setAgingAsOfDate] = useState('')
   const [agingCustomerId, setAgingCustomerId] = useState('')
   const [agingSupplierId, setAgingSupplierId] = useState('')

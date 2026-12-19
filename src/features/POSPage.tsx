@@ -1,3 +1,4 @@
+import BarcodeScanner from './BarcodeScanner'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Banknote, CreditCard, Search, ShoppingCart, Wallet, X, CheckCircle2, AlertCircle, Smartphone, Building2, Clock, RefreshCcw, Printer } from 'lucide-react'
 import { getAllBusinessData } from '../services/database'
@@ -33,6 +34,7 @@ export default function POSPage() {
     availableOnHand: number
     locationId?: string
   }>>([])
+  const [scannerOpen,setScannerOpen]=useState(false)
   const [searching, setSearching] = useState(false)
   const [categoryFilter, setCategoryFilter] = useState('')
   const [posting, setPosting] = useState(false)
@@ -152,6 +154,14 @@ export default function POSPage() {
     if (searchInputRef.current) searchInputRef.current.focus()
   }, [])
 
+  const handleBarcode = async (code:string) => {
+    setSearchQuery(code)
+    try {
+      const matches=(await searchProducts(code)).filter(row=>row.barcode===code||row.sku===code)
+      if(matches.length===1)addToCart(matches[0])
+      else {setStatus(matches.length?'More than one item matches. Choose an item.':'No exact barcode found.');setStatusKind('error')}
+    } catch {setStatus('Barcode search failed.');setStatusKind('error')}
+  }
   const updateQuantity = useCallback((index: number, quantity: number) => {
     if (!Number.isInteger(quantity) || quantity < 1) {
       setStatus('Quantity must be a whole number of 1 or more.'); setStatusKind('error')
@@ -504,6 +514,8 @@ export default function POSPage() {
             {searching && <span className="search-busy">Searching…</span>}
           </div>
 
+          <button className="secondary-button" type="button" onClick={()=>setScannerOpen(true)}>Scan barcode</button>
+          {scannerOpen&&<BarcodeScanner onClose={()=>setScannerOpen(false)} onScan={code=>void handleBarcode(code)}/>}
           <div className="category-shortcuts">
             <span className="shortcut-label">Categories · quick add</span>
             <div className="shortcut-grid category-filter-grid">
@@ -559,7 +571,7 @@ export default function POSPage() {
                     <div className="result-info">
                       <div className="result-name">{result.name}</div>
                       <div className="result-sku">{result.sku}{result.variantDisplayName ? ` · ${result.variantDisplayName}` : ''}</div>
-                      {result.barcode && <div className="result-barcode">{result.barcode}</div>}
+                      {result.barcode && result.barcode!==result.sku && <div className="result-barcode">{result.barcode}</div>}
                     </div>
                     <div className="result-meta">
                       <span className="result-price">PKR {minorToRupees(result.sellingPriceMinor)}</span>

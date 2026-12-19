@@ -1,0 +1,25 @@
+const {chromium}=require('playwright')
+const assert=require('node:assert/strict')
+const XLSX=require('xlsx')
+;(async()=>{
+ const b=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']})
+ const p=await b.newPage({viewport:{width:1440,height:900},acceptDownloads:true});const errors=[];p.on('pageerror',e=>errors.push(e.message))
+ const base=process.env.UI_BASE_URL||'http://127.0.0.1:4173'
+ await p.goto(base);await p.getByRole('button',{name:/Learn with a demo/}).click();await p.getByRole('button',{name:'Close tutorial'}).click()
+ await p.goto(base+'/pos');await p.getByRole('button',{name:'Scan barcode',exact:true}).click();await p.getByRole('region',{name:'Barcode scanner'}).getByLabel('Barcode',{exact:true}).fill('DEMO-KHUSSA');await p.getByRole('button',{name:'Find item',exact:true}).click();await p.getByText('DEMO-KHUSSA added to cart.').waitFor();await p.getByRole('button',{name:'Clear',exact:true}).click()
+ await p.goto(base+'/catalogue');await p.getByRole('button',{name:'Scan barcode',exact:true}).click();await p.getByRole('region',{name:'Barcode scanner'}).getByLabel('Barcode',{exact:true}).fill('DEMO-ATTAR');await p.getByRole('button',{name:'Find item',exact:true}).click();await p.getByText(/Found DEMO-ATTAR/).waitFor()
+ await p.goto(base+'/settlements')
+ for(const kind of ['courier','bank']){
+  const [download]=await Promise.all([p.waitForEvent('download'),p.getByRole('button',{name:'Practice '+kind+' Excel'}).click()])
+  const file='/tmp/karobar-practice-'+kind+'.xlsx';await download.saveAs(file)
+  const book=XLSX.readFile(file);assert.equal(XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]]).length,4)
+  if(kind==='bank')await p.getByRole('button',{name:'Bank transactions',exact:true}).click()
+  await p.locator('input[type=file]').setInputFiles(file)
+  await p.getByText('Accepted 4',{exact:true}).waitFor();await p.getByRole('button',{name:'Confirm import'}).click()
+  await p.getByRole('button',{name:'Confirm import'}).waitFor({state:'hidden'})
+ }
+ await p.getByRole('button',{name:/Match transactions/}).click();await p.getByRole('button',{name:/Run automatic matching/}).click()
+ assert.equal(errors.length,0)
+ console.log('Barcode manual fallback in POS and catalogue, two real Excel downloads, four courier and four bank imports, automatic matching passed.')
+ await b.close()
+})().catch(e=>{console.error(e);process.exit(1)})

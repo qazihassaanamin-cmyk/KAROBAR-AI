@@ -1,4 +1,4 @@
-import { getAllBusinessData, replaceAllBusinessData } from './database'
+import { getAllBusinessData, mutateBusinessDataAtomically } from './database'
 import type {
   DocumentAuditAction,
   DocumentBlob,
@@ -21,11 +21,8 @@ import {
 const createId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`
 const now = () => new Date().toISOString()
 
-async function mutate(mutator: (data: SharedBusinessData) => void | Promise<void>): Promise<SharedBusinessData> {
-  const data = await getAllBusinessData()
-  await mutator(data)
-  await replaceAllBusinessData(data)
-  return data
+async function mutate(mutator: (data: SharedBusinessData) => void): Promise<SharedBusinessData> {
+  return mutateBusinessDataAtomically(data=>{mutator(data);return data})
 }
 
 async function sha256Hex(buffer: ArrayBuffer): Promise<string> {
@@ -378,3 +375,4 @@ export function documentAuditHistory(document: SourceDocument): SourceDocument['
 }
 
 export type { DocumentAuditAction }
+

@@ -1,4 +1,4 @@
-import { getAllBusinessData, replaceAllBusinessData } from './database'
+import { mutateBusinessDataAtomically } from './database'
 import type {
   BankAllocation,
   CourierPartner,
@@ -13,11 +13,7 @@ const createId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`
 const now = () => new Date().toISOString()
 
 async function mutate(mutator: (data: SharedBusinessData) => void): Promise<SharedBusinessData> {
-  const data = await getAllBusinessData()
-  mutator(data)
-  data.reconciliationIssues = refreshReconciliationIssues(data)
-  await replaceAllBusinessData(data)
-  return data
+  return mutateBusinessDataAtomically(data=>{ mutator(data); data.reconciliationIssues=refreshReconciliationIssues(data); return data })
 }
 
 export interface CourierImportRow {
@@ -53,7 +49,7 @@ export async function importCourierRows(rows: CourierImportRow[], batch: ImportB
   await mutate((data) => {
     for (const row of rows) {
       const duplicate = data.courierSettlementLines.some((line) =>
-        line.orderId === row.orderId && line.reportedNetMinor === row.reportedNetMinor && line.sourceImportId === row.sourceImportId)
+        line.orderId === row.orderId && line.reportedNetMinor === row.reportedNetMinor && (line.sourceImportId === row.sourceImportId || (!!row.settlementReference && line.settlementReference === row.settlementReference)))
       if (duplicate) continue
 
       const id = createId('courier-line')
@@ -379,3 +375,4 @@ export async function deleteCourierRateCard(id: string): Promise<void> {
     data.courierRateCards = data.courierRateCards.filter((card) => card.id !== id)
   })
 }
+

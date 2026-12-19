@@ -4,11 +4,11 @@
 
 KAROBAR IQ is a business finance and operations workspace for small businesses. It connects sales, stock, courier settlements, bank credits, expenses, cash planning, product profitability, and (for exporters) FX records using one shared business record.
 
-A new customer workspace starts **empty**. From the Dashboard you create a business workspace, then add products, customers, obligations and records, or import existing data from a spreadsheet. Optional reference workspaces (J. fashion retail example or Ahsan Clothing Store) can be loaded from Dashboard workspace management. These are example records, never auto-loaded, and not actual J. business data.
+On first launch, choose **Learn with a demo shop** or **Create my business**. The real workspace starts empty; the guided demo includes fictional clothing retail records, not actual J. business data.
 
 ## Important limitations
 
-This is not a bank, payment gateway, real courier/bank integration, lending or loan-approval platform, official credit-rating agency, tax-filing system, official ePRC issuer, or replacement for an accountant. Data entry and imports are manual/spreadsheet-based. The local workspace includes shared IndexedDB data, sales/inventory, imports/reconciliation, cash-flow planning, profitability analysis, an explainable readiness index, FXTRACE, the Command Centre and an optional Groq-backed Business Copilot. Browser storage does not synchronize between devices and there are no user accounts yet.
+This is not a bank, payment gateway, real courier/bank integration, lending or loan-approval platform, official credit-rating agency, tax-filing system, official ePRC issuer, or replacement for an accountant. Data entry and imports are manual/spreadsheet-based. The local workspace includes shared IndexedDB data, sales/inventory, imports/reconciliation, cash-flow planning, profitability analysis, an explainable readiness index, FXTRACE, the Command Centre and an optional Groq-backed Business Copilot. Browser storage does not synchronize automatically between devices. Optional Supabase sign-in and manual cloud backup require setup.
 
 ## Tech stack
 
@@ -22,7 +22,7 @@ The Dashboard and Sales & Inventory route are active. Products, customers, order
 
 The **Product Catalogue** groups parent products and sellable variants. Each variant has its own unique SKU, optional separate barcode, price/cost, reorder point and stock by location. Search covers product names, SKUs and barcodes; duplicate barcodes are highlighted for review, and SKU labels can be printed. Cost history and location stock adjustments are available alongside the variant record.
 
-The **Purchases** page supports supplier purchase orders, partial goods receipts, receipt discrepancies, damaged-stock quarantine, landed-cost allocation, supplier bills, supplier payments and purchase returns. Purchase orders change incoming quantity only; a goods receipt updates on-hand stock once. Linked bills, payments and landed-cost allocations do not post a second receipt. Inventory valuation uses moving weighted-average cost, and purchase cost entry is currently PKR-only. Supplier setup and bill-payment allocation are available through Khata & Aging.
+The **Purchases** page supports supplier purchase orders, partial goods receipts, receipt discrepancies, damaged-stock quarantine, landed-cost allocation, supplier bills, supplier payments and purchase returns. Purchase orders change incoming quantity only; a goods receipt updates on-hand stock once. Linked bills, payments and landed-cost allocations do not post a second receipt. Inventory valuation uses moving weighted-average cost, and purchase cost entry is currently PKR-only. Create a supplier directly from Purchasing or through Khata & Aging; bill-payment allocation is available in Khata & Aging.
 
 These are manual, browser-local workflows. Bulk catalogue import/mass edit and outgoing foreign-supplier remittance tracking are not implemented. Barcode labels contain the recorded identifier and do not claim regulatory barcode generation. IndexedDB migration and legacy-backup normalization preserve existing one-SKU products and historical sales links; see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/DATA_DICTIONARY.md`](docs/DATA_DICTIONARY.md) and [`docs/TEST_PLAN.md`](docs/TEST_PLAN.md).
 
@@ -130,3 +130,11 @@ The test command runs the Vitest suite and the Node Copilot API checks. Follow [
 
 The documentation covers the product, architecture, data and sample values, and the priority-based roadmap.
 
+
+### Guided demo, accounting, and optional cloud backup
+
+Choose **Learn with a demo shop** or **Create my business** on first launch. Demo records are fictional and separate from real records. In Settlement Detective, download the practice courier and bank Excel files and import them in that order. Both match the demo COD orders; differences are intentional practice cases. Barcode labels use internal SKUs; camera scanning requires HTTPS and camera permission.
+
+Accounting lets users review and post balanced journals, reverse entries, and export reports. Review opening balances, missing costs, unsupported FX and ambiguous records before relying on reports. This is not an audited or tax-certified ledger.
+
+For optional manual cloud backup, create a Supabase project, execute `supabase/workspace.sql` in its SQL editor, enable email authentication and configure `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in Vercel before rebuilding. Never place a service-role or secret key in browser variables. The app works locally without them. Backups are private per account, version-checked, and manually saved/restored; this is not real-time multi-user collaboration.
