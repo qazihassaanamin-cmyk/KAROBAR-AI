@@ -117,7 +117,8 @@ export default function ExportsPage() {
         </div>
       )}
 
-      <section className="sales-section">
+      <section className="sales-section export-workspace">
+        <div className="export-config">
         <div className="sales-section-header">
           <div>
             <span className="section-kicker">REPORT</span>
@@ -345,23 +346,6 @@ export default function ExportsPage() {
           </button>
         </div>
 
-        {preview && (
-          <div className="reconciliation-summary">
-            <div>
-              <span>Rows in export</span>
-              <strong>{preview.rowCount}</strong>
-            </div>
-            <div>
-              <span>Columns</span>
-              <strong>{preview.columns.length}</strong>
-            </div>
-            <div>
-              <span>Summary</span>
-              <strong style={{ fontSize: 11 }}>{preview.summary}</strong>
-            </div>
-          </div>
-        )}
-
         <div className="form-actions">
           <button
             type="button"
@@ -392,6 +376,25 @@ export default function ExportsPage() {
           </button>
         </div>
 
+        </div>
+        <div className="export-preview"><h2>Live data preview</h2>
+        {preview && (
+          <div className="reconciliation-summary">
+            <div>
+              <span>Rows in export</span>
+              <strong>{preview.rowCount}</strong>
+            </div>
+            <div>
+              <span>Columns</span>
+              <strong>{preview.columns.length}</strong>
+            </div>
+            <div>
+              <span>Summary</span>
+              <strong style={{ fontSize: 11 }}>{preview.summary}</strong>
+            </div>
+          </div>
+        )}
+
         {preview && preview.rowCount === 0 && (
           <p className="empty-copy">
             No rows match the current filters. The export will still download a
@@ -404,7 +407,7 @@ export default function ExportsPage() {
               <thead>
                 <tr>
                   {preview.columns.map((column) => (
-                    <th key={column}>{column}</th>
+                    <th key={column}>{column.replaceAll("_", " ")}</th>
                   ))}
                 </tr>
               </thead>
@@ -432,7 +435,9 @@ export default function ExportsPage() {
           leading zeros); values beginning with = + - @ are prefixed with an
           apostrophe to prevent formula injection.
         </p>
+      </div>
       </section>
     </div>
   );
 }
+
