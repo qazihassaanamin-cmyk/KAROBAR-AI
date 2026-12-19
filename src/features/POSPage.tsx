@@ -67,6 +67,15 @@ export default function POSPage() {
   const idempotencyKeyRef = useRef<string | null>(null)
 
   const searchInputRef = useRef<HTMLInputElement>(null)
+  const receiptCloseRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!receiptModal.open) return
+    const searchInput = searchInputRef.current
+    receiptCloseRef.current?.focus()
+    const dismiss = (event: KeyboardEvent) => { if (event.key === 'Escape') setReceiptModal({ open: false }) }
+    window.addEventListener('keydown', dismiss)
+    return () => { window.removeEventListener('keydown', dismiss); searchInput?.focus() }
+  }, [receiptModal.open])
 
   useEffect(() => {
     let active = true
@@ -570,8 +579,8 @@ export default function POSPage() {
 
       {receiptModal.open && (
         <div className="modal-overlay" onClick={() => setReceiptModal({ open: false })}>
-          <div className="modal receipt-modal" onClick={(event) => event.stopPropagation()}>
-            <div className="modal-header"><span>Receipt</span><button type="button" className="modal-close" onClick={() => setReceiptModal({ open: false })}><X size={15} strokeWidth={1.8} /></button></div>
+          <div className="modal receipt-modal" role="dialog" aria-modal="true" aria-label="Sale receipt" onClick={(event) => event.stopPropagation()}>
+            <div className="modal-header"><span>Receipt</span><button ref={receiptCloseRef} type="button" className="modal-close" aria-label="Close receipt" onClick={() => setReceiptModal({ open: false })}><X size={15} strokeWidth={1.8} /></button></div>
             <div className="receipt-body">
               <div className="receipt-head"><strong>KAROBAR IQ</strong><div>Point of Sale Receipt</div></div>
               <div className="receipt-meta">
@@ -593,7 +602,7 @@ export default function POSPage() {
                 <div><span>Subtotal</span><span>PKR {minorToRupees(receiptModal.subtotalMinor ?? 0)}</span></div>
                 <div><span>Discount</span><span>- PKR {minorToRupees(receiptModal.discountMinor ?? 0)}</span></div>
                 <div className="receipt-total"><span>Total</span><span>PKR {minorToRupees(receiptModal.totalMinor ?? 0)}</span></div>
-                <div><span>Tendered</span><span>PKR {minorToRupees(receiptModal.totalMinor ?? 0)}</span></div>
+                <div><span>Tendered</span><span>PKR {minorToRupees((receiptModal.tenders ?? []).reduce((sum, tender) => sum + tender.amountMinor, 0))}</span></div>
                 <div><span>Change</span><span>PKR {minorToRupees(receiptModal.changeDueMinor ?? 0)}</span></div>
               </div>
               <div className="receipt-foot">

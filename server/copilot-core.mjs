@@ -81,12 +81,15 @@ function normalizeChatBody(body) {
     if (!message || !['user', 'assistant'].includes(message.role) || typeof message.content !== 'string' || !message.content.trim() || message.content.length > 1200) return null
     cleanMessages.push({ role: message.role, content: message.content.trim() })
   }
+  const facts = normalizeFacts(body.facts ?? [], true)
+  const sources = normalizeSources(body.sources)
+  if (!facts || !sources) return null
   return {
     mode: 'chat',
     messages: cleanMessages,
     context: typeof body.context === 'string' ? body.context.slice(0, 80) : 'workspace',
-    facts: normalizeFacts(body.facts, true),
-    sources: normalizeSources(body.sources),
+    facts,
+    sources,
   }
 }
 
@@ -504,3 +507,4 @@ export function createCopilotHandler(getConfig, fetchImpl = globalThis.fetch) {
 
 export const COPILOT_PROVIDER = 'groq'
 export { GROQ_URL }
+

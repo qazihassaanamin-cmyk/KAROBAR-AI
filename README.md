@@ -4,7 +4,7 @@
 
 KAROBAR IQ is a business finance and operations workspace for small businesses. It connects sales, stock, courier settlements, bank credits, expenses, cash planning, product profitability, and (for exporters) FX records using one shared business record.
 
-A new customer workspace starts **empty**. From the Dashboard you create a business workspace, then add products, customers, obligations and records, or import existing data from a spreadsheet. An optional **sample workspace** (Ahsan Clothing Store, a fictional online COD clothing seller) can be loaded from the Dashboard; it is clearly labelled as sample data and never auto-loaded.
+A new customer workspace starts **empty**. From the Dashboard you create a business workspace, then add products, customers, obligations and records, or import existing data from a spreadsheet. Optional reference workspaces (J. fashion retail example or Ahsan Clothing Store) can be loaded from Dashboard workspace management. These are example records, never auto-loaded, and not actual J. business data.
 
 ## Important limitations
 
@@ -68,7 +68,7 @@ FXTRACE lets users manually create, review, edit and remove foreign invoice reco
 
 ## Command Centre and Business Copilot
 
-The home Dashboard includes the Command Centre, which derives settlement, forecast, profitability, readiness, dispatched-order, stock and FXTRACE summaries from the shared records. It links each summary to its source module and refreshes after shared snapshot writes and when the page regains focus. It does not store duplicate dashboard figures or generate charts.
+The home Dashboard includes the Command Centre, which derives settlement, forecast, profitability, readiness, dispatched-order, stock and FXTRACE summaries from the shared records. It links each summary to its source module and refreshes after shared snapshot writes and when the page regains focus. It displays saved-data sales/profit trends and rankings without storing duplicate dashboard figures.
 
 Business Copilot is optional and runs on **Groq**. It is a read-only assistant: the user can ask a free-text question or ask for an explanation of a summary. The frontend calculates the figures itself (domain functions), builds a minimal anonymised summary, and sends the question plus that summary to `/api/copilot`; the server validates the payload and forwards it to Groq. Output is labelled AI-generated and cannot change records. No raw files, bank statements, customer contact details or documents are sent. The frontend and all non-AI features work without Copilot configuration.
 
@@ -129,3 +129,4 @@ The test command runs the Vitest suite and the Node Copilot API checks. Follow [
 - [Changelog](docs/CHANGELOG.md)
 
 The documentation covers the product, architecture, data and sample values, and the priority-based roadmap.
+

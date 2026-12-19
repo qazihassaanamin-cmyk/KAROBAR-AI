@@ -33,6 +33,7 @@ const { chromium } = require('playwright');
   if (!await drawer.isEnabled()) throw Error('Cannot complete checkout');
   await drawer.click();
   await page.getByText(/Sale posted:/).waitFor();
+  await page.getByRole('button', {name:'Close receipt'}).click();
   // Mock the transport only, verifying the UI sends no workspace facts in general mode.
   let generalRequest;
   await page.route('**/api/copilot', async route => {

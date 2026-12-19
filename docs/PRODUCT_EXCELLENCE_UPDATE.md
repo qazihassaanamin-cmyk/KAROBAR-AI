@@ -20,3 +20,32 @@ Merchandise net sales = gross item revenue - applicable discounts - recorded ref
 The new tests exercise a single J. reference dataset and independently computed sales/cost/refund values, date presets, exact variant selection, missing historical cost, persisted SKU search, purchase order/receipt, POS tender/invoice, idempotent sale and return, parent stock aggregation, analytics and a validated backup round-trip. They complement the existing repository tests, rather than replace them.
 
 This update is a focused improvement increment, not a full production-readiness certification. The complete application still requires all-control browser acceptance, actual print/output checks, FXTRACE/settlement/Khata/payment allocations and external service live checks, large data performance, accessibility and a complete independent finance reconciliation. No claim of actual J. transactions, live Groq verification, or all-module end-to-end acceptance is made. The repository remains local-first; no authentication or cloud synchronisation is introduced.
+
+### Local verification evidence
+- Production TypeScript/Vite build passed (existing large-chunk and dynamic-import warnings remain).
+- Recovered original POS and analytics suites from GitHub and ran them alongside the other available tests: 241 Vitest tests across 19 files passed, including nine new regression cases. Twelve Node Copilot cases passed, including context-free and malformed chat checks. This reconstructed checkout may not contain every repository-only test.
+- Browser: 14 routes at 320, 360, 390, 430, 768, 1024, 1280, 1440 and 1920 px on the previous build; no page-level horizontal overflow or page exceptions. Focused final Chromium run: reference workspace, analytics period and SKU filters, actual source records, customer/product search, exact SKU POS search, sale posting and receipt dismissal, general chat UI with mocked transport all passed. Live Groq unavailable in local preview; provider integration is not proven.
+- Receipt now reports tender sum instead of copying the sale total and can be dismissed via a labelled close button or Escape.
+- Chat payloads stay within the server request-size limit and malformed chat context returns a clear 400 instead of a provider failure.
+- Existing XLSX dependency advisory noted in the README remains a release risk; do not treat this as an audited production release.
+
+## Module acceptance matrix
+
+| Module | Current evidence | Still to verify |
+|---|---|---|
+| Shop Overview | Domain regression, route, historical cost/refund parity for reference case | Every comparison and cross-module KPI |
+| Catalogue | Existing migration/variant tests, route, variant steps | All CRUD, bulk CSV and barcode printing |
+| Purchasing | Persisted PO, partial receipt/quarantine and stock test | Supplier bills, landed-cost allocation and return UI |
+| POS | Persisted tender/invoice/idempotency tests; browser sale and receipt | Cash drawer close, split tenders, printer and all refunds |
+| Sales & Inventory | Existing sales tests; route and linked stock | Every order status, invoice, refund and customer form |
+| Analytics | Domain cases and focused browser filters, source evidence and search | Every combination, historical stock snapshots, prior-period reconciliation |
+| Settlement Detective | Existing matching tests, browser workflow navigation | Real input-file preview, pooled bank allocation and correction acceptance |
+| Khata | Existing ledger tests, route | End-to-end party allocation and aging UI |
+| Cash Flow Radar | Forecast domain tests, route | Cross-source actual/expected deduplication with all real-world cases |
+| Profitability Lab | Calculation tests, route | Shared historical cost/expense reconciliation |
+| Karobar Score | Readiness tests, route | Every evidence view and accessibility |
+| FXTRACE | FX domain tests, route | Actual multi-currency payout/remittance and allocation UI |
+| Documents | Document tests, route | Actual upload, preview, confirmation and linked document integrity |
+| Exports | Export tests and backup round-trip; route | Browser CSV/XLSX download verification, security advisory |
+| Ask KAROBAR | Server tests, mocked general browser chat | Live Groq, all drafts and source-grounded answers |
+| Onboarding | Empty workspace and opt-in reference sample | Complete keyboard/accessibility and multi-tab replacement safety |

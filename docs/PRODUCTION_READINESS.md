@@ -1,3 +1,9 @@
+# Current acceptance update
+
+See [Product excellence update](PRODUCT_EXCELLENCE_UPDATE.md) for the latest test evidence and remaining gaps. This does not certify full production readiness; live provider/printing and finance reconciliation still need acceptance.
+
+---
+
 # KAROBAR IQ — Production Readiness Assessment
 
 **Assessment date:** 2026-12-18
@@ -246,3 +252,4 @@ Given a second application also needs to be built, the following is a sensible *
 ## 9. Summary recommendation
 
 Keep and extend the existing base — don't rebuild it. First: **empty-workspace onboarding + wording cleanup + schema/allocation hardening + keep checks green** (Priority 1). Immediately after: **make the Copilot work on Groq as a grounded, read-only workspace Q&A with a real health endpoint** (Priority 2). Then build the **deterministic reconciliation engine** (Priority 3) and **CSV/XLSX exports** (Priority 5) before the second application, and defer the heavier modules (receipts, Khata, recurring bills, landed cost, advanced FX, auth/cloud) until afterward — documenting honest status rather than claiming completion.
+
