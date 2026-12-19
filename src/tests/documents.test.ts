@@ -16,6 +16,7 @@ import {
 import {
   editDocumentFields,
   getDocumentBlob,
+  linkDocumentToBusinessRecord,
   linkDocumentToExpense,
   postExpenseFromVerifiedDocument,
   reviewDocument,
@@ -425,5 +426,33 @@ describe("document workflow and audit", () => {
       after.sourceDocuments.find((item) => item.id === document.id)
         ?.linkedExpenseId,
     ).toBe(expenseId);
+    await expect(postExpenseFromVerifiedDocument(document.id)).rejects.toThrow(/already been posted/i);
+    expect((await getAllBusinessData()).expenses.filter((item) => item.documentId === document.id)).toHaveLength(1);
+  });
+
+  it("links reviewed source documents to existing bill, purchase, and payment records without posting extracted values", async () => {
+    const data = await getAllBusinessData();
+    const supplier = { id: 'doc-test-supplier', name: 'Document Supplier', openingBalanceMinor: 0, provenance: 'manual' as const, createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z' };
+    const bill = { id: 'doc-test-bill', supplierId: supplier.id, billNumber: 'DOC-BILL', issueDate: '2026-12-01', amountMinor: 10000, currency: 'PKR' as const, status: 'unpaid' as const, provenance: 'manual' as const, createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z' };
+    const payment = { id: 'doc-test-payment', payerType: 'supplier' as const, payerReference: supplier.name, supplierId: supplier.id, paidAt: '2026-12-02', amountMinor: 10000, currency: 'PKR' as const, method: 'manual' as const, provenance: 'manual' as const };
+    const purchaseOrder = { id: 'doc-test-po', poNumber: 'DOC-PO', supplierId: supplier.id, locationId: data.locations?.[0]?.id ?? 'location', orderDate: '2026-12-01', status: 'ordered' as const, currency: 'PKR' as const, expectedShippingMinor: 0, expectedOtherCostMinor: 0, provenance: 'manual' as const, createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z' };
+    data.suppliers.push(supplier);
+    data.supplierBills.push(bill);
+    data.paymentRecords.push(payment);
+    data.purchaseOrders = [...(data.purchaseOrders ?? []), purchaseOrder];
+    await replaceAllBusinessData(data);
+    const originalExpenseCount = data.expenses.length;
+    const document = await uploadSourceDocument({ fileName: 'purchase-proof.pdf', mimeType: 'application/pdf', buffer: toBuffer(pdfBytes), kind: 'supplier_bill' });
+    await editDocumentFields(document.id, { vendor: supplier.name, documentReference: bill.billNumber, date: '2026-12-01', currency: 'PKR', total: 999 });
+    await linkDocumentToBusinessRecord(document.id, 'supplier_bill', bill.id);
+    await linkDocumentToBusinessRecord(document.id, 'payment', payment.id);
+    await linkDocumentToBusinessRecord(document.id, 'purchase', purchaseOrder.id);
+    const after = await getAllBusinessData();
+    const linked = after.sourceDocuments.find((item) => item.id === document.id)!;
+    expect(linked.linkedSupplierBillId).toBe(bill.id);
+    expect(linked.linkedPaymentRecordId).toBe(payment.id);
+    expect(linked.linkedPurchaseOrderId).toBe(purchaseOrder.id);
+    expect(linked.status).toBe('needs_review');
+    expect(after.expenses).toHaveLength(originalExpenseCount);
   });
 });

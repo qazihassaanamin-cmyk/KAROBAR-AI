@@ -15,12 +15,13 @@ describe("export formula injection protection", () => {
     expect(protectFormulaValue("+1")).toBe("'+1");
     expect(protectFormulaValue("-1")).toBe("'-1");
     expect(protectFormulaValue("@cmd")).toBe("'@cmd");
+    expect(protectFormulaValue(" \t=HYPERLINK(\"x\")")).toBe("' \t=HYPERLINK(\"x\")");
     expect(protectFormulaValue("normal text")).toBe("normal text");
     expect(protectFormulaValue(123)).toBe("123");
     expect(protectFormulaValue(null)).toBe("");
   });
 
-  it("neutralises formula cells in CSV and XLSX output", () => {
+  it("neutralises formula cells in CSV and XLSX output", async () => {
     const data = createDemoBusinessData();
     data.customers[0].displayName = '=HYPERLINK("http://evil")';
     data.customers[0].openingBalanceMinor = 10000;
@@ -30,6 +31,11 @@ describe("export formula injection protection", () => {
     expect(csv).toContain("'=HYPERLINK");
     const xlsx = tableToXlsx(table);
     expect(xlsx.byteLength).toBeGreaterThan(0);
+    const XLSX = await import("xlsx");
+    const workbook = XLSX.read(xlsx, { type: "array" });
+    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json<string[]>(sheet, { header: 1 });
+    expect(rows[1]?.[1]).toBe("'=HYPERLINK(\"http://evil\")");
   });
 });
 
@@ -78,9 +84,11 @@ describe("export reports build from real records", () => {
     expect(buildExportTable(data, "receivables_aging").columns).toEqual([
       "bucket",
       "target_id",
+      "party_id",
       "label",
       "due_date",
       "outstanding",
+      "currency",
       "overdue_days",
     ]);
     expect(buildExportTable(data, "payables_aging").rowCount).toBe(0);
@@ -115,6 +123,7 @@ describe("export filters", () => {
     expect(buildExportTable(data, "orders", { currency: "USD" }).rowCount).toBe(
       0,
     );
+    expect(buildExportTable(data, "orders", { currency: "USD" }).summary).toContain("PKR 0.00");
     expect(buildExportTable(data, "orders", { currency: "PKR" }).rowCount).toBe(
       3,
     );
@@ -125,6 +134,7 @@ describe("export filters", () => {
     expect(
       buildExportTable(data, "orders", { customerId: "missing" }).rowCount,
     ).toBe(0);
+    expect(buildExportTable(data, "orders", { status: "draft" }).summary).toContain("PKR 0.00");
   });
 
   it("filters expenses and discrepancies by status and date", () => {
@@ -178,7 +188,7 @@ describe("export data quality", () => {
     const table = buildExportTable(data, "orders");
     expect(table.rowCount).toBe(0);
     expect(tableToCsv(table)).toBe(
-      "order_id,order_date,customer_id,status,payment_method,currency,gross_total,discount,shipping,expected_courier_fee,expected_net_settlement,tracking_number,courier_partner,dispatch_date\r\n",
+      "order_id,order_date,customer_id,status,payment_method,channel,currency,gross_total,discount,shipping,expected_courier_fee,expected_net_settlement,tracking_number,courier_partner,dispatch_date,location\r\n",
     );
   });
 

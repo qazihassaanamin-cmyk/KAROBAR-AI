@@ -36,6 +36,11 @@ export default function KhataPage() {
   const [data, setData] = useState<SharedBusinessData | null>(null)
   const [status, setStatus] = useState('')
   const [tab, setTab] = useState<Tab>('customers')
+  const [agingAsOfDate, setAgingAsOfDate] = useState('')
+  const [agingCustomerId, setAgingCustomerId] = useState('')
+  const [agingSupplierId, setAgingSupplierId] = useState('')
+  const [agingCurrency, setAgingCurrency] = useState('')
+  const [agingBucket, setAgingBucket] = useState<AgingBucket | ''>('')
   const [selectedCustomerId, setSelectedCustomerId] = useState('')
   const [selectedSupplierId, setSelectedSupplierId] = useState('')
   const [customerOpening, setCustomerOpening] = useState('')
@@ -84,8 +89,8 @@ export default function KhataPage() {
 
   const selectedCustomerLedger = useMemo(() => data && selectedCustomerId ? buildCustomerLedger(data, selectedCustomerId) : null, [data, selectedCustomerId])
   const selectedSupplierLedger = useMemo(() => data && selectedSupplierId ? buildSupplierLedger(data, selectedSupplierId) : null, [data, selectedSupplierId])
-  const receivablesAging = useMemo(() => data ? buildReceivablesAging(data) : null, [data])
-  const payablesAging = useMemo(() => data ? buildPayablesAging(data) : null, [data])
+  const receivablesAging = useMemo(() => data ? buildReceivablesAging(data, agingAsOfDate || data.businessProfiles[0]?.snapshotDate) : null, [data, agingAsOfDate])
+  const payablesAging = useMemo(() => data ? buildPayablesAging(data, agingAsOfDate || data.businessProfiles[0]?.snapshotDate) : null, [data, agingAsOfDate])
 
   if (!data) return <div className="page-content module-content"><p>Loading records…</p></div>
 
@@ -217,10 +222,18 @@ export default function KhataPage() {
       {tab === 'aging' && receivablesAging && payablesAging && (
         <section className="sales-section">
           <div className="sales-section-header"><div><span className="section-kicker">AGING</span><h2>Receivables and payables aging</h2></div></div>
-          <h3 className="subsection-title">Receivables (customers) — total {money(receivablesAging.totalOutstandingMinor)}</h3>
-          <AgingTable report={receivablesAging} />
-          <h3 className="subsection-title">Payables (suppliers) — total {money(payablesAging.totalOutstandingMinor)}</h3>
-          <AgingTable report={payablesAging} />
+          <div className="allocation-form">
+            <label>As of date<input type="date" value={agingAsOfDate || data.businessProfiles[0]?.snapshotDate || ''} onChange={(event) => setAgingAsOfDate(event.target.value)} /></label>
+            <label>Currency<select value={agingCurrency} onChange={(event) => setAgingCurrency(event.target.value)}><option value="">All currencies</option>{[...new Set([...Object.keys(receivablesAging.totalsByCurrency), ...Object.keys(payablesAging.totalsByCurrency)])].map((currency) => <option key={currency} value={currency}>{currency}</option>)}</select></label>
+            <label>Aging status<select value={agingBucket} onChange={(event) => setAgingBucket(event.target.value as AgingBucket | '')}><option value="">All buckets</option>{AGING_BUCKETS.map((bucket) => <option key={bucket} value={bucket}>{AGING_LABELS[bucket]}</option>)}</select></label>
+            <label>Customer<select value={agingCustomerId} onChange={(event) => setAgingCustomerId(event.target.value)}><option value="">All customers</option>{data.customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.displayName}</option>)}</select></label>
+            <label>Supplier<select value={agingSupplierId} onChange={(event) => setAgingSupplierId(event.target.value)}><option value="">All suppliers</option>{data.suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}</select></label>
+            <button type="button" className="secondary-button" onClick={() => { setAgingCustomerId(''); setAgingSupplierId(''); setAgingCurrency(''); setAgingBucket('') }}>Clear aging filters</button>
+          </div>
+          <h3 className="subsection-title">Receivables (customers) — {formatCurrencyTotals(receivablesAging.totalsByCurrency)}</h3>
+          <AgingTable report={receivablesAging} partyId={agingCustomerId} currency={agingCurrency} bucket={agingBucket} />
+          <h3 className="subsection-title">Payables (suppliers) — {formatCurrencyTotals(payablesAging.totalsByCurrency)}</h3>
+          <AgingTable report={payablesAging} partyId={agingSupplierId} currency={agingCurrency} bucket={agingBucket} />
           <h3 className="subsection-title">Record a credit / debit note (adjustment)</h3>
           <div className="allocation-form">
             <label>Party type<select value={adjustmentPartyType} onChange={(event) => setAdjustmentPartyType(event.target.value as 'customer' | 'supplier')}><option value="customer">Customer</option><option value="supplier">Supplier</option></select></label>
@@ -282,22 +295,28 @@ export default function KhataPage() {
   )
 }
 
-function AgingTable({ report }: { report: ReturnType<typeof buildReceivablesAging> }) {
+function formatCurrencyTotals(totals: Record<string, number>) {
+  return Object.entries(totals).map(([currency, minor]) => `${currency} ${(minor / 100).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`).join(' · ') || 'No outstanding balances'
+}
+
+function AgingTable({ report, partyId, currency, bucket }: { report: ReturnType<typeof buildReceivablesAging>; partyId: string; currency: string; bucket: AgingBucket | '' }) {
+  const rowsByBucket = Object.fromEntries(AGING_BUCKETS.map((key) => [key, report.buckets[key].rows.filter((row) => (!partyId || row.partyId === partyId) && (!currency || row.currency === currency))])) as Record<AgingBucket, typeof report.buckets[AgingBucket]['rows']>
+  const visibleBuckets = bucket ? [bucket] : AGING_BUCKETS
   return (
     <div className="responsive-table"><table>
-      <thead><tr><th>Bucket</th><th>Count</th><th>Amount</th></tr></thead>
+      <thead><tr><th>Bucket</th><th>Count</th><th>Amount by currency</th></tr></thead>
       <tbody>
-        {AGING_BUCKETS.map((bucket: AgingBucket) => (
-          <tr key={bucket}><td>{AGING_LABELS[bucket]}</td><td>{report.buckets[bucket].count}</td><td>{money(report.buckets[bucket].amountMinor)}</td></tr>
+        {visibleBuckets.map((key: AgingBucket) => (
+          <tr key={key}><td>{AGING_LABELS[key]}</td><td>{rowsByBucket[key].length}</td><td>{formatCurrencyTotals(rowsByBucket[key].reduce<Record<string, number>>((totals, row) => { totals[row.currency] = (totals[row.currency] ?? 0) + row.outstandingMinor; return totals }, {}))}</td></tr>
         ))}
       </tbody>
     </table>
     <details>
       <summary style={{ cursor: 'pointer' }}><CircleHelp size={13} /> Inspect outstanding records</summary>
-      {AGING_BUCKETS.map((bucket) => report.buckets[bucket].rows.length > 0 && (
-        <div key={bucket}>
-          <strong>{AGING_LABELS[bucket]}</strong>
-          <ul>{report.buckets[bucket].rows.map((row) => <li key={row.targetId}>{row.label} · due {row.dueDate ?? '—'} · {money(row.outstandingMinor)}{row.overdueDays > 0 ? ` · ${row.overdueDays} days overdue` : ''}</li>)}</ul>
+      {visibleBuckets.map((key) => rowsByBucket[key].length > 0 && (
+        <div key={key}>
+          <strong>{AGING_LABELS[key]}</strong>
+          <ul>{rowsByBucket[key].map((row) => <li key={row.targetId}>{row.label} · party {row.partyId || 'unlinked'} · source {row.targetId} · due {row.dueDate ?? '—'} · {row.currency} {(row.outstandingMinor / 100).toLocaleString('en-PK', { maximumFractionDigits: 2 })}{row.overdueDays > 0 ? ` · ${row.overdueDays} days overdue` : ''}</li>)}</ul>
         </div>
       ))}
     </details></div>

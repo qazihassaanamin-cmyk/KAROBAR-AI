@@ -98,6 +98,8 @@ export interface InvoiceBalance {
 
 export interface PartyAgingRow {
   targetId: string;
+  partyId: string;
+  currency: string;
   label: string;
   dueDate?: string;
   outstandingMinor: number;
@@ -108,9 +110,10 @@ export interface PartyAgingRow {
 export interface AgingReport {
   buckets: Record<
     AgingBucket,
-    { count: number; amountMinor: number; rows: PartyAgingRow[] }
+    { count: number; amountMinor: number; amountByCurrency: Record<string, number>; rows: PartyAgingRow[] }
   >;
   totalOutstandingMinor: number;
+  totalsByCurrency: Record<string, number>;
 }
 
 /** Amount of a payment consumed by allocations. */
@@ -293,18 +296,7 @@ export function buildCustomerLedger(
         overdueDays(entry.dueDate, asOf) > 0,
     )
     .reduce(
-      (sum, entry) =>
-        sum +
-        Math.max(
-          0,
-          entry.amountMinor -
-            data.paymentRecords
-              .filter((payment) => payment.sourceKey === entry.relatedId)
-              .reduce(
-                (accumulator, payment) => accumulator + payment.amountMinor,
-                0,
-              ),
-        ),
+      (sum, entry) => sum + invoiceOutstanding(data.invoices.find((invoice) => invoice.id === entry.relatedId)!),
       0,
     );
 
@@ -473,14 +465,14 @@ export function buildSupplierLedger(
 
 function emptyBucketMap(): Record<
   AgingBucket,
-  { count: number; amountMinor: number; rows: PartyAgingRow[] }
+  { count: number; amountMinor: number; amountByCurrency: Record<string, number>; rows: PartyAgingRow[] }
 > {
   return {
-    not_due: { count: 0, amountMinor: 0, rows: [] },
-    "0_7": { count: 0, amountMinor: 0, rows: [] },
-    "8_15": { count: 0, amountMinor: 0, rows: [] },
-    "16_30": { count: 0, amountMinor: 0, rows: [] },
-    "30_plus": { count: 0, amountMinor: 0, rows: [] },
+    not_due: { count: 0, amountMinor: 0, amountByCurrency: {}, rows: [] },
+    "0_7": { count: 0, amountMinor: 0, amountByCurrency: {}, rows: [] },
+    "8_15": { count: 0, amountMinor: 0, amountByCurrency: {}, rows: [] },
+    "16_30": { count: 0, amountMinor: 0, amountByCurrency: {}, rows: [] },
+    "30_plus": { count: 0, amountMinor: 0, amountByCurrency: {}, rows: [] },
   };
 }
 
@@ -500,6 +492,8 @@ export function buildReceivablesAging(
     const bucket = agingBucket(invoice.dueDate, asOf);
     const row: PartyAgingRow = {
       targetId: invoice.id,
+      partyId: invoice.customerId ?? '',
+      currency: invoice.currency,
       label: `Invoice ${invoice.invoiceNumber}`,
       dueDate: invoice.dueDate,
       outstandingMinor: outstanding,
@@ -508,7 +502,8 @@ export function buildReceivablesAging(
     };
     buckets[bucket].rows.push(row);
     buckets[bucket].count += 1;
-    buckets[bucket].amountMinor += outstanding;
+    buckets[bucket].amountByCurrency[row.currency] = (buckets[bucket].amountByCurrency[row.currency] ?? 0) + outstanding;
+    if (row.currency === 'PKR') buckets[bucket].amountMinor += outstanding;
   }
   for (const customer of data.customers) {
     if (!customer.openingBalanceMinor || customer.openingBalanceMinor <= 0)
@@ -516,6 +511,8 @@ export function buildReceivablesAging(
     const bucket = agingBucket(customer.openingDueDate, asOf);
     const row: PartyAgingRow = {
       targetId: `customer-opening-${customer.id}`,
+      partyId: customer.id,
+      currency: 'PKR',
       label: `${customer.displayName} opening balance`,
       dueDate: customer.openingDueDate,
       outstandingMinor: customer.openingBalanceMinor,
@@ -525,6 +522,7 @@ export function buildReceivablesAging(
     buckets[bucket].rows.push(row);
     buckets[bucket].count += 1;
     buckets[bucket].amountMinor += customer.openingBalanceMinor;
+    buckets[bucket].amountByCurrency.PKR = (buckets[bucket].amountByCurrency.PKR ?? 0) + customer.openingBalanceMinor;
   }
   return {
     buckets,
@@ -532,6 +530,10 @@ export function buildReceivablesAging(
       (sum, bucket) => sum + buckets[bucket].amountMinor,
       0,
     ),
+    totalsByCurrency: Object.fromEntries([...new Set(Object.values(buckets).flatMap((bucket) => bucket.rows.map((row) => row.currency)))].map((currency) => [
+      currency,
+      AGING_BUCKETS.reduce((sum, bucket) => sum + (buckets[bucket].amountByCurrency[currency] ?? 0), 0),
+    ])),
   };
 }
 
@@ -551,6 +553,8 @@ export function buildPayablesAging(
     const bucket = agingBucket(bill.dueDate, asOf);
     const row: PartyAgingRow = {
       targetId: bill.id,
+      partyId: bill.supplierId,
+      currency: bill.currency,
       label: `Bill ${bill.billNumber}`,
       dueDate: bill.dueDate,
       outstandingMinor: outstanding,
@@ -559,7 +563,8 @@ export function buildPayablesAging(
     };
     buckets[bucket].rows.push(row);
     buckets[bucket].count += 1;
-    buckets[bucket].amountMinor += outstanding;
+    buckets[bucket].amountByCurrency[row.currency] = (buckets[bucket].amountByCurrency[row.currency] ?? 0) + outstanding;
+    if (row.currency === 'PKR') buckets[bucket].amountMinor += outstanding;
   }
   for (const supplier of data.suppliers) {
     if (!supplier.openingBalanceMinor || supplier.openingBalanceMinor <= 0)
@@ -567,6 +572,8 @@ export function buildPayablesAging(
     const bucket = agingBucket(supplier.openingDueDate, asOf);
     const row: PartyAgingRow = {
       targetId: `supplier-opening-${supplier.id}`,
+      partyId: supplier.id,
+      currency: 'PKR',
       label: `${supplier.name} opening payable`,
       dueDate: supplier.openingDueDate,
       outstandingMinor: supplier.openingBalanceMinor,
@@ -576,13 +583,19 @@ export function buildPayablesAging(
     buckets[bucket].rows.push(row);
     buckets[bucket].count += 1;
     buckets[bucket].amountMinor += supplier.openingBalanceMinor;
+    buckets[bucket].amountByCurrency.PKR = (buckets[bucket].amountByCurrency.PKR ?? 0) + supplier.openingBalanceMinor;
   }
+  const totalsByCurrency = Object.fromEntries([...new Set(Object.values(buckets).flatMap((bucket) => bucket.rows.map((row) => row.currency)))].map((currency) => [
+    currency,
+    AGING_BUCKETS.reduce((sum, bucket) => sum + (buckets[bucket].amountByCurrency[currency] ?? 0), 0),
+  ]))
   return {
     buckets,
     totalOutstandingMinor: AGING_BUCKETS.reduce(
       (sum, bucket) => sum + buckets[bucket].amountMinor,
       0,
     ),
+    totalsByCurrency,
   };
 }
 

@@ -349,7 +349,7 @@ export interface PaymentAllocation {
   targetType: 'invoice' | 'supplier_bill'
   targetId: string
   allocatedMinor: number
-  currency: 'PKR'
+  currency: CurrencyCode
   createdAt: string
 }
 
@@ -795,6 +795,9 @@ export interface SourceDocument {
   /** Optional link to the financial record it supports (expense, bill, purchase, payment). */
   linkedExpenseId?: string
   linkedPaymentRecordId?: string
+  linkedSupplierBillId?: string
+  linkedPurchaseOrderId?: string
+  linkedGoodsReceiptId?: string
   linkedOrderId?: string
   linkedInvoiceId?: string
   /** File metadata. The binary blob lives in the `documentBlobs` IndexedDB store. */
@@ -851,6 +854,10 @@ export interface ReconciliationIssue {
   orderId?: string
   bankTransactionId?: string
   courierSettlementLineId?: string
+  sourceImportId?: string
+  sourceWorksheet?: string
+  sourceRow?: number
+  bankTransactionIds?: string[]
   amountMinor: number
   currency: 'PKR'
   stage: 'courier_to_order' | 'bank_to_courier' | 'bank_to_order'

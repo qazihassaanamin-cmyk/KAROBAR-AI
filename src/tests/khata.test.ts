@@ -207,6 +207,7 @@ describe("customer Khata", () => {
     expect(ledger.invoicedMinor).toBe(r(2000));
     expect(ledger.paidMinor).toBe(r(800));
     expect(ledger.adjustmentsMinor).toBe(r(-100));
+    expect(ledger.overdueMinor).toBe(r(1200));
     const last = ledger.entries[ledger.entries.length - 1];
     expect(last.runningBalanceMinor).toBe(r(1600));
     expect(ledger.entries.some((entry) => entry.type === "credit_note")).toBe(
@@ -266,6 +267,16 @@ describe("customer Khata", () => {
         reference: "PAY-B",
       }),
     ).rejects.toThrow(/duplicate/i);
+  });
+
+  it("rejects allocating a customer payment to another customer's invoice", async () => {
+    const payer = await saveCustomer({ displayName: "Customer Payer" });
+    const owner = await saveCustomer({ displayName: "Invoice Owner" });
+    const data = await getAllBusinessData();
+    data.invoices.push({ id: "owned-invoice", customerId: owner.id, invoiceNumber: "INV-OWNED", issueDate: "2026-12-01", dueDate: "2026-12-10", status: "unpaid", currency: "PKR", discountMinor: 0, shippingMinor: 0, manualTaxMinor: 0, totalMinor: r(1000), paidMinor: 0, provenance: "manual" });
+    await replaceAllBusinessData(data);
+    const payment = await recordCustomerPayment({ customerId: payer.id, amountMinor: r(500), reference: "WRONG-PARTY" });
+    await expect(allocatePayment(payment.id, "invoice", "owned-invoice", r(100))).rejects.toThrow(/customer must match/i);
   });
 
   it("allocates one payment to multiple invoices partially", async () => {
@@ -394,13 +405,32 @@ describe("customer Khata", () => {
     });
     const invoice = await createInvoiceFromOrder(order.id, false);
     const after = await getAllBusinessData();
-    // Order-created invoices don't carry customerId; link by order/customer via adding customerId on invoice relation.
     expect(invoice.orderId).toBe(order.id);
+    expect(invoice.customerId).toBe(customer.id);
     expect(after.invoices.some((item) => item.id === invoice.id)).toBe(true);
+    expect(buildCustomerLedger(after, customer.id)?.invoicedMinor).toBe(invoice.totalMinor);
   });
 });
 
 describe("supplier Khata", () => {
+  it("keeps aging totals separate by currency and exposes party/source IDs", async () => {
+    const data = emptyData();
+    await replaceAllBusinessData(data);
+    const supplier = await saveSupplier({ name: "Currency Supplier" });
+    const current = await getAllBusinessData();
+    current.supplierBills.push({ id: "bill-pkr", supplierId: supplier.id, billNumber: "PKR-45", issueDate: "2026-12-01", dueDate: "2026-12-10", amountMinor: r(45000), currency: "PKR", status: "unpaid", provenance: "manual", createdAt: "2026-12-01T00:00:00.000Z", updatedAt: "2026-12-01T00:00:00.000Z" });
+    current.supplierBills.push({ id: "bill-usd", supplierId: supplier.id, billNumber: "USD-500", issueDate: "2026-12-01", dueDate: "2026-12-10", amountMinor: 50000, currency: "USD", status: "unpaid", provenance: "manual", createdAt: "2026-12-01T00:00:00.000Z", updatedAt: "2026-12-01T00:00:00.000Z" });
+    await replaceAllBusinessData(current);
+
+    const aging = buildPayablesAging(await getAllBusinessData(), "2026-12-18");
+    expect(aging.totalsByCurrency).toEqual({ PKR: r(45000), USD: 50000 });
+    expect(aging.totalOutstandingMinor).toBe(r(45000));
+    expect(aging.buckets["8_15"].rows).toEqual(expect.arrayContaining([
+      expect.objectContaining({ targetId: "bill-pkr", partyId: supplier.id, currency: "PKR", outstandingMinor: r(45000) }),
+      expect.objectContaining({ targetId: "bill-usd", partyId: supplier.id, currency: "USD", outstandingMinor: 50000 }),
+    ]));
+  });
+
   it("builds supplier ledger with opening payable, bill, payment and partial allocation", async () => {
     const data = emptyData();
     await replaceAllBusinessData(data);

@@ -12,6 +12,7 @@ import {
   editDocumentFields,
   getDocumentBlob,
   linkDocumentToExpense,
+  linkDocumentToBusinessRecord,
   postExpenseFromVerifiedDocument,
   reviewDocument,
   saveExtractedFields,
@@ -64,6 +65,7 @@ export default function ReceiptVerificationPage() {
   const [form, setForm] = useState<ReviewFieldsInput>({ currency: 'PKR' })
   const [uploadKind, setUploadKind] = useState<DocumentLinkKind>('expense')
   const [uploadExpenseId, setUploadExpenseId] = useState('')
+  const [uploadRecordId, setUploadRecordId] = useState('')
   const [suggestedFields, setSuggestedFields] = useState<ExtractedDocumentFields | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -123,8 +125,9 @@ export default function ReceiptVerificationPage() {
         mimeType: file.type,
         buffer,
         kind: uploadKind,
-        linkedExpenseId: uploadExpenseId || undefined,
+        linkedExpenseId: uploadKind === 'expense' ? uploadExpenseId || undefined : undefined,
       })
+      if (uploadKind !== 'expense' && uploadRecordId) await linkDocumentToBusinessRecord(created.id, uploadKind, uploadRecordId)
       await refresh()
       setSelectedId(created.id)
       setStatus(`Document uploaded and stored as "${statusLabels[created.status]}". Confirm its details to verify it.`)
@@ -172,7 +175,7 @@ export default function ReceiptVerificationPage() {
         <div className="sales-section-header"><div><span className="section-kicker">ATTACH A DOCUMENT</span><h2>Upload a receipt or source document</h2></div><span className="section-aside">JPG, JPEG, PNG, WebP, PDF · 10 MB maximum</span></div>
         <div className="allocation-form">
           <label>Document type<select value={uploadKind} onChange={(event) => setUploadKind(event.target.value as DocumentLinkKind)}>{(Object.keys(kindLabels) as DocumentLinkKind[]).map((kind) => <option key={kind} value={kind}>{kindLabels[kind]}</option>)}</select></label>
-          <label>Attach to existing expense (optional)<select value={uploadExpenseId} onChange={(event) => setUploadExpenseId(event.target.value)}><option value="">Do not link</option>{data.expenses.map((expense) => <option key={expense.id} value={expense.id}>{expense.description} · PKR {(expense.amountMinor / 100).toFixed(2)}</option>)}</select></label>
+          {uploadKind === 'expense' ? <label>Attach to existing expense (optional)<select value={uploadExpenseId} onChange={(event) => setUploadExpenseId(event.target.value)}><option value="">Do not link</option>{data.expenses.map((expense) => <option key={expense.id} value={expense.id}>{expense.description} · PKR {(expense.amountMinor / 100).toFixed(2)}</option>)}</select></label> : <label>Attach to existing {kindLabels[uploadKind].toLowerCase()} (optional)<select value={uploadRecordId} onChange={(event) => setUploadRecordId(event.target.value)}><option value="">Do not link</option>{uploadKind === 'supplier_bill' ? data.supplierBills.map((bill) => <option key={bill.id} value={bill.id}>{bill.billNumber} · {bill.currency} {(bill.amountMinor / 100).toFixed(2)}</option>) : uploadKind === 'purchase' ? [...(data.purchaseOrders ?? []).map((po) => ({ id: po.id, label: `PO ${po.poNumber}` })), ...(data.goodsReceipts ?? []).map((receipt) => ({ id: receipt.id, label: `Receipt ${receipt.grnNumber}` }))].map((record) => <option key={record.id} value={record.id}>{record.label}</option>) : data.paymentRecords.map((payment) => <option key={payment.id} value={payment.id}>{payment.payerReference} · {payment.currency} {(payment.amountMinor / 100).toFixed(2)}</option>)}</select></label>}
         </div>
         <label className="file-drop"><Upload size={19} /><span>Choose a receipt or PDF</span><input ref={fileInputRef} type="file" accept={ALLOWED_DOCUMENT_TYPES.map((type) => `.${type.ext}`).join(',')} onChange={(event) => { const file = event.target.files?.[0]; event.currentTarget.value = ''; void handleFile(file) }} /></label>
         <p className="empty-copy">Accepted: JPG, JPEG, PNG, WebP and PDF up to {Math.round(MAX_DOCUMENT_SIZE_BYTES / (1024 * 1024))} MB. Files are validated by type and content and stored locally in IndexedDB; nothing is executed or sent to AI.</p>
@@ -195,7 +198,7 @@ export default function ReceiptVerificationPage() {
                 <td>{kindLabels[doc.kind]}</td>
                 <td><span className={`stock-status ${doc.status === 'flagged' ? 'low' : ''}`}>{statusLabels[doc.status]}</span></td>
                 <td>{doc.confirmedFields?.total !== undefined ? `PKR ${doc.confirmedFields.total.toFixed(2)}` : doc.extractedFields?.total !== undefined ? `${doc.extractedFields.total.toFixed(2)} (suggested)` : '—'}</td>
-                <td>{doc.linkedExpenseId ? 'Expense' : '—'}</td>
+                <td>{doc.linkedExpenseId ? 'Expense' : doc.linkedSupplierBillId ? 'Supplier bill' : doc.linkedPurchaseOrderId || doc.linkedGoodsReceiptId ? 'Purchase / receipt' : doc.linkedPaymentRecordId ? 'Payment' : '—'}</td>
                 <td><button type="button" className="text-button" onClick={() => setSelectedId(doc.id)}>Open</button></td>
               </tr>
             ))}
@@ -256,12 +259,12 @@ export default function ReceiptVerificationPage() {
               <div className="form-actions">
                 {selected.linkedExpenseId ? (
                   <button type="button" className="secondary-button" onClick={() => void run(() => unlinkDocumentFromExpense(selected.id), 'Unlinked from expense.')}>Unlink expense</button>
-                ) : (
+                ) : selected.linkedSupplierBillId || selected.linkedPurchaseOrderId || selected.linkedGoodsReceiptId || selected.linkedPaymentRecordId ? <span className="section-aside">Linked to a saved business record</span> : selected.kind === 'expense' ? (
                   <select value={uploadExpenseId} onChange={(event) => setUploadExpenseId(event.target.value)}>
                     <option value="">Select expense to link</option>
                     {data.expenses.map((expense) => <option key={expense.id} value={expense.id}>{expense.description} · PKR {(expense.amountMinor / 100).toFixed(2)}</option>)}
                   </select>
-                )}
+                ) : <><select value={uploadRecordId} onChange={(event) => setUploadRecordId(event.target.value)}><option value="">Select a saved {kindLabels[selected.kind].toLowerCase()}</option>{selected.kind === 'supplier_bill' ? data.supplierBills.map((bill) => <option key={bill.id} value={bill.id}>{bill.billNumber}</option>) : selected.kind === 'purchase' ? [...(data.purchaseOrders ?? []).map((po) => ({ id: po.id, label: `PO ${po.poNumber}` })), ...(data.goodsReceipts ?? []).map((receipt) => ({ id: receipt.id, label: `Receipt ${receipt.grnNumber}` }))].map((record) => <option key={record.id} value={record.id}>{record.label}</option>) : data.paymentRecords.map((payment) => <option key={payment.id} value={payment.id}>{payment.payerReference} · {payment.currency} {(payment.amountMinor / 100).toFixed(2)}</option>)}</select><button type="button" className="secondary-button" disabled={!uploadRecordId} onClick={() => void run(() => linkDocumentToBusinessRecord(selected.id, selected.kind as 'supplier_bill' | 'purchase' | 'payment', uploadRecordId), 'Document linked to the saved business record.')}>Link document</button></>}
                 {!selected.linkedExpenseId && <button type="button" className="secondary-button" disabled={!uploadExpenseId} onClick={() => void run(() => linkDocumentToExpense(selected.id, uploadExpenseId, selected.kind), 'Linked to expense.')}>Link to expense</button>}
                 <button type="button" className="button-primary" disabled={selected.status !== 'verified' || Boolean(selected.linkedExpenseId)} onClick={() => void run(() => postExpenseFromVerifiedDocument(selected.id), 'Verified document posted to the ledger as an expense.')}>Post verified document to ledger</button>
               </div>

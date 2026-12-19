@@ -75,15 +75,22 @@ export function calculateExpectedCourierFee(inputs: CourierFeeInputs, rateCards:
   if (card.currency !== order.currency) {
     return { available: false, reason: `Rate card currency ${card.currency} does not match order currency ${order.currency}; conversion is not automatic.` }
   }
+  if (card.weightChargePerKgMinor !== undefined && inputs.weightKg === undefined) {
+    return { available: false, reason: `Measured parcel weight is required to apply rate card ${card.id}.` }
+  }
+  if (card.zoneRatesMinor && Object.keys(card.zoneRatesMinor).length > 0 && !inputs.zone) {
+    return { available: false, reason: `Delivery zone is required to apply rate card ${card.id}.` }
+  }
 
   const baseMinor = card.flatShippingMinor
   const weightMinor = card.weightChargePerKgMinor && inputs.weightKg !== undefined
     ? roundMinor(Math.max(0, inputs.weightKg - (card.weightBaseKg ?? 0)) * card.weightChargePerKgMinor)
     : 0
   const zoneMinor = inputs.zone && card.zoneRatesMinor?.[inputs.zone] !== undefined ? card.zoneRatesMinor[inputs.zone] : 0
-  const codBasisPoints = card.codPercentBasisPoints ?? 0
+  const isCod = order.paymentMethod === 'cod' || order.channel === 'cod'
+  const codBasisPoints = isCod ? card.codPercentBasisPoints ?? 0 : 0
   const codPercentMinor = roundMinor((order.grossTotalMinor * codBasisPoints) / 10_000)
-  const codFlatMinor = card.codFlatFeeMinor ?? 0
+  const codFlatMinor = isCod ? card.codFlatFeeMinor ?? 0 : 0
   const returnFeeMinor = order.returnStatus === 'returned' ? (card.returnFlatFeeMinor ?? 0) : 0
   const fuelSurchargeMinor = card.fuelSurchargeMinor ?? 0
   const remoteAreaSurchargeMinor = card.remoteAreaSurchargeMinor ?? 0
@@ -159,33 +166,36 @@ export function calculateCourierFeeVariances(data: SharedBusinessData): CourierF
 }
 
 export interface CourierVarianceSummary {
-  totalExpectedFeeMinor: number
-  totalActualFeeMinor: number
-  totalVarianceMinor: number
+  totalExpectedFeeMinor: number | null
+  totalActualFeeMinor: number | null
+  totalVarianceMinor: number | null
   ordersWithMissingRateCard: number
   ordersWithUnavailableActualFee: number
 }
 
 export function summariseCourierFeeVariances(variances: CourierFeeVariance[]): CourierVarianceSummary {
+  const expectedComplete = variances.every((item) => item.expectedFeeMinor !== null)
+  const actualComplete = variances.every((item) => item.actualFeeMinor !== null)
+  const varianceComplete = variances.every((item) => item.differenceMinor !== null)
   return {
-    totalExpectedFeeMinor: variances.reduce((sum, item) => sum + (item.expectedFeeMinor ?? 0), 0),
-    totalActualFeeMinor: variances.reduce((sum, item) => sum + (item.actualFeeMinor ?? 0), 0),
-    totalVarianceMinor: variances.reduce((sum, item) => sum + (item.differenceMinor ?? 0), 0),
+    totalExpectedFeeMinor: expectedComplete ? variances.reduce((sum, item) => sum + item.expectedFeeMinor!, 0) : null,
+    totalActualFeeMinor: actualComplete ? variances.reduce((sum, item) => sum + item.actualFeeMinor!, 0) : null,
+    totalVarianceMinor: varianceComplete ? variances.reduce((sum, item) => sum + item.differenceMinor!, 0) : null,
     ordersWithMissingRateCard: variances.filter((item) => item.expectedFeeMinor === null).length,
     ordersWithUnavailableActualFee: variances.filter((item) => item.expectedFeeMinor !== null && item.actualFeeMinor === null).length,
   }
 }
 
 /** Groups variances by courier partner for the comparison report. */
-export function groupVariancesByCourier(variances: CourierFeeVariance[]): Array<{ courierName: string; orderCount: number; expectedMinor: number; actualMinor: number; varianceMinor: number }> {
-  const map = new Map<string, { orderCount: number; expectedMinor: number; actualMinor: number; varianceMinor: number }>()
+export function groupVariancesByCourier(variances: CourierFeeVariance[]): Array<{ courierName: string; orderCount: number; expectedMinor: number | null; actualMinor: number | null; varianceMinor: number | null }> {
+  const map = new Map<string, { expected: Array<number | null>; actual: Array<number | null>; variance: Array<number | null> }>()
   for (const item of variances) {
-    const entry = map.get(item.courierName) ?? { orderCount: 0, expectedMinor: 0, actualMinor: 0, varianceMinor: 0 }
-    entry.orderCount += 1
-    entry.expectedMinor += item.expectedFeeMinor ?? 0
-    entry.actualMinor += item.actualFeeMinor ?? 0
-    entry.varianceMinor += item.differenceMinor ?? 0
+    const entry = map.get(item.courierName) ?? { expected: [], actual: [], variance: [] }
+    entry.expected.push(item.expectedFeeMinor)
+    entry.actual.push(item.actualFeeMinor)
+    entry.variance.push(item.differenceMinor)
     map.set(item.courierName, entry)
   }
-  return Array.from(map.entries()).map(([courierName, value]) => ({ courierName, ...value }))
+  const completeSum = (values: Array<number | null>) => values.every((value) => value !== null) ? values.reduce<number>((sum, value) => sum + (value ?? 0), 0) : null
+  return Array.from(map.entries()).map(([courierName, value]) => ({ courierName, orderCount: value.expected.length, expectedMinor: completeSum(value.expected), actualMinor: completeSum(value.actual), varianceMinor: completeSum(value.variance) }))
 }

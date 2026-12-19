@@ -273,6 +273,24 @@ export default function ExportsPage() {
               </select>
             </label>
           )}
+          {meta.supportsVariant && (
+            <label>
+              SKU variant
+              <select
+                value={filters.variantId ?? ""}
+                onChange={(event) =>
+                  setFilter({ variantId: event.target.value || undefined })
+                }
+              >
+                <option value="">All variants</option>
+                {(data.productVariants ?? []).map((variant) => (
+                  <option key={variant.id} value={variant.id}>
+                    {variant.sku} · {variant.displayName}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {meta.supportsCourier && (
             <label>
               Courier
@@ -288,6 +306,33 @@ export default function ExportsPage() {
                     {name}
                   </option>
                 ))}
+              </select>
+            </label>
+          )}
+          {meta.supportsChannel && (
+            <label>
+              Channel
+              <select value={filters.channel ?? ""} onChange={(event) => setFilter({ channel: event.target.value || undefined })}>
+                <option value="">All</option>
+                {[...new Set(data.orders.map((order) => order.channel))].sort().map((channel) => <option key={channel} value={channel}>{channel}</option>)}
+              </select>
+            </label>
+          )}
+          {meta.supportsLocation && (
+            <label>
+              Location
+              <select value={filters.locationId ?? ""} onChange={(event) => setFilter({ locationId: event.target.value || undefined })}>
+                <option value="">All</option>
+                {(data.locations ?? []).map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
+              </select>
+            </label>
+          )}
+          {meta.supportsSegment && (
+            <label>
+              Customer segment
+              <select value={filters.segment ?? ""} onChange={(event) => setFilter({ segment: event.target.value || undefined })}>
+                <option value="">All</option>
+                {["champions_vip", "loyal", "potential_loyalist", "new", "at_risk", "dormant", "insufficient_history"].map((segment) => <option key={segment} value={segment}>{segment.replaceAll("_", " ")}</option>)}
               </select>
             </label>
           )}

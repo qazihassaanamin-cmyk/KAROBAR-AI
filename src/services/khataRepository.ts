@@ -404,6 +404,8 @@ export async function allocatePayment(
 
     if (targetType === "invoice") {
       const invoice = data.invoices.find((item) => item.id === targetId)!;
+      if (payment.payerType !== 'customer' || !invoice.customerId || payment.customerId !== invoice.customerId)
+        throw new Error('Payment customer must match the invoice customer before allocation.');
       if (payment.currency !== invoice.currency)
         throw new Error("Allocation cannot cross currencies.");
       invoice.paidMinor += allocatedMinor;
@@ -411,6 +413,8 @@ export async function allocatePayment(
         invoice.paidMinor >= invoice.totalMinor ? "paid" : "partly_paid";
     } else {
       const bill = data.supplierBills.find((item) => item.id === targetId)!;
+      if (payment.payerType !== 'supplier' || payment.supplierId !== bill.supplierId)
+        throw new Error('Payment supplier must match the supplier bill before allocation.');
       if (payment.currency !== bill.currency)
         throw new Error("Allocation cannot cross currencies.");
       const allocatedTotal =
@@ -432,7 +436,7 @@ export async function allocatePayment(
       targetType,
       targetId,
       allocatedMinor,
-      currency: "PKR",
+      currency: payment.currency,
       createdAt: now(),
     };
     data.paymentAllocations.push(created);

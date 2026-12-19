@@ -251,6 +251,47 @@ describe('courier fee and return variance', () => {
     expect(expectation.reason).toMatch(/No applicable rate card/)
   })
 
+  it('keeps rate-dependent totals unavailable when weight or zone inputs are missing', () => {
+    const weightRate = rateCard({ weightChargePerKgMinor: 5000 })
+    const zoneRate = rateCard({ zoneRatesMinor: { north: 10000 } })
+    const weightMissing = calculateExpectedCourierFee({ order: baseOrder, courierName: 'Demo Courier' }, [weightRate])
+    const zoneMissing = calculateExpectedCourierFee({ order: baseOrder, courierName: 'Demo Courier' }, [zoneRate])
+    expect(weightMissing.available).toBe(false)
+    expect(weightMissing.reason).toMatch(/weight is required/i)
+    expect(zoneMissing.available).toBe(false)
+    expect(zoneMissing.reason).toMatch(/zone is required/i)
+  })
+
+  it('does not apply COD charges to prepaid orders', () => {
+    const prepaid = { ...baseOrder, channel: 'instagram' as const, paymentMethod: 'card' as const }
+    const expectation = calculateExpectedCourierFee({ order: prepaid, courierName: 'Demo Courier' }, [rateCard({ codFlatFeeMinor: 5000, codPercentBasisPoints: 250 })])
+    expect(expectation.breakdown?.codFlatMinor).toBe(0)
+    expect(expectation.breakdown?.codPercentMinor).toBe(0)
+  })
+
+  it('does not allow editing an effective-dated rate card in place', async () => {
+    const saved = await saveCourierRateCard({ courierName: 'Immutable Courier', effectiveDate: '2026-12-01', currency: 'PKR', flatShippingMinor: 10000 })
+    await expect(saveCourierRateCard({ id: saved.id, courierName: saved.courierName, effectiveDate: saved.effectiveDate, currency: 'PKR', flatShippingMinor: 20000 })).rejects.toThrow(/immutable/i)
+  })
+
+  it('never aggregates missing expected/actual courier fees as zero', () => {
+    const data = emptyData()
+    data.orders.push(baseOrder)
+    data.courierSettlementLines.push({ id: 'line-missing', courierName: 'Unknown', orderId: baseOrder.id, expectedNetMinor: 100000, reportedNetMinor: 100000, currency: 'PKR', status: 'matched' })
+    const variance = calculateCourierFeeVariances(data)
+    const summary = summariseCourierFeeVariances(variance)
+    expect(summary.totalExpectedFeeMinor).toBeNull()
+    expect(summary.totalVarianceMinor).toBeNull()
+    expect(groupVariancesByCourier(variance)[0].expectedMinor).toBeNull()
+  })
+
+  it('rejects allocating a debit bank transaction to a courier settlement', async () => {
+    const data = await getAllBusinessData()
+    data.bankTransactions.push({ id: 'bank-debit-for-test', bankReference: 'DEBIT-TEST', postedAt: '2026-12-18', amountMinor: 100000, currency: 'PKR', direction: 'debit', provenance: 'manual' })
+    await replaceAllBusinessData(data)
+    await expect(createBankAllocation('bank-debit-for-test', 'courier-o103', 'O-103', 1000)).rejects.toThrow(/only bank credits/i)
+  })
+
   it('calculates variance for each order and summarises it', () => {
     const data = emptyData()
     data.orders.push(baseOrder)

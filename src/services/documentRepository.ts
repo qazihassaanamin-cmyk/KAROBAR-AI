@@ -41,6 +41,9 @@ export interface UploadSourceDocumentInput {
   kind: DocumentLinkKind
   linkedExpenseId?: string
   linkedPaymentRecordId?: string
+  linkedSupplierBillId?: string
+  linkedPurchaseOrderId?: string
+  linkedGoodsReceiptId?: string
   linkedOrderId?: string
   linkedInvoiceId?: string
 }
@@ -76,6 +79,9 @@ export async function uploadSourceDocument(input: UploadSourceDocumentInput): Pr
       kind: input.kind,
       linkedExpenseId: input.linkedExpenseId,
       linkedPaymentRecordId: input.linkedPaymentRecordId,
+      linkedSupplierBillId: input.linkedSupplierBillId,
+      linkedPurchaseOrderId: input.linkedPurchaseOrderId,
+      linkedGoodsReceiptId: input.linkedGoodsReceiptId,
       linkedOrderId: input.linkedOrderId,
       linkedInvoiceId: input.linkedInvoiceId,
       fileName: input.fileName,
@@ -294,6 +300,25 @@ export async function unlinkDocumentFromExpense(documentId: string): Promise<voi
   })
 }
 
+export async function linkDocumentToBusinessRecord(documentId: string, kind: 'supplier_bill' | 'purchase' | 'payment', recordId: string): Promise<void> {
+  await mutate((data) => {
+    const document = data.sourceDocuments.find((item) => item.id === documentId)
+    if (!document) throw new Error('Document not found.')
+    const exists = kind === 'supplier_bill' ? data.supplierBills.some((item) => item.id === recordId)
+      : kind === 'purchase' ? (data.purchaseOrders ?? []).some((item) => item.id === recordId) || (data.goodsReceipts ?? []).some((item) => item.id === recordId)
+        : data.paymentRecords.some((item) => item.id === recordId)
+    if (!exists) throw new Error(`The selected ${kind.replace('_', ' ')} record was not found.`)
+    if (kind === 'supplier_bill') document.linkedSupplierBillId = recordId
+    else if (kind === 'purchase') {
+      if ((data.purchaseOrders ?? []).some((item) => item.id === recordId)) document.linkedPurchaseOrderId = recordId
+      else document.linkedGoodsReceiptId = recordId
+    } else document.linkedPaymentRecordId = recordId
+    document.kind = kind
+    document.updatedAt = now()
+    document.audit.push({ id: createId('doc-audit'), at: document.updatedAt, actor: 'user', action: 'linked', note: `Linked to ${kind.replace('_', ' ')} ${recordId}.` })
+  })
+}
+
 /**
  * Adds a new expense record from a VERIFIED, human-confirmed document.
  * This is the only path that posts document values to the ledger, and it
@@ -305,6 +330,7 @@ export async function postExpenseFromVerifiedDocument(documentId: string): Promi
     const document = data.sourceDocuments.find((item) => item.id === documentId)
     if (!document) throw new Error('Document not found.')
     if (document.status !== 'verified') throw new Error('Only a verified document can be posted to the ledger.')
+    if (document.linkedExpenseId) throw new Error('This document has already been posted to an expense.')
     const fields = document.confirmedFields ?? {}
     if (!fields.total || !fields.date) throw new Error('The verified document has no confirmed total or date.')
     const id = createId('expense')

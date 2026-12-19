@@ -458,9 +458,9 @@ export default function SettlementDetectivePage() {
         <div className="sales-section-header"><div><span className="section-kicker">COURIER FEES</span><h2>Courier fee &amp; return variance</h2></div><span className="section-aside">Expected vs actual</span></div>
         <p className="empty-copy">Expected fees come from rate cards that apply on the order date. If no rate card exists, the expected fee is shown as unavailable — never as zero.</p>
         <div className="reconciliation-summary">
-          <div><span>Expected fees</span><strong>PKR {r(feeSummary.totalExpectedFeeMinor)}</strong></div>
-          <div><span>Actual fees recorded</span><strong>PKR {r(feeSummary.totalActualFeeMinor)}</strong></div>
-          <div><span>Total variance</span><strong>PKR {r(feeSummary.totalVarianceMinor)}</strong></div>
+          <div><span>Expected fees</span><strong>{feeSummary.totalExpectedFeeMinor === null ? 'Unavailable' : `PKR ${r(feeSummary.totalExpectedFeeMinor)}`}</strong></div>
+          <div><span>Actual fees recorded</span><strong>{feeSummary.totalActualFeeMinor === null ? 'Incomplete' : `PKR ${r(feeSummary.totalActualFeeMinor)}`}</strong></div>
+          <div><span>Total variance</span><strong>{feeSummary.totalVarianceMinor === null ? 'Unavailable' : `PKR ${r(feeSummary.totalVarianceMinor)}`}</strong></div>
           <div><span>Orders missing rate card</span><strong>{feeSummary.ordersWithMissingRateCard}</strong></div>
           <div><span>Orders missing actual fee</span><strong>{feeSummary.ordersWithUnavailableActualFee}</strong></div>
         </div>
@@ -469,7 +469,7 @@ export default function SettlementDetectivePage() {
         ))}</tbody></table></div> : <p className="empty-copy">No orders yet — add orders and rate cards to see variance.</p>}
         {feeByCourier.length > 0 && <>
           <h3 className="subsection-title">By courier partner</h3>
-          <div className="responsive-table"><table><thead><tr><th>Courier</th><th>Orders</th><th>Expected</th><th>Actual</th><th>Variance</th></tr></thead><tbody>{feeByCourier.map((group) => <tr key={group.courierName}><td>{group.courierName}</td><td>{group.orderCount}</td><td>PKR {r(group.expectedMinor)}</td><td>PKR {r(group.actualMinor)}</td><td>PKR {r(group.varianceMinor)}</td></tr>)}</tbody></table></div>
+          <div className="responsive-table"><table><thead><tr><th>Courier</th><th>Orders</th><th>Expected</th><th>Actual</th><th>Variance</th></tr></thead><tbody>{feeByCourier.map((group) => <tr key={group.courierName}><td>{group.courierName}</td><td>{group.orderCount}</td><td>{group.expectedMinor === null ? 'Unavailable' : `PKR ${r(group.expectedMinor)}`}</td><td>{group.actualMinor === null ? 'Incomplete' : `PKR ${r(group.actualMinor)}`}</td><td>{group.varianceMinor === null ? 'Unavailable' : `PKR ${r(group.varianceMinor)}`}</td></tr>)}</tbody></table></div>
         </>}
       </section>
 

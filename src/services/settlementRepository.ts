@@ -145,6 +145,7 @@ function remainingOnLine(data: SharedBusinessData, courierSettlementLineId: stri
 function assertAllocationSafe(data: SharedBusinessData, bankTransactionId: string, lineId: string | undefined, allocatedMinor: number): void {
   const bank = data.bankTransactions.find((transaction) => transaction.id === bankTransactionId)
   if (!bank) throw new Error('Bank transaction not found.')
+  if (bank.direction !== 'credit') throw new Error('Only bank credits can be allocated to courier settlements.')
   if (!Number.isInteger(allocatedMinor) || allocatedMinor <= 0) throw new Error('Allocation amount must be a positive PKR minor-unit amount.')
   if (remainingOnBank(data, bankTransactionId) < allocatedMinor) throw new Error('Allocation would exceed the bank transaction amount.')
   if (lineId) {
@@ -286,6 +287,8 @@ export async function correctBankAllocation(
     const withoutThis = data.bankAllocations.filter((item) => item.id !== allocationId)
     const bank = data.bankTransactions.find((transaction) => transaction.id === nextBankId)
     if (!bank) throw new Error('Bank transaction not found.')
+    if (bank.direction !== 'credit') throw new Error('Only bank credits can be allocated to courier settlements.')
+    if (!Number.isInteger(nextAmount) || nextAmount <= 0) throw new Error('Correction amount must be a positive PKR minor-unit amount.')
     const bankAllocated = withoutThis.filter((item) => item.bankTransactionId === nextBankId).reduce((sum, item) => sum + item.allocatedMinor, 0)
     if (bankAllocated + nextAmount > bank.amountMinor) throw new Error('Correction would exceed the bank transaction amount.')
     if (nextLineId) {
@@ -355,11 +358,10 @@ export async function saveCourierRateCard(input: Omit<CourierRateCard, 'id' | 'c
   let saved: CourierRateCard
   await mutate((data) => {
     if (!input.courierName.trim()) throw new Error('Courier name is required on a rate card.')
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.effectiveDate)) throw new Error('Effective date must be a valid YYYY-MM-DD date.')
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.effectiveDate) || !Number.isFinite(Date.parse(`${input.effectiveDate}T00:00:00Z`)) || new Date(`${input.effectiveDate}T00:00:00Z`).toISOString().slice(0, 10) !== input.effectiveDate) throw new Error('Effective date must be a valid YYYY-MM-DD date.')
     const existing = input.id ? data.courierRateCards.find((card) => card.id === input.id) : undefined
     if (existing) {
-      Object.assign(existing, { ...input, id: existing.id, createdAt: existing.createdAt, updatedAt: now() })
-      saved = existing
+      throw new Error('Courier rate cards are immutable. Add a new card with its correct effective date to preserve historical calculations.')
     } else {
       saved = { ...input, id: createId('rate-card'), createdAt: now(), updatedAt: now() }
       data.courierRateCards.push(saved)
@@ -370,6 +372,10 @@ export async function saveCourierRateCard(input: Omit<CourierRateCard, 'id' | 'c
 
 export async function deleteCourierRateCard(id: string): Promise<void> {
   await mutate((data) => {
+    const card = data.courierRateCards.find((item) => item.id === id)
+    if (card && data.orders.some((order) => (order.dispatchDate ?? order.orderDate) >= card.effectiveDate && (order.courierPartner ?? data.courierSettlementLines.find((line) => line.orderId === order.id)?.courierName ?? '').toLocaleLowerCase() === card.courierName.toLocaleLowerCase())) {
+      throw new Error('This rate card is referenced by historical orders and cannot be deleted. Add a new effective-dated card instead.')
+    }
     data.courierRateCards = data.courierRateCards.filter((card) => card.id !== id)
   })
 }

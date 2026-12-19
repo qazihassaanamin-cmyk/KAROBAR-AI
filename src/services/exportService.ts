@@ -14,6 +14,8 @@ import {
 } from "../domain/khata";
 import { calculateSkuProfitability } from "../domain/skuProfitability";
 import { buildCashFlowForecast } from "../domain/cashFlow";
+import { calculateCustomerRfm, resolveAnalyticsWindow } from "../domain/shopAnalytics";
+import { calculateShopProfitBridge } from "../domain/shopFinanceIntegration";
 
 /**
  * Professional CSV/XLSX export definitions for KAROBAR IQ.
@@ -25,6 +27,11 @@ import { buildCashFlowForecast } from "../domain/cashFlow";
 
 export type ExportReportId =
   | "orders"
+  | "sales_by_channel"
+  | "pos_shifts"
+  | "customer_segments"
+  | "cashflow"
+  | "profitability"
   | "invoices"
   | "customers"
   | "suppliers"
@@ -38,6 +45,7 @@ export type ExportReportId =
   | "stock_movements"
   | "purchase_orders"
   | "goods_receipts"
+  | "source_documents"
   | "landed_costs"
   | "purchase_returns"
   | "fx"
@@ -56,6 +64,10 @@ export interface ExportReportMeta {
   supportsSupplier: boolean;
   supportsProduct: boolean;
   supportsCourier: boolean;
+  supportsLocation?: boolean;
+  supportsChannel?: boolean;
+  supportsSegment?: boolean;
+  supportsVariant?: boolean;
 }
 
 export interface ExportFilters {
@@ -67,6 +79,10 @@ export interface ExportFilters {
   supplierId?: string;
   productId?: string;
   courierName?: string;
+  locationId?: string;
+  channel?: string;
+  variantId?: string;
+  segment?: string;
 }
 
 export const EXPORT_REPORTS: ExportReportMeta[] = [
@@ -82,6 +98,33 @@ export const EXPORT_REPORTS: ExportReportMeta[] = [
     supportsProduct: true,
     supportsCourier: true,
   },
+  ...(["sales_by_channel", "pos_shifts", "customer_segments"] as const).map((id) => ({
+    id,
+    label: id === "sales_by_channel" ? "Sales by channel" : id === "pos_shifts" ? "POS shifts" : "Customer segments",
+    description: id === "sales_by_channel" ? "Sales totals by order channel." : id === "pos_shifts" ? "Cash drawer shifts with staff, dates and variance." : "Customer RFM segments and recorded balances.",
+    supportsDate: true,
+    supportsCurrency: false,
+    supportsStatus: id === "pos_shifts",
+    supportsCustomer: id === "customer_segments",
+    supportsSupplier: false,
+    supportsProduct: false,
+    supportsCourier: false,
+    supportsLocation: id === 'sales_by_channel',
+    supportsChannel: id === 'sales_by_channel',
+    supportsSegment: id === 'customer_segments',
+  })),
+  ...(['cashflow', 'profitability'] as const).map((id) => ({
+    id,
+    label: id === 'cashflow' ? 'Cash flow forecast' : 'Shop profitability bridge',
+    description: id === 'cashflow' ? 'Forecast cash events with source references.' : 'Actual sales, COGS, costs and profit bridge.',
+    supportsDate: true,
+    supportsCurrency: false,
+    supportsStatus: false,
+    supportsCustomer: false,
+    supportsSupplier: false,
+    supportsProduct: false,
+    supportsCourier: false,
+  })),
   {
     id: "invoices",
     label: "Invoices",
@@ -122,9 +165,9 @@ export const EXPORT_REPORTS: ExportReportMeta[] = [
     id: "receivables_aging",
     label: "Receivables aging",
     description: "Outstanding customer balances by aging bucket.",
-    supportsDate: false,
+    supportsDate: true,
     supportsCurrency: true,
-    supportsStatus: false,
+    supportsStatus: true,
     supportsCustomer: true,
     supportsSupplier: false,
     supportsProduct: false,
@@ -134,9 +177,9 @@ export const EXPORT_REPORTS: ExportReportMeta[] = [
     id: "payables_aging",
     label: "Payables aging",
     description: "Outstanding supplier balances by aging bucket.",
-    supportsDate: false,
+    supportsDate: true,
     supportsCurrency: true,
-    supportsStatus: false,
+    supportsStatus: true,
     supportsCustomer: false,
     supportsSupplier: true,
     supportsProduct: false,
@@ -146,13 +189,15 @@ export const EXPORT_REPORTS: ExportReportMeta[] = [
     id: "settlement_discrepancies",
     label: "Settlement discrepancies",
     description: "Open reconciliation issues.",
-    supportsDate: false,
+    supportsDate: true,
     supportsCurrency: true,
     supportsStatus: true,
-    supportsCustomer: false,
+    supportsCustomer: true,
     supportsSupplier: false,
     supportsProduct: false,
     supportsCourier: true,
+    supportsLocation: true,
+    supportsChannel: true,
   },
   {
     id: "courier_fee_variance",
@@ -189,6 +234,7 @@ export const EXPORT_REPORTS: ExportReportMeta[] = [
     supportsSupplier: false,
     supportsProduct: true,
     supportsCourier: false,
+    supportsVariant: true,
   },
   {
     id: "inventory",
@@ -201,6 +247,8 @@ export const EXPORT_REPORTS: ExportReportMeta[] = [
     supportsSupplier: false,
     supportsProduct: true,
     supportsCourier: false,
+    supportsLocation: true,
+    supportsVariant: true,
   },
   {
     id: "stock_movements",
@@ -213,6 +261,8 @@ export const EXPORT_REPORTS: ExportReportMeta[] = [
     supportsSupplier: false,
     supportsProduct: true,
     supportsCourier: false,
+    supportsLocation: true,
+    supportsVariant: true,
   },
   {
     id: "purchase_orders",
@@ -225,6 +275,7 @@ export const EXPORT_REPORTS: ExportReportMeta[] = [
     supportsSupplier: true,
     supportsProduct: true,
     supportsCourier: false,
+    supportsLocation: true,
   },
   {
     id: "goods_receipts",
@@ -236,6 +287,19 @@ export const EXPORT_REPORTS: ExportReportMeta[] = [
     supportsCustomer: false,
     supportsSupplier: true,
     supportsProduct: true,
+    supportsCourier: false,
+    supportsLocation: true,
+  },
+  {
+    id: "source_documents",
+    label: "Source documents / receipts",
+    description: "Document metadata, verification state, links and review audit trail.",
+    supportsDate: true,
+    supportsCurrency: false,
+    supportsStatus: true,
+    supportsCustomer: false,
+    supportsSupplier: true,
+    supportsProduct: false,
     supportsCourier: false,
   },
   {
@@ -281,7 +345,7 @@ export const EXPORT_REPORTS: ExportReportMeta[] = [
     description: "Matching and correction audit trail.",
     supportsDate: true,
     supportsCurrency: false,
-    supportsStatus: false,
+    supportsStatus: true,
     supportsCustomer: false,
     supportsSupplier: false,
     supportsProduct: false,
@@ -312,7 +376,7 @@ export interface ExportTable {
 // --- Formula injection protection --------------------------------------------
 
 /** Characters that a spreadsheet may treat as the start of a formula. */
-const FORMULA_PREFIX = /^[=+\-@\t\r]/;
+const FORMULA_PREFIX = /^[\u0000-\u0020]*[=+\-@]/;
 
 export function protectFormulaValue(value: unknown): string {
   if (value === null || value === undefined) return "";
@@ -358,6 +422,7 @@ export function buildExportTable(
         "customer_id",
         "status",
         "payment_method",
+        "channel",
         "currency",
         "gross_total",
         "discount",
@@ -367,6 +432,7 @@ export function buildExportTable(
         "tracking_number",
         "courier_partner",
         "dispatch_date",
+        "location",
       ];
       const orderMatchesProduct = (orderId: string) =>
         !filters.productId ||
@@ -381,6 +447,8 @@ export function buildExportTable(
             matchesCurrency(order.currency, filters) &&
             (!filters.status || order.status === filters.status || order.fulfilmentStatus === filters.status) &&
             (!filters.customerId || order.customerId === filters.customerId) &&
+            (!filters.channel || order.channel === filters.channel) &&
+            (!filters.locationId || data.orderItems.some((item) => item.orderId === order.id && item.locationId === filters.locationId)) &&
             (!filters.courierName ||
               order.courierPartner === filters.courierName) &&
             orderMatchesProduct(order.id),
@@ -391,6 +459,7 @@ export function buildExportTable(
           customer_id: order.customerId ?? "",
           status: order.status,
           payment_method: order.paymentMethod,
+          channel: order.channel,
           currency: order.currency,
           gross_total: minorToAmount(order.grossTotalMinor),
           discount: minorToAmount(order.discountMinor),
@@ -402,9 +471,10 @@ export function buildExportTable(
           tracking_number: protectFormulaValue(order.trackingNumber ?? ""),
           courier_partner: protectFormulaValue(order.courierPartner ?? ""),
           dispatch_date: order.dispatchDate ?? "",
+          location: protectFormulaValue([...new Set(data.orderItems.filter((item) => item.orderId === order.id && (!filters.locationId || item.locationId === filters.locationId)).map((item) => data.locations?.find((location) => location.id === item.locationId)?.name ?? item.locationId ?? ""))].join("; ")),
         }));
       const total = data.orders
-        .filter((order) => inDateRange(order.orderDate, filters))
+        .filter((order) => inDateRange(order.orderDate, filters) && matchesCurrency(order.currency, filters) && (!filters.status || order.status === filters.status || order.fulfilmentStatus === filters.status) && (!filters.customerId || order.customerId === filters.customerId) && (!filters.channel || order.channel === filters.channel) && (!filters.courierName || order.courierPartner === filters.courierName) && orderMatchesProduct(order.id) && (!filters.locationId || data.orderItems.some((item) => item.orderId === order.id && item.locationId === filters.locationId)))
         .reduce((sum, order) => sum + order.grossTotalMinor, 0);
       return {
         columns,
@@ -412,6 +482,46 @@ export function buildExportTable(
         rowCount: rows.length,
         summary: `${rows.length} orders · gross total PKR ${(total / 100).toFixed(2)}`,
       };
+    }
+    case "sales_by_channel": {
+      const groups = new Map<string, { orders: number; gross: number; discounts: number; refunds: number }>();
+      for (const order of data.orders) {
+        if (!inDateRange(order.orderDate, filters) || (filters.channel && filters.channel !== order.channel) || (filters.customerId && filters.customerId !== order.customerId)) continue;
+        if (filters.locationId && !data.orderItems.some((item) => item.orderId === order.id && item.locationId === filters.locationId)) continue;
+        const group = groups.get(order.channel) ?? { orders: 0, gross: 0, discounts: 0, refunds: 0 };
+        group.orders += 1;
+        group.gross += order.grossTotalMinor;
+        group.discounts += order.discountMinor;
+        group.refunds += (data.saleReturns ?? []).filter((item) => item.originalOrderId === order.id && ['refunded', 'exchanged', 'written_off'].includes(item.status)).reduce((sum, item) => sum + item.refundAmountMinor, 0);
+        groups.set(order.channel, group);
+      }
+      const rows = [...groups.entries()].map(([channel, group]) => ({ channel, order_count: group.orders, gross_sales: minorToAmount(group.gross), discounts: minorToAmount(group.discounts), refunds: minorToAmount(group.refunds), net_sales: minorToAmount(Math.max(0, group.gross - group.discounts - group.refunds)) }));
+      return { columns: ['channel', 'order_count', 'gross_sales', 'discounts', 'refunds', 'net_sales'], rows, rowCount: rows.length, summary: `${rows.length} sales channel(s)` };
+    }
+    case "cashflow": {
+      const startDate = filters.fromDate ?? data.businessProfiles[0]?.snapshotDate ?? new Date().toISOString().slice(0, 10);
+      const forecast = buildCashFlowForecast(data, { startDate, horizonDays: 90 });
+      const rows = forecast.events.filter((event) => inDateRange(event.date, filters)).map((event) => ({ event_id: protectFormulaValue(event.id), source_id: protectFormulaValue(event.sourceId), date: event.date, label: protectFormulaValue(event.label), direction: event.kind, certainty: event.certainty, amount: minorToAmount(event.amountMinor) }));
+      return { columns: ['event_id', 'source_id', 'date', 'label', 'direction', 'certainty', 'amount'], rows, rowCount: rows.length, summary: `${rows.length} forecast event(s) · opening PKR ${(forecast.openingMinor / 100).toFixed(2)}` };
+    }
+    case "profitability": {
+      const bridge = calculateShopProfitBridge(data, { startDate: filters.fromDate, endDate: filters.toDate });
+      const values = [
+        ['gross_sales', bridge.grossSalesMinor], ['discounts', bridge.discountsMinor], ['returns', bridge.returnsMinor], ['net_sales', bridge.netSalesMinor], ['cogs', bridge.cogsMinor], ['gross_profit', bridge.grossProfitMinor], ['packaging', bridge.packagingMinor], ['courier_payment_fees', bridge.courierPaymentFeesMinor], ['return_handling', bridge.returnHandlingMinor], ['damaged_write_off', bridge.damagedWriteOffMinor], ['contribution', bridge.contributionMinor], ['fixed_costs', bridge.fixedCostsMinor], ['operating_profit', bridge.operatingProfitMinor],
+      ];
+      const rows = values.map(([metric, amount]) => ({ metric, amount: minorToAmount(Number(amount)), currency: bridge.currency }));
+      return { columns: ['metric', 'amount', 'currency'], rows, rowCount: rows.length, summary: `Profitability bridge · ${rows.length} source-derived metrics` };
+    }
+    case "pos_shifts": {
+      const rows = (data.cashDrawerSessions ?? []).filter((shift) => inDateRange(shift.openedAt.slice(0, 10), filters) && (!filters.status || shift.status === filters.status)).map((shift) => ({ shift_id: protectFormulaValue(shift.id), staff_id: protectFormulaValue(shift.staffId), opened_at: shift.openedAt, closed_at: shift.closedAt ?? '', status: shift.status, opening_cash: minorToAmount(shift.openingCashMinor), expected_cash: minorToAmount(shift.expectedCashMinor), closing_cash: minorToAmount(shift.closingCashMinor), variance: minorToAmount(shift.varianceMinor) }));
+      return { columns: ['shift_id', 'staff_id', 'opened_at', 'closed_at', 'status', 'opening_cash', 'expected_cash', 'closing_cash', 'variance'], rows, rowCount: rows.length, summary: `${rows.length} POS shift(s)` };
+    }
+    case "customer_segments": {
+      const anchor = filters.toDate ?? filters.fromDate ?? data.businessProfiles[0]?.snapshotDate ?? new Date().toISOString().slice(0, 10);
+      const window = resolveAnalyticsWindow(data, { preset: 'custom', customStart: filters.fromDate ?? anchor, customEnd: filters.toDate ?? anchor });
+      const result = calculateCustomerRfm(data, window);
+      const rows = result.rows.filter((row) => (!filters.customerId || row.customerId === filters.customerId) && (!filters.segment || row.segment === filters.segment)).map((row) => ({ customer_id: protectFormulaValue(row.customerId), customer_name: protectFormulaValue(row.displayName), segment: row.segment, segment_label: row.segmentLabel, last_order_date: row.lastOrderDate ?? '', orders_in_period: row.ordersInPeriod, net_spend: minorToAmount(row.netSpendInPeriodMinor), outstanding: minorToAmount(row.balanceOutstandingMinor), overdue: minorToAmount(row.overdueBalanceMinor), source_order_ids: protectFormulaValue(row.orderIds.join('; ')) }));
+      return { columns: ['customer_id', 'customer_name', 'segment', 'segment_label', 'last_order_date', 'orders_in_period', 'net_spend', 'outstanding', 'overdue', 'source_order_ids'], rows, rowCount: rows.length, summary: `${rows.length} customer segment(s) · ${window.startDate}–${window.endDate}` };
     }
     case "invoices": {
       const columns = [
@@ -548,18 +658,22 @@ export function buildExportTable(
       const columns = [
         "bucket",
         "target_id",
+        "party_id",
         "label",
         "due_date",
         "outstanding",
+        "currency",
         "overdue_days",
       ];
       const rows = AGING_BUCKETS.flatMap((bucket) =>
-        report.buckets[bucket].rows.map((row) => ({
+        report.buckets[bucket].rows.filter((row) => (!filters.customerId && !filters.supplierId || row.partyId === (isReceivable ? filters.customerId : filters.supplierId)) && matchesCurrency(row.currency, filters) && (!filters.status || filters.status === bucket) && inDateRange(row.dueDate, filters)).map((row) => ({
           bucket: AGING_LABELS[bucket],
           target_id: protectFormulaValue(row.targetId),
+          party_id: protectFormulaValue(row.partyId),
           label: protectFormulaValue(row.label),
           due_date: row.dueDate ?? "",
           outstanding: minorToAmount(row.outstandingMinor),
+          currency: row.currency,
           overdue_days: row.overdueDays,
         })),
       );
@@ -567,7 +681,7 @@ export function buildExportTable(
         columns,
         rows,
         rowCount: rows.length,
-        summary: `${isReceivable ? "Receivables" : "Payables"} aging · ${rows.length} outstanding item(s)`,
+        summary: `${isReceivable ? "Receivables" : "Payables"} aging · ${rows.length} item(s) · ${Object.entries(report.totalsByCurrency).map(([currency, amount]) => `${currency} ${(amount / 100).toFixed(2)}`).join(' + ')}`,
       };
     }
     case "settlement_discrepancies": {
@@ -579,15 +693,28 @@ export function buildExportTable(
         "order_id",
         "bank_transaction_id",
         "courier_settlement_line_id",
+        "source_import_id",
+        "source_worksheet",
+        "source_row",
+        "bank_transaction_ids",
         "amount",
         "currency",
         "explanation",
       ];
       const rows = data.reconciliationIssues
         .filter(
-          (issue) =>
+          (issue) => {
+            const line = data.courierSettlementLines.find((item) => item.id === issue.courierSettlementLineId)
+            const order = data.orders.find((item) => item.id === issue.orderId)
+            return (
             (!filters.status || issue.status === filters.status) &&
-            matchesCurrency(issue.currency, filters),
+            matchesCurrency(issue.currency, filters) &&
+            inDateRange(line?.settlementDate ?? order?.dispatchDate ?? order?.orderDate, filters) &&
+            (!filters.courierName || line?.courierName === filters.courierName) &&
+            (!filters.customerId || order?.customerId === filters.customerId) &&
+            (!filters.channel || order?.channel === filters.channel) &&
+            (!filters.locationId || data.orderItems.some((item) => item.orderId === issue.orderId && item.locationId === filters.locationId)))
+          },
         )
         .map((issue) => ({
           issue_id: protectFormulaValue(issue.id),
@@ -601,6 +728,10 @@ export function buildExportTable(
           courier_settlement_line_id: protectFormulaValue(
             issue.courierSettlementLineId ?? "",
           ),
+          source_import_id: protectFormulaValue(issue.sourceImportId ?? ""),
+          source_worksheet: protectFormulaValue(issue.sourceWorksheet ?? ""),
+          source_row: issue.sourceRow ?? "",
+          bank_transaction_ids: protectFormulaValue((issue.bankTransactionIds ?? []).join('; ')),
           amount: minorToAmount(issue.amountMinor),
           currency: issue.currency,
           explanation: protectFormulaValue(issue.explanation),
@@ -631,7 +762,10 @@ export function buildExportTable(
         .filter(
           (entry) =>
             inDateRange(entry.orderDate, filters) &&
-            (!filters.courierName || entry.courierName === filters.courierName),
+            (!filters.courierName || entry.courierName === filters.courierName) &&
+            (!filters.customerId || data.orders.find((order) => order.id === entry.orderId)?.customerId === filters.customerId) &&
+            (!filters.channel || data.orders.find((order) => order.id === entry.orderId)?.channel === filters.channel) &&
+            (!filters.locationId || data.orderItems.some((item) => item.orderId === entry.orderId && item.locationId === filters.locationId)),
         )
         .map((entry) => ({
           order_id: protectFormulaValue(entry.orderId),
@@ -715,7 +849,7 @@ export function buildExportTable(
       const result = calculateSkuProfitability(data);
       const rows = result.rows
         .filter(
-          (row) => !filters.productId || row.productId === filters.productId,
+          (row) => (!filters.productId || row.productId === filters.productId) && (!filters.variantId || row.variantId === filters.variantId),
         )
         .map((row) => ({
           sku: protectFormulaValue(row.sku),
@@ -779,9 +913,14 @@ export function buildExportTable(
       })
       const rows = variantRows
         .filter(({ product }) => !filters.productId || product.id === filters.productId)
+        .filter(({ variant }) => !filters.variantId || variant?.id === filters.variantId)
+        .flatMap(({ product, variant }) => {
+          if (filters.locationId && !(data.stockBalances ?? []).some((balance) => balance.productId === product.id && (!variant || balance.variantId === variant.id) && balance.locationId === filters.locationId)) return []
+          return [{ product, variant }]
+        })
         .map(({ product, variant }) => {
           const balances = variant
-            ? (data.stockBalances ?? []).filter((balance) => balance.variantId === variant.id)
+            ? (data.stockBalances ?? []).filter((balance) => balance.variantId === variant.id && (!filters.locationId || balance.locationId === filters.locationId))
             : []
           const purchaseCost = variant?.purchaseCostMinor ?? product.purchaseCostMinor
           const packagingCost = variant?.packagingCostMinor ?? product.packagingCostMinor
@@ -839,6 +978,8 @@ export function buildExportTable(
         .filter(
           (movement) =>
             (!filters.productId || movement.productId === filters.productId) &&
+              (!filters.variantId || movement.variantId === filters.variantId) &&
+              (!filters.locationId || movement.locationId === filters.locationId) &&
             inDateRange(movement.occurredAt.slice(0, 10), filters),
         )
         .map((movement) => ({
@@ -867,6 +1008,7 @@ export function buildExportTable(
         .filter((po) =>
           (!filters.supplierId || po.supplierId === filters.supplierId) &&
           (!filters.status || po.status === filters.status) &&
+          (!filters.locationId || po.locationId === filters.locationId) &&
           inDateRange(po.orderDate, filters),
         )
         .flatMap((po) => lineRecords.filter((line) => line.purchaseOrderId === po.id && (!filters.productId || line.productId === filters.productId)).map((line) => {
@@ -897,7 +1039,7 @@ export function buildExportTable(
         .filter((line) => !filters.productId || line.productId === filters.productId)
         .flatMap((line) => {
           const receipt = data.goodsReceipts?.find((item) => item.id === line.goodsReceiptId)
-          if (!receipt || (filters.supplierId && receipt.supplierId !== filters.supplierId) || !inDateRange(receipt.receivedDate, filters)) return []
+          if (!receipt || (filters.supplierId && receipt.supplierId !== filters.supplierId) || (filters.locationId && receipt.locationId !== filters.locationId) || !inDateRange(receipt.receivedDate, filters)) return []
           const variant = data.productVariants?.find((item) => item.id === line.variantId)
           return [{
             grn_number: protectFormulaValue(receipt.grnNumber),
@@ -916,6 +1058,14 @@ export function buildExportTable(
           }]
         })
       return { columns, rows, rowCount: rows.length, summary: `${rows.length} goods-receipt line(s)` }
+    }
+    case "source_documents": {
+      const columns = ['document_id', 'name', 'kind', 'file_name', 'mime_type', 'file_size_bytes', 'sha256', 'status', 'confirmed_by_user', 'document_reference', 'vendor', 'date', 'currency', 'total', 'linked_expense_id', 'linked_payment_id', 'linked_invoice_id', 'audit_history'];
+      const rows = data.sourceDocuments.filter((document) => inDateRange(document.createdAt.slice(0, 10), filters) && (!filters.status || document.status === filters.status) && (!filters.supplierId || document.confirmedFields?.vendor === data.suppliers.find((supplier) => supplier.id === filters.supplierId)?.name)).map((document) => {
+        const fields = document.confirmedFields ?? document.extractedFields ?? {};
+        return { document_id: protectFormulaValue(document.id), name: protectFormulaValue(document.name), kind: document.kind, file_name: protectFormulaValue(document.fileName), mime_type: document.mimeType, file_size_bytes: document.fileSizeBytes, sha256: document.fileHash, status: document.status, confirmed_by_user: document.confirmedByUser ? 'yes' : 'no', document_reference: protectFormulaValue(fields.documentReference ?? ''), vendor: protectFormulaValue(fields.vendor ?? ''), date: fields.date ?? '', currency: fields.currency ?? '', total: minorToAmount(fields.total === undefined ? undefined : Math.round(fields.total * 100)), linked_expense_id: protectFormulaValue(document.linkedExpenseId ?? ''), linked_payment_id: protectFormulaValue(document.linkedPaymentRecordId ?? ''), linked_invoice_id: protectFormulaValue(document.linkedInvoiceId ?? ''), audit_history: protectFormulaValue(JSON.stringify(document.audit)) };
+      });
+      return { columns, rows, rowCount: rows.length, summary: `${rows.length} source document(s) · original blobs remain in workspace storage` };
     }
     case "landed_costs": {
       const columns = ["source_key", "grn_number", "supplier", "category", "description", "amount", "currency", "allocation_method", "created_at"]
@@ -1047,7 +1197,7 @@ export function buildExportTable(
         "new_value",
       ];
       const rows = data.matchAuditLog
-        .filter((entry) => inDateRange(entry.createdAt.slice(0, 10), filters))
+        .filter((entry) => inDateRange(entry.createdAt.slice(0, 10), filters) && (!filters.status || entry.action === filters.status))
         .map((entry) => ({
           audit_id: protectFormulaValue(entry.id),
           created_at: entry.createdAt.slice(0, 19).replace("T", " "),

@@ -560,6 +560,7 @@ export async function createInvoiceFromOrder(orderId: string, draft = true): Pro
     invoice = {
       id: invoiceId,
       orderId,
+      customerId: order.customerId,
       invoiceNumber: `INV-${String(maximumNumber + 1).padStart(4, '0')}`,
       issueDate: new Date().toISOString().slice(0, 10),
       status: draft ? 'draft' : 'issued',
