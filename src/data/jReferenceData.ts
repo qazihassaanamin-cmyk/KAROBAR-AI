@@ -6,15 +6,15 @@ import { migrateSharedBusinessData } from '../domain/catalogueMigration'
  */
 export function createJReferenceData() {
   const data = createDemoBusinessData()
-  data.businessProfiles[0] = { ...data.businessProfiles[0], id: 'business-j-reference', name: 'J. (reference workspace)', businessType: 'fashion_retail' }
-  data.customers[0].displayName = 'Synthetic customer'
+  data.businessProfiles[0] = { ...data.businessProfiles[0], id: 'business-j-reference', name: 'Demo clothing shop', businessType: 'fashion_retail' }
+  data.customers[0].displayName = 'Ahsan Clothing Store'
   const assortment = [
     { name: 'Men’s cotton kurta', category: 'Men', sku: 'J-TEST-KURTA' },
     { name: 'Women’s unstitched outfit', category: 'Women', sku: 'J-TEST-OUTFIT' },
     { name: 'Fragrance gift set', category: 'Fragrance & Beauty', sku: 'J-TEST-FRAGRANCE' },
   ]
   data.products = data.products.map((product, i) => ({ ...product, ...assortment[i] }))
-  data.profitabilityPlans[0].name = 'Synthetic reference assortment mix'
+  data.profitabilityPlans[0].name = 'Clothing sales plan'
   const template = data.products[0]
   for (const [id, name, category, sku, price, cost, stock] of [
     ['teen-kurta', 'Teen embroidered kurta', 'Teens', 'J-TEEN-KURTA', 2800, 1400, 18],

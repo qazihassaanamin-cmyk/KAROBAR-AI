@@ -1,3 +1,5 @@
+> **Paused for this release:** the cloud feature is disabled in code and removed from navigation. Do not apply these setup instructions until the feature is approved and re-enabled. Use local backup files in the meantime.
+
 # Cloud backup setup
 
 KAROBAR IQ works offline with IndexedDB. Supabase provides an optional private, versioned copy of a real business (including financial records and attached documents). It does not replace the local database or provide live multi-device collaboration.

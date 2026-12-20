@@ -1,0 +1,42 @@
+const {chromium}=require('playwright')
+const assert=require('node:assert/strict')
+;(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']})
+ const base=process.env.UI_BASE_URL||'http://127.0.0.1:4173'
+ const context=await browser.newContext({viewport:{width:390,height:844},acceptDownloads:true})
+ try{
+ const p=await context.newPage()
+ const errors=[];p.on('pageerror',e=>errors.push(e.message))
+ await p.goto(base);await p.getByRole('button',{name:/Learn with a demo shop/}).click()
+ await p.getByRole('button',{name:/Clothing shop/}).click()
+ await p.getByRole('button',{name:'Close tutorial'}).click()
+ await p.getByRole('heading',{name:'Demo clothing shop',exact:true}).waitFor()
+ // Emulate an older saved demo without changing any recorded transactions.
+ await p.evaluate(()=>new Promise((resolve,reject)=>{const r=indexedDB.open('karobar-iq');r.onsuccess=()=>{const db=r.result;const tx=db.transaction('businessProfiles','readwrite');const store=tx.objectStore('businessProfiles');const read=store.getAll();read.onsuccess=()=>{const old=read.result[0];store.delete(old.id);store.put({...old,id:'business-j-reference',name:'J. (reference workspace)'})};tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>reject(tx.error)}}))
+ await p.close()
+ const returning=await context.newPage();returning.on('pageerror',e=>errors.push(e.message))
+ await returning.goto(base+'/analytics')
+ await returning.getByRole('heading',{name:'Welcome to KAROBAR IQ'}).waitFor()
+ assert.equal(await returning.getByRole('navigation',{name:'Modules'}).count(),0)
+ await returning.getByRole('button',{name:'Continue current shop'}).click()
+ await returning.getByRole('heading',{name:'Demo clothing shop',exact:true}).waitFor()
+ assert.equal(await returning.getByText('J. (reference workspace)',{exact:true}).count(),0)
+ await returning.getByRole('button',{name:'Choose shop'}).click()
+ await returning.getByRole('button',{name:/Learn with a demo shop/}).click()
+ returning.on('dialog',d=>d.accept())
+ const backup=returning.waitForEvent('download')
+ await returning.getByRole('button',{name:/Kiryana shop/}).click()
+ await backup
+ await returning.getByRole('heading',{name:'Mohalla Kiryana Store',exact:true}).waitFor()
+ await returning.getByRole('button',{name:'Close tutorial'}).click()
+ await returning.getByText('Manage this workspace',{exact:true}).click()
+ const resetBackup=returning.waitForEvent('download')
+ await returning.getByRole('button',{name:/Start over/}).click()
+ await resetBackup
+ await returning.getByRole('heading',{name:'Welcome to KAROBAR IQ'}).waitFor()
+ const profiles=await returning.evaluate(()=>new Promise(resolve=>{const r=indexedDB.open('karobar-iq');r.onsuccess=()=>{const db=r.result;const q=db.transaction('businessProfiles').objectStore('businessProfiles').count();q.onsuccess=()=>{db.close();resolve(q.result)}}}))
+ assert.equal(profiles,0)
+ assert.deepEqual(errors,[])
+ console.log('Returning demo startup, legacy labels, continue, reopening choices and safe demo switching and start over passed.')
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exit(1)})

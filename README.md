@@ -8,7 +8,7 @@ On first launch, choose **Learn with a demo shop** or **Start my business**. The
 
 ## Important limitations
 
-This is not a bank, payment gateway, real courier/bank integration, lending or loan-approval platform, official credit-rating agency, tax-filing system, official ePRC issuer, or replacement for an accountant. Data entry and imports are manual/spreadsheet-based. The local workspace includes shared IndexedDB data, sales/inventory, imports/reconciliation, cash-flow planning, profitability analysis, an explainable readiness index, FXTRACE, the Command Centre and an optional Groq-backed Business Copilot. Browser storage does not synchronize automatically between devices. Optional Supabase sign-in and manual or automatic private cloud backups require setup.
+This is not a bank, payment gateway, real courier/bank integration, lending or loan-approval platform, official credit-rating agency, tax-filing system, official ePRC issuer, or replacement for an accountant. Data entry and imports are manual/spreadsheet-based. The local workspace includes shared IndexedDB data, sales/inventory, imports/reconciliation, cash-flow planning, profitability analysis, an explainable readiness index, FXTRACE, the Command Centre and an optional Groq-backed Business Copilot. Browser storage does not synchronize automatically between devices. Cloud backup is paused for this release. Export and restore a local backup file to move between devices.
 
 ## Tech stack
 
@@ -131,13 +131,15 @@ The test command runs the Vitest suite and the Node Copilot API checks. Follow [
 The documentation covers the product, architecture, data and sample values, and the priority-based roadmap.
 
 
-### Guided demo, accounting, and optional cloud backup
+### Guided demo, accounting, and local backup
+
+Returning demo users see the shop choices once per new browser tab. Choose a demo, start a real business, or continue your saved shop. Choose shop on Shop Overview opens the choices again. Switching a demo downloads the current records before replacement. Real businesses open directly and cannot be overwritten by the demo selector. Manage this workspace → Start over downloads a backup and, after confirmation, clears saved business records and returns to the welcome screen. Reset demo restores the original demo and returns to Shop Overview. Legacy demo names are cleaned without changing transaction records.
 
 Choose **Learn with a demo shop** or **Start my business** on first launch. Demo records are fictional and separate from real records. In Settlement Detective, download the practice courier and bank Excel files and import them in that order. Both match the demo COD orders; differences are intentional practice cases. Barcode labels use internal SKUs; camera scanning requires HTTPS and camera permission.
 
 Accounting lets users review and post balanced journals, reverse entries, and export reports. Review opening balances, missing costs, unsupported FX and ambiguous records before relying on reports. This is not an audited or tax-certified ledger.
 
-For optional cloud backup, follow the [cloud setup guide](docs/CLOUD_SETUP.md). Run `supabase/workspace.sql` in the linked project, enable email authentication, and rebuild after Vercel receives the public variables. The Vercel integration names `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` work directly. Private, version-checked backups can be saved manually or automatically while the shop is open. Restoration is explicit; this is not real-time multi-user collaboration. Never expose service-role or secret keys.
+**Cloud backup is locked for this release.** The Supabase integration code remains in the repository for future activation. No database setup or cloud credentials are needed. Use Manage this workspace → Export backup / Restore backup for private local files. The [cloud setup guide](docs/CLOUD_SETUP.md) is retained for a future release.
 
 The **Kiryana / grocery shop** demo has 25 stocked pack-size grocery items, 14 buyers, 3 suppliers, 42 varied sales, customer credit and part payments, and four received supplier orders with linked bills and payments. Use the demo switch only while a demo is active. Packed quantities use whole units; loose weight selling, expiry-lot tracking and weighing-scale integration are not implemented.
 

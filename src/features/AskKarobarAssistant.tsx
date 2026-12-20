@@ -27,7 +27,6 @@ const starters: Record<string, string[]> = {
   '/khata': ['Who owes me money?', 'What do I owe suppliers?', 'Write a payment reminder'],
   '/exports': ['Which report shows stock changes?', 'Help me choose a report', 'Which payments do not match?'],
   '/karobar-score': ['How healthy is my shop?', 'What records are missing?', 'How can I improve my shop?'],
-  '/cloud': ['How do I back up my shop?', 'How do I restore saved records?', 'Can I move my records to another device?'],
 }
 
 const draftOptions: Array<{ value: CopilotDraftType; label: string }> = [
