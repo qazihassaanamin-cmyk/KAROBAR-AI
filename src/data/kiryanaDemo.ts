@@ -1,3 +1,4 @@
+import { expandDemo } from './expandDemo'
 import { createDemoBusinessData } from './demoData'
 import { migrateSharedBusinessData } from '../domain/catalogueMigration'
 import type { SharedBusinessData, TenderMethod } from '../types/data'
@@ -20,12 +21,16 @@ export function createKiryanaDemo():SharedBusinessData{
     ['tea','Tea 190 g pack','Drinks',390,351,22,6,'grocery'],['milk','UHT milk 1 L','Dairy',280,259,32,10,'daily'],['yogurt','Yogurt 500 g cup','Dairy',150,132,12,4,'daily'],
     ['biscuit','Tea biscuits pack','Snacks',60,51,75,20,'grocery'],['chips','Potato chips pack','Snacks',50,41,62,15,'grocery'],['soap','Bath soap bar','Household',125,108,30,8,'grocery'],
     ['detergent','Washing powder 500 g','Household',210,185,26,7,'grocery'],['salt','Salt 800 g pack','Cooking',55,45,19,5,'grocery'],['water','Water 1.5 L bottle','Drinks',90,72,36,10,'grocery'],
-    ['eggs','Eggs (6 pack)','Dairy',195,170,14,5,'daily'],['bread','Bread loaf','Dairy',145,125,8,5,'daily']
+    ['eggs','Eggs (6 pack)','Dairy',195,170,14,5,'daily'],['bread','Bread loaf','Dairy',145,125,8,5,'daily'],
+    ['chana','Chana 1 kg pack','Staples',350,310,30,8,'grocery'],['besan','Besan 500 g','Staples',190,167,30,7,'flour'],
+    ['noodles','Instant noodles','Snacks',75,63,48,12,'grocery'],['juice','Mango juice 250 ml','Drinks',70,57,40,10,'grocery'],
+    ['toothpaste','Toothpaste 100 g','Household',240,209,25,6,'grocery'],['shampoo','Shampoo sachet','Household',30,24,80,20,'grocery'],
+    ['matches','Matchbox pack','Household',35,28,45,10,'grocery'],['spice','Biryani masala pack','Cooking',140,117,34,9,'grocery']
   ] as const){
     const productId='k-product-'+id
     data.products.push({id:productId,sku:'KIR-'+id.toUpperCase(),name,category,currency:'PKR',sellingPriceMinor:minor(price),purchaseCostMinor:minor(cost),packagingCostMinor:0,deliveryCostMinor:0,otherVariableCostMinor:0,totalVariableCostMinor:minor(cost),openingStock:stock,physicalStock:stock,reservedStock:0,reorderLevel:reorder,active:true,defaultSupplierId:'k-supplier-'+supplier,provenance:'demo',updatedAt:now})
-    data.productCostHistory.push({id:'k-cost-'+id,productId,effectiveDate:day(14),purchaseCostMinor:minor(cost),packagingCostMinor:0,deliveryCostMinor:0,otherVariableCostMinor:0,currency:'PKR',source:'demo'})
-    data.stockMovements.push({id:'k-opening-'+id,productId,quantity:stock,kind:'adjustment',sourceKey:'opening:'+productId,occurredAt:day(14)+'T08:00:00Z',note:'Opening stock',provenance:'demo'})
+    data.productCostHistory.push({id:'k-cost-'+id,productId,effectiveDate:day(35),purchaseCostMinor:minor(cost),packagingCostMinor:0,deliveryCostMinor:0,otherVariableCostMinor:0,currency:'PKR',source:'demo'})
+    data.stockMovements.push({id:'k-opening-'+id,productId,quantity:stock,kind:'adjustment',sourceKey:'opening:'+productId,occurredAt:day(35)+'T08:00:00Z',note:'Opening stock',provenance:'demo'})
   }
   data.orderTenders=[]
   const sales:Array<{buyer?:string;method:TenderMethod;ago:number;items:Array<[string,number]>}>= [
@@ -80,5 +85,5 @@ export function createKiryanaDemo():SharedBusinessData{
   migrated.locations![0].name='Shop counter'
   migrated.locations!.push({...migrated.locations![0],id:'k-stockroom',name:'Back stockroom',kind:'stockroom',isDefault:false})
   for(const variant of migrated.productVariants!)variant.barcode=variant.sku
-  return migrated
+  return expandDemo(migrated, true)
 }

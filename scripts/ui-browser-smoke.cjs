@@ -4,7 +4,7 @@ const {chromium}=require('playwright');
  const p=await b.newPage({viewport:{width:1366,height:900}});
  let errors=[];p.on('pageerror',e=>errors.push(e.message));
  const base=process.env.UI_BASE_URL || 'http://127.0.0.1:4173';
- await p.goto(base);await p.getByRole('button',{name:/Learn with a demo shop/}).click();await p.getByText('Demo clothing shop · Last 30 days').waitFor();await p.getByRole('button',{name:'Close tutorial'}).click();
+ await p.goto(base);await p.getByRole('button',{name:/Learn with a demo shop/}).click(); await p.getByRole('button',{name:/Clothing shop/}).click();await p.getByText('Demo clothing shop · Last 30 days').waitFor();await p.getByRole('button',{name:'Close tutorial'}).click();
  const routes=['/','/catalogue','/purchases','/pos','/sales-inventory','/analytics','/settlements','/cash-flow','/profitability','/karobar-score','/fxtrace','/documents','/khata','/exports','/reconciliation','/marketing','/accounting','/cloud'];
  let overflow=[];let totals=[];for(const width of [1920,1440,1280,1024,768,430,390,360,320]) {await p.setViewportSize({width,height:900});for(const route of routes){ await p.goto(base+route);await p.locator('.page-content h1').waitFor({timeout:10000}); await p.waitForTimeout(80);const m=await p.evaluate(()=>({width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight,viewport:innerWidth}));if(m.width>m.viewport+2)overflow.push({width,route,actual:m.width});if(width===1440)totals.push({route,h:m.height});}}
  await p.setViewportSize({width:1440,height:900});

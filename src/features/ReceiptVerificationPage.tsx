@@ -1,3 +1,4 @@
+import { createPracticePdf, downloadPracticeDocument, downloadPracticeWorkbook, practiceDocuments } from '../data/tutorialFiles'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, FileText, Flag, RefreshCw, Upload } from 'lucide-react'
 import { getAllBusinessData } from '../services/database'
@@ -163,6 +164,17 @@ export default function ReceiptVerificationPage() {
         <span className="preview-badge"><span />Local storage</span>
       </div>
 
+      {data.businessProfiles[0]?.provenance === 'demo' && <details className="overview-panel practice-documents">
+        <summary>Practice files</summary>
+        <div className="template-actions"><button className="secondary-button" onClick={() => downloadPracticeWorkbook(data)}>Business records Excel</button>
+          {practiceDocuments(data).map(doc => <button key={doc.recordId} className="secondary-button" onClick={() => downloadPracticeDocument(doc)}>{doc.name} PDF</button>)}
+        </div>
+        <div className="template-actions">{practiceDocuments(data).map(doc => <button key={doc.recordId} className="secondary-button" onClick={() => void run(async () => {
+          const created = await uploadSourceDocument({fileName:doc.recordId+'.pdf',mimeType:'application/pdf',buffer:createPracticePdf(doc.lines).buffer,kind:doc.kind,linkedExpenseId:doc.kind==='expense'?doc.recordId:undefined})
+          if(doc.kind!=='expense') await linkDocumentToBusinessRecord(created.id,doc.kind,doc.recordId)
+          setSelectedId(created.id)
+        },doc.name+' added for review.')}>Add {doc.name.toLowerCase()}</button>)}</div>
+      </details>}
       <div className="reconciliation-summary">
         <div><span>Verified</span><strong>{counts.verified}</strong></div>
         <div><span>Needs review</span><strong>{counts.needs_review}</strong></div>
@@ -268,8 +280,8 @@ export default function ReceiptVerificationPage() {
                     {data.expenses.map((expense) => <option key={expense.id} value={expense.id}>{expense.description} · PKR {(expense.amountMinor / 100).toFixed(2)}</option>)}
                   </select>
                 ) : <><select value={uploadRecordId} onChange={(event) => setUploadRecordId(event.target.value)}><option value="">Select a saved {kindLabels[selected.kind].toLowerCase()}</option>{selected.kind === 'supplier_bill' ? data.supplierBills.map((bill) => <option key={bill.id} value={bill.id}>{bill.billNumber}</option>) : selected.kind === 'purchase' ? [...(data.purchaseOrders ?? []).map((po) => ({ id: po.id, label: `PO ${po.poNumber}` })), ...(data.goodsReceipts ?? []).map((receipt) => ({ id: receipt.id, label: `Receipt ${receipt.grnNumber}` }))].map((record) => <option key={record.id} value={record.id}>{record.label}</option>) : data.paymentRecords.map((payment) => <option key={payment.id} value={payment.id}>{payment.payerReference} · {payment.currency} {(payment.amountMinor / 100).toFixed(2)}</option>)}</select><button type="button" className="secondary-button" disabled={!uploadRecordId} onClick={() => void run(() => linkDocumentToBusinessRecord(selected.id, selected.kind as 'supplier_bill' | 'purchase' | 'payment', uploadRecordId), 'Document linked to the saved business record.')}>Link document</button></>}
-                {!selected.linkedExpenseId && <button type="button" className="secondary-button" disabled={!uploadExpenseId} onClick={() => void run(() => linkDocumentToExpense(selected.id, uploadExpenseId, selected.kind), 'Linked to expense.')}>Link to expense</button>}
-                <button type="button" className="button-primary" disabled={selected.status !== 'verified' || Boolean(selected.linkedExpenseId)} onClick={() => void run(() => postExpenseFromVerifiedDocument(selected.id), 'Verified document posted to the ledger as an expense.')}>Post verified document to ledger</button>
+                {selected.kind === 'expense' && !selected.linkedExpenseId && <button type="button" className="secondary-button" disabled={!uploadExpenseId} onClick={() => void run(() => linkDocumentToExpense(selected.id, uploadExpenseId, selected.kind), 'Linked to expense.')}>Link to expense</button>}
+                <button type="button" className="button-primary" disabled={selected.status !== 'verified' || Boolean(selected.linkedExpenseId || selected.linkedSupplierBillId || selected.linkedPurchaseOrderId || selected.linkedGoodsReceiptId || selected.linkedPaymentRecordId)} onClick={() => void run(() => postExpenseFromVerifiedDocument(selected.id), 'Verified document posted to the ledger as an expense.')}>Post verified document to ledger</button>
               </div>
               <p className="empty-copy">Suggested or extracted values are never posted automatically. Only a verified, user-confirmed document can be posted to the ledger.</p>
             </div>

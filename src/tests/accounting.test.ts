@@ -80,9 +80,9 @@ describe('persistent double-entry accounting',()=>{
 it('practice files match actual delivered orders, with clear deductions and unique references',async()=>{
   const {tutorialSettlementRows}=await import('../data/tutorialFiles')
   const data=await getAllBusinessData(),courier=tutorialSettlementRows(data,'courier'),bank=tutorialSettlementRows(data,'bank')
-  expect(courier).toHaveLength(4)
-  expect(bank).toHaveLength(4)
-  expect(new Set(courier.map(r=>r.settlement_reference)).size).toBe(4)
+  expect(courier).toHaveLength(8)
+  expect(bank).toHaveLength(8)
+  expect(new Set(courier.map(r=>r.settlement_reference)).size).toBe(8)
   const actual=data.orders.filter(o=>o.id.startsWith('DEMO-COD-')).reduce((sum,o)=>sum+o.expectedNetSettlementMinor,0)
   expect(courier.reduce((sum,r)=>sum+(r.reported_net??0)*100,0)).toBe(actual-20000)
   expect(bank.reduce((sum,r)=>sum+(r.amount??0)*100,0)).toBe(actual-30000)

@@ -24,6 +24,10 @@ import {
   CheckCircle2,
   FileCheck,
   BookOpen,
+  Shirt,
+  ShoppingBasket,
+  ChevronLeft,
+  ChevronRight,
   FileSpreadsheet,
   PackageCheck,
 } from 'lucide-react'
@@ -165,6 +169,10 @@ function Dashboard() {
   const [businessType, setBusinessType] = useState('')
   const [creating, setCreating] = useState(false)
   const [showNewBusiness, setShowNewBusiness] = useState(false)
+  const [welcomeStage, setWelcomeStage] = useState<'start' | 'demo' | 'new'>('start')
+  const welcomeHeadingRef = useRef<HTMLHeadingElement>(null)
+  const goToWelcomeStage = (stage: 'start' | 'demo' | 'new') => { setStatus(''); setWelcomeStage(stage) }
+  useEffect(() => { if (welcomeStage !== 'start') welcomeHeadingRef.current?.focus() }, [welcomeStage])
   const restoreInputRef = useRef<HTMLInputElement>(null)
 
   const refreshBusinessData = async () => {
@@ -231,8 +239,7 @@ function Dashboard() {
   }
 
   // Sample data is explicitly opt-in and always replaces the current workspace.
-  const [demoType,setDemoType]=useState<'clothing'|'kiryana'>('clothing')
-  const loadSampleData = async () => {
+  const loadSampleData = async (demoType: 'clothing' | 'kiryana') => {
     if (creating) return
     setCreating(true)
     try {
@@ -249,12 +256,17 @@ function Dashboard() {
   }
 
   const resetSampleData = async () => {
+    if (!hasSampleData) return
     if (!window.confirm('Reset the sample business to its original sample records? This replaces the business currently saved in this browser.')) return
 
     try {
+      const existing = await getAllBusinessData()
+      if (existing.businessProfiles[0]?.provenance !== 'demo') throw Error('Your business records were not replaced.')
       await replaceAllBusinessData(businessData?.businessProfiles[0]?.id === 'business-kiryana-demo' ? createKiryanaDemo() : businessData?.businessProfiles[0]?.id === 'business-tutorial' ? createTutorialData() : businessData?.businessProfiles[0]?.id === 'business-j-reference' ? createJReferenceData() : createDemoBusinessData())
       await refreshBusinessData()
-      setStatus('Sample business reset to its original sample records.')
+      try { localStorage.setItem('karobar-tutorial-step','0') } catch { /* optional */ }
+      window.dispatchEvent(new Event('karobar:open-tutorial'))
+      setStatus('Demo shop reset.')
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'The sample business could not be reset.')
     }
@@ -267,9 +279,9 @@ function Dashboard() {
       if(existing.businessProfiles[0]?.provenance!=='demo')throw Error('Your real business was not replaced.')
       await replaceAllBusinessData(existing.businessProfiles[0].id==='business-kiryana-demo'?createTutorialData():createKiryanaDemo())
       try{localStorage.setItem('karobar-tutorial-step','0')}catch{/* optional */}
-      window.dispatchEvent(new Event('karobar:close-tutorial'))
+      window.dispatchEvent(new Event('karobar:open-tutorial'))
       await refreshBusinessData()
-      setStatus('Demo shop switched. Open the tutorial to start again.')
+      setStatus('Demo shop switched.')
     }catch(error){setStatus(error instanceof Error?error.message:'Could not switch demo.')}
   }
   const exportData = async () => {
@@ -321,18 +333,26 @@ function Dashboard() {
       {hasBusiness && <div className="compact-workspace"><h2>{business?.name}</h2>{hasSampleData && <span className="preview-badge">Demo shop</span>}<span>{businessData?.products.length} products · {businessData?.orders.length} orders</span>{hasSampleData && <button className="secondary-button" type="button" onClick={() => setShowNewBusiness(true)}>Start my business</button>}<button className="text-button" type="button" onClick={() => window.dispatchEvent(new Event('karobar:open-tutorial'))}>Tutorial</button></div>}
       {!loading && !dataLoadError && (!hasBusiness || (hasSampleData && showNewBusiness)) && (
         <section className="onboarding-panel">
-          {!hasBusiness && <><div className="first-launch-brand"><span className="brand-mark">K</span><strong>KAROBAR IQ</strong></div><h1>Welcome to your shop</h1><p>Choose how to start.</p>
-          <label className="demo-choice">Demo shop type<select value={demoType} onChange={e=>setDemoType(e.target.value==='kiryana'?'kiryana':'clothing')}><option value="clothing">Clothing shop</option><option value="kiryana">Kiryana / grocery shop</option></select></label>
-          <div className="start-options">
-            <button className="data-action" type="button" disabled={creating} onClick={() => void loadSampleData()}><BookOpen size={26}/><span><strong>Learn with a demo shop</strong><small>Try a shop with products and a guided tour.</small></span></button>
-            <button className="data-action" type="button" disabled={creating} onClick={() => setShowNewBusiness(true)}><Building2 size={26}/><span><strong>Start my business</strong><small>Start empty with your own records.</small></span></button>
-          </div></>}
+          {!hasBusiness && <>
+            <div className="first-launch-brand"><span className="brand-mark">K</span><strong>KAROBAR IQ</strong></div>
+            {welcomeStage !== 'start' && <button className="welcome-back" type="button" disabled={creating} onClick={() => goToWelcomeStage('start')}><ChevronLeft size={17} />Back</button>}
+            <h1 ref={welcomeHeadingRef} tabIndex={-1}>{welcomeStage === 'demo' ? 'Choose a demo shop' : welcomeStage === 'new' ? 'Create your business' : 'Welcome to KAROBAR IQ'}</h1>
+            {welcomeStage === 'start' && <div className="welcome-options">
+              <button className="welcome-choice welcome-choice-featured" type="button" onClick={() => goToWelcomeStage('demo')}><span className="welcome-choice-icon"><BookOpen size={26} aria-hidden="true"/></span><strong>Learn with a demo shop</strong><small>Try a ready-made shop with a step-by-step tutorial.</small><ChevronRight className="welcome-choice-arrow" size={20} aria-hidden="true"/></button>
+              <button className="welcome-choice" type="button" onClick={() => goToWelcomeStage('new')}><span className="welcome-choice-icon"><Building2 size={26} aria-hidden="true"/></span><strong>Start my business</strong><small>Set up your shop with your own products and records.</small><ChevronRight className="welcome-choice-arrow" size={20} aria-hidden="true"/></button>
+            </div>}
+            {welcomeStage === 'demo' && <div className="welcome-options">
+              <button className="welcome-choice welcome-choice-featured" type="button" disabled={creating} onClick={() => void loadSampleData('clothing')}><span className="welcome-choice-icon"><Shirt size={26} aria-hidden="true"/></span><strong>Clothing shop</strong><small>Products, sizes, orders, couriers and payments.</small><ChevronRight className="welcome-choice-arrow" size={20} aria-hidden="true"/></button>
+              <button className="welcome-choice" type="button" disabled={creating} onClick={() => void loadSampleData('kiryana')}><span className="welcome-choice-icon grocery"><ShoppingBasket size={26} aria-hidden="true"/></span><strong>Kiryana shop</strong><small>Groceries, cash sales, udhaar and suppliers.</small><ChevronRight className="welcome-choice-arrow" size={20} aria-hidden="true"/></button>
+            </div>}
+          </>}
           {hasBusiness && <h2>Start my business</h2>}
-          {showNewBusiness && <div className="onboarding-form">
-            <label>Business name<input value={businessName} onChange={event => setBusinessName(event.target.value)} placeholder="Your shop name"/></label>
+          {((!hasBusiness && welcomeStage === 'new') || (hasBusiness && showNewBusiness)) && <form className="onboarding-form" onSubmit={event => { event.preventDefault(); if (!creating && businessName.trim()) void createBusiness() }}>
+            <label>Business name<input required value={businessName} onChange={event => setBusinessName(event.target.value)} placeholder="Your shop name"/></label>
             <label>Business type (optional)<input value={businessType} onChange={event => setBusinessType(event.target.value)} placeholder="Clothing, grocery, etc."/></label>
-            <button className="button-primary" type="button" disabled={creating || !businessName.trim()} onClick={() => void createBusiness()}>{creating ? 'Creating…' : 'Create business'}</button>
-          </div>}
+            <button className="button-primary" type="submit" disabled={creating || !businessName.trim()}>{creating ? 'Creating…' : 'Create business'}</button>
+            {hasBusiness && <button className="secondary-button" type="button" disabled={creating} onClick={() => setShowNewBusiness(false)}>Cancel</button>}
+          </form>}
         </section>
       )}
 
@@ -348,7 +368,7 @@ function Dashboard() {
         </section>
       ) : hasBusiness ? <CommandCentre data={businessData} /> : null}
 
-      <details className="data-actions dashboard-disclosure">
+      {(hasBusiness || welcomeStage === 'new') && <details className="data-actions dashboard-disclosure">
         <summary id="data-actions-title">{hasBusiness ? 'Manage this workspace' : 'Restore an existing backup'}</summary>
         <div className="section-title-row">
           <div><span className="section-kicker">DATA CONTROLS</span></div>
@@ -365,7 +385,7 @@ function Dashboard() {
             if (file) void restoreData(file)
           }} />
         </div>
-      </details>
+      </details>}
       {status && <div className="data-status" role="status"><CheckCircle2 size={15} /><span>{status}</span></div>}
 
       {hasBusiness && <details className="module-section dashboard-disclosure"><summary id="modules-heading">Business tools</summary>
@@ -387,10 +407,10 @@ function Dashboard() {
         </div>
       </details>}
 
-      <section className="trust-note" aria-label="Product boundaries">
+      {(hasBusiness || welcomeStage === 'new') && <section className="trust-note" aria-label="Data storage">
         <span className="trust-icon"><ArrowDownLeft size={16} /></span>
         <p><strong>Saved on this device only.</strong> Browser storage does not synchronise across computers or browsers. Export a backup before changing devices or clearing browser data.</p>
-      </section>
+      </section>}
     </div>
   )
 }
@@ -404,6 +424,7 @@ function ApplicationShell() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [navSearch, setNavSearch] = useState('')
   const [tutorialOpen, setTutorialOpen] = useState(() => { try { return localStorage.getItem('karobar-tutorial-open') === 'yes' } catch { return false } })
+  const [tutorialSession, setTutorialSession] = useState(0)
   const [workspaceReady, setWorkspaceReady] = useState<boolean|null>(null)
   const [workspaceError, setWorkspaceError] = useState('')
   const [chai, setChai] = useState<number|null>(null)
@@ -417,7 +438,7 @@ function ApplicationShell() {
   },[])
   useEffect(()=>{try{localStorage.setItem('karobar-tutorial-open',tutorialOpen?'yes':'no')}catch{/* optional */}},[tutorialOpen])
   useEffect(() => {
-    const open = () => setTutorialOpen(true)
+    const open = () => { setTutorialOpen(true); setTutorialSession(n => n + 1) }
     const close=()=>setTutorialOpen(false)
     window.addEventListener('karobar:open-tutorial', open)
     window.addEventListener('karobar:close-tutorial', close)
@@ -524,7 +545,7 @@ function ApplicationShell() {
         </header>
 
         {chai !== null && <section className="chai-panel"><Coffee size={22}/><div><strong>Chai break ☕</strong><p>{jokes[chai]}</p></div><button className="secondary-button" onClick={()=>setChai((chai+1)%jokes.length)}>Another one</button><button className="icon-button" aria-label="Close chai break" onClick={()=>setChai(null)}><X size={16}/></button></section>}
-        {tutorialOpen && <BusinessTutorial onClose={() => setTutorialOpen(false)} />}
+        {tutorialOpen && <BusinessTutorial key={tutorialSession} onClose={() => setTutorialOpen(false)} />}
         <Suspense fallback={<div className="page-content" role="status">Opening page…</div>}><Routes>
           <Route path="/" element={<Dashboard />} />
           {modules.map((module) => <Route path={module.path} element={module.path === '/sales-inventory' ? <SalesInventoryPage key={location.search} /> : module.path === '/marketing' ? <CustomerMarketingPage /> : module.path === '/analytics' ? <AnalyticsPage /> : module.path === '/catalogue' ? <CataloguePage key={location.search} /> : module.path === '/purchases' ? <PurchasesPage /> : module.path === '/pos' ? <POSPage /> : module.path === '/settlements' ? <SettlementDetectivePage /> : module.path === '/cloud' ? <CloudBackupPage /> : module.path === '/accounting' ? <AccountingPage /> : module.path === '/reconciliation' ? <RecordChecksPage /> : module.path === '/cash-flow' ? <CashFlowRadarPage /> : module.path === '/profitability' ? <ProfitabilityLabPage /> : module.path === '/karobar-score' ? <KarobarScorePage /> : module.path === '/documents' ? <ReceiptVerificationPage /> : module.path === '/khata' ? <KhataPage key={location.search} /> : module.path === '/exports' ? <ExportsPage /> : <FXTracePage />} key={module.path} />)}
