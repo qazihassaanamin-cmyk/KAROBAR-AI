@@ -328,6 +328,7 @@ export async function postExpenseFromVerifiedDocument(documentId: string): Promi
     if (!document) throw new Error('Document not found.')
     if (document.status !== 'verified') throw new Error('Only a verified document can be posted to the ledger.')
     if (document.linkedExpenseId) throw new Error('This document has already been posted to an expense.')
+    if (document.linkedSupplierBillId || document.linkedPurchaseOrderId || document.linkedGoodsReceiptId || document.linkedPaymentRecordId) throw new Error('This document is already linked to a business record. Do not post it again.')
     const fields = document.confirmedFields ?? {}
     if (!fields.total || !fields.date) throw new Error('The verified document has no confirmed total or date.')
     const id = createId('expense')
