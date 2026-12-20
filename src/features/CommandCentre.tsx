@@ -451,7 +451,7 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
         <section className="overview-panel" aria-labelledby="trend-chart-title">
           <div className="overview-panel-header">
             <div>
-              <span className="section-kicker">DAILY PERFORMANCE</span>
+              <span className="section-kicker">DAILY SALES</span>
               <h3 id="trend-chart-title">Sales and profit by day</h3>
             </div>
             
@@ -480,7 +480,7 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
         <section className="overview-panel" aria-labelledby="top-products-title">
           <div className="overview-panel-header">
             <div>
-              <span className="section-kicker">PRODUCT RANKINGS</span>
+              <span className="section-kicker">BEST SELLERS</span>
               <h3 id="top-products-title">Top products &amp; SKUs</h3>
             </div>
             <div className="pill-tabs" role="tablist" aria-label="Product ranking metric">
@@ -531,8 +531,8 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
                     <th>Product / SKU</th>
                     <th className="num-col">Units</th>
                     <th className="num-col">Net sales</th>
-                    <th className="num-col">Total contrib.</th>
-                    <th className="num-col">Contrib. / unit</th>
+                    <th className="num-col">Profit before fixed costs</th>
+                    <th className="num-col">Profit per item</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -560,7 +560,7 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
         <section className="overview-panel" aria-labelledby="stock-health-title">
           <div className="overview-panel-header">
             <div>
-              <span className="section-kicker">INVENTORY HEALTH</span>
+              <span className="section-kicker">STOCK</span>
               <h3 id="stock-health-title">Stock &amp; reorder alerts</h3>
             </div>
             <NavLink className="command-text-link" to="/sales-inventory" style={{ marginTop: 0 }}>
@@ -595,7 +595,7 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
                     <th>SKU</th>
                     <th className="num-col">On hand</th>
                     <th className="num-col">Reorder</th>
-                    <th className="num-col">Est. cover</th>
+                    <th className="num-col">Days of stock left</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -645,7 +645,7 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
         </NavLink>
 
         <NavLink className="command-metric" to="/khata">
-          <span><BookOpen size={16} />Receivables &amp; payables</span>
+          <span><BookOpen size={16} />Money owed to and by you</span>
           <strong>{money(overview.receivablesAging.totalOutstandingMinor)}</strong>
           <small>
             Receivable ({money(overview.receivablesOverdueMinor)} overdue) · Payables {money(overview.payablesAging.totalOutstandingMinor)}
@@ -669,7 +669,7 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
       <div className="command-detail-grid" hidden={dashboardView !== "activity"}>
         <section className="command-panel" aria-labelledby="attention-title">
           <div className="command-panel-heading">
-            <span className="section-kicker">ATTENTION &amp; CONTROLS</span>
+            <span className="section-kicker">TO DO</span>
             <h3 id="attention-title">What needs attention</h3>
           </div>
           <ul className="command-attention-list">
@@ -702,7 +702,7 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
               <li>
                 <Wallet size={16} />
                 <span>
-                  <strong>Cash forecast hits buffer threshold</strong>
+                  <strong>Cash may fall below your safe limit</strong>
                   <small>First recorded forecast date: {lowBalanceDate}</small>
                 </span>
                 <NavLink to="/cash-flow" aria-label="Review cash-flow forecast"><ArrowUpRight size={15} /></NavLink>
@@ -713,7 +713,7 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
                 <BookOpen size={16} />
                 <span>
                   <strong>Overdue customer receivables: {money(overview.receivablesOverdueMinor)}</strong>
-                  <small>Inspect overdue invoices and customer Khata aging.</small>
+                  <small>Check unpaid invoices and customer khata.</small>
                 </span>
                 <NavLink to="/khata" aria-label="Review Khata aging"><ArrowUpRight size={15} /></NavLink>
               </li>
@@ -760,7 +760,7 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
                 <CircleHelp size={16} />
                 <span>
                   <strong>No urgent review items right now.</strong>
-                  <small>Operational alerts appear here when stock, settlements, cash buffer, or receipts need action.</small>
+                  <small></small>
                 </span>
               </li>
             )}
@@ -769,8 +769,8 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
 
         <section className="command-panel" aria-labelledby="upcoming-title">
           <div className="command-panel-heading">
-            <span className="section-kicker">SCHEDULED CASH MOVEMENTS</span>
-            <h3 id="upcoming-title">Upcoming receipts &amp; obligations</h3>
+            <span className="section-kicker">UPCOMING PAYMENTS</span>
+            <h3 id="upcoming-title">Money coming in and going out</h3>
           </div>
           {upcoming.length ? (
             <ul className="command-event-list">
@@ -822,8 +822,8 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
 
         <section className="command-panel" aria-labelledby="activity-title">
           <div className="command-panel-heading">
-            <span className="section-kicker">AUDIT &amp; MOVEMENTS</span>
-            <h3 id="activity-title">Recent operational activity</h3>
+            <span className="section-kicker">RECENT ACTIVITY</span>
+            <h3 id="activity-title">Recent changes</h3>
           </div>
           {overview.recentActivity.length ? (
             <ul className="command-event-list">
@@ -848,8 +848,8 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
       <section className="command-copilot" aria-labelledby="copilot-title" hidden={dashboardView !== "activity"}>
         <div className="command-copilot-icon"><CircleHelp size={20} /></div>
         <div className="command-copilot-content">
-          <div className="command-panel-heading"><span className="section-kicker">OPTIONAL GENERAL + WORKSPACE ASSISTANT</span><h3 id="copilot-title">Ask KAROBAR</h3></div>
-          <p>Ask general questions or explore this shop’s verified calculations. Follow-ups share context; any generated business draft is validated and previewed before you approve saving it.</p>
+          <div className="command-panel-heading"><span className="section-kicker">AI HELP</span><h3 id="copilot-title">Ask KAROBAR</h3></div>
+          <p>Ask about sales, stock, cash or business ideas. Check the answer before acting.</p>
           <button type="button" className="button-primary" onClick={() => window.dispatchEvent(new Event('karobar:open-assistant'))}>Open Ask KAROBAR</button>
           <p className="copilot-privacy-note">No raw financial files or contact details are sent. The assistant has no live web search and cannot perform postings or operational actions.</p>
         </div>

@@ -30,7 +30,7 @@ const assert = require('node:assert/strict')
     }
   }))
   await page.goto(base + '/analytics')
-  await page.getByRole('heading', {name:'Analytics & Segmentation'}).waitFor()
+  await page.getByRole('heading', {name:'Sales insights'}).waitFor()
   await page.getByLabel('Period', {exact:true}).selectOption('all')
   await page.locator('.sales-donut').waitFor()
   assert.equal(await page.getByText('Analytics unavailable').count(), 0)

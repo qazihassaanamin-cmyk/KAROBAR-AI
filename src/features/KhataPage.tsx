@@ -107,25 +107,25 @@ export default function KhataPage() {
     <div className="page-content khata-page">
       <div className="page-heading">
         <div>
-          <div className="eyebrow"><span className="eyebrow-line" />KHATA, AGING &amp; RECURRING OBLIGATIONS</div>
-          <h1>Khata &amp; Aging</h1>
+          <div className="eyebrow"><span className="eyebrow-line" />KHATA & DUES</div>
+          <h1>Khata &amp; dues</h1>
           <p className="page-description">Track who owes you, what you owe and upcoming bills.</p>
         </div>
-        <span className="preview-badge"><span />Subledger</span>
+        <span className="preview-badge"><span />Account records</span>
       </div>
 
       <div className="sales-tabs" role="tablist" aria-label="Khata sections">
         <button type="button" role="tab" aria-selected={tab === 'customers'} className={tab === 'customers' ? 'sales-tab active' : 'sales-tab'} onClick={() => { setTab('customers'); setAccountSearch('') }}>Customers</button>
         <button type="button" role="tab" aria-selected={tab === 'suppliers'} className={tab === 'suppliers' ? 'sales-tab active' : 'sales-tab'} onClick={() => { setTab('suppliers'); setAccountSearch('') }}>Suppliers</button>
-        <button type="button" role="tab" aria-selected={tab === 'aging'} className={tab === 'aging' ? 'sales-tab active' : 'sales-tab'} onClick={() => setTab('aging')}>Aging</button>
-        <button type="button" role="tab" aria-selected={tab === 'recurring'} className={tab === 'recurring' ? 'sales-tab active' : 'sales-tab'} onClick={() => setTab('recurring')}>Recurring</button>
+        <button type="button" role="tab" aria-selected={tab === 'aging'} className={tab === 'aging' ? 'sales-tab active' : 'sales-tab'} onClick={() => setTab('aging')}>Overdue bills</button>
+        <button type="button" role="tab" aria-selected={tab === 'recurring'} className={tab === 'recurring' ? 'sales-tab active' : 'sales-tab'} onClick={() => setTab('recurring')}>Regular bills</button>
       </div>
 
       {status && <div className="data-status sales-status" role="status"><span>{status}</span></div>}
 
       {tab === 'customers' && (
         <section className="sales-section">
-          <div className="sales-section-header"><div><span className="section-kicker">CUSTOMER KHATA</span><h2>Customer ledgers</h2></div></div>
+          <div className="sales-section-header"><div><span className="section-kicker">CUSTOMER KHATA</span><h2>Customer khata</h2></div></div>
           <div className="allocation-form">
             <label>Customer<select value={selectedCustomerId} onChange={(event) => setSelectedCustomerId(event.target.value)}><option value="">Select customer</option>{data.customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.displayName}</option>)}</select></label>
           </div>
@@ -159,7 +159,7 @@ export default function KhataPage() {
               </tbody></table></div>
               {selectedCustomerLedger.entries.length === 0 && <p className="empty-copy">No ledger entries yet. Add an opening balance, an invoice, or record a payment to begin this customer's Khata.</p>}
 
-              <h3 className="subsection-title">Allocate a customer payment to invoices</h3>
+              <h3 className="subsection-title">Match a customer payment to invoices</h3>
               <div className="allocation-form">
                 <label>Payment<select value={allocationPaymentId} onChange={(event) => setAllocationPaymentId(event.target.value)}><option value="">Select payment</option>{(customerPayments).map((payment) => <option key={payment.id} value={payment.id}>{payment.payerReference} · {money(payment.amountMinor)} · {payment.paidAt}</option>)}</select></label>
                 <label>Invoice<select value={allocationTargetId} onChange={(event) => setAllocationTargetId(event.target.value)}><option value="">Select target</option>{targetOptions.map((target) => <option key={target.id} value={target.id}>{target.label}</option>)}</select></label>
@@ -176,10 +176,10 @@ export default function KhataPage() {
 
       {tab === 'suppliers' && (
         <section className="sales-section">
-          <div className="sales-section-header"><div><span className="section-kicker">SUPPLIER KHATA</span><h2>Supplier ledgers</h2></div></div>
+          <div className="sales-section-header"><div><span className="section-kicker">SUPPLIER KHATA</span><h2>Supplier khata</h2></div></div>
           <div className="allocation-form">
             <label>New supplier name<input type="text" value={supplierName} onChange={(event) => setSupplierName(event.target.value)} /></label>
-            <label>Opening payable (Rs)<input type="number" min="0" step="0.01" value={supplierOpening} onChange={(event) => setSupplierOpening(event.target.value)} /></label>
+            <label>Starting amount owed (Rs)<input type="number" min="0" step="0.01" value={supplierOpening} onChange={(event) => setSupplierOpening(event.target.value)} /></label>
             <label>Opening due date<input type="date" value={supplierOpeningDue} onChange={(event) => setSupplierOpeningDue(event.target.value)} /></label>
             <button type="button" className="secondary-button" onClick={() => void run(() => saveSupplier({ name: supplierName, openingBalanceMinor: rupeesToMinor(supplierOpening), openingDueDate: supplierOpeningDue || undefined }), 'Supplier saved.')}>Add supplier</button>
           </div>
@@ -193,11 +193,11 @@ export default function KhataPage() {
           {selectedSupplierId && selectedSupplierLedger && (
             <>
               <div className="reconciliation-summary">
-                <div><span>Opening payable</span><strong>{money(selectedSupplierLedger.openingPayableMinor)}</strong></div>
+                <div><span>Starting amount owed</span><strong>{money(selectedSupplierLedger.openingPayableMinor)}</strong></div>
                 <div><span>Billed</span><strong>{money(selectedSupplierLedger.billedMinor)}</strong></div>
                 <div><span>Paid</span><strong>{money(selectedSupplierLedger.paidMinor)}</strong></div>
                 <div><span>Adjustments</span><strong>{money(selectedSupplierLedger.adjustmentsMinor)}</strong></div>
-                <div><span>Outstanding payable</span><strong>{money(selectedSupplierLedger.outstandingMinor)}</strong></div>
+                <div><span>Still owed</span><strong>{money(selectedSupplierLedger.outstandingMinor)}</strong></div>
                 <div><span>Overdue</span><strong>{money(selectedSupplierLedger.overdueMinor)}</strong></div>
               </div>
               <div className="allocation-form">
@@ -216,7 +216,7 @@ export default function KhataPage() {
                   <tr key={entry.id}><td>{entry.date}</td><td>{entry.type.replace('_', ' ')}</td><td>{entry.description}</td><td>{money(entry.amountMinor)}</td><td>{money(entry.runningBalanceMinor)}</td><td>{entry.status ? AGING_LABELS[entry.status] : '—'}</td></tr>
                 ))}
               </tbody></table></div>
-              <h3 className="subsection-title">Allocate a supplier payment to bills</h3>
+              <h3 className="subsection-title">Match a supplier payment to bills</h3>
               <div className="allocation-form">
                 <label>Payment<select value={allocationPaymentId} onChange={(event) => setAllocationPaymentId(event.target.value)}><option value="">Select payment</option>{supplierPayments.map((payment) => <option key={payment.id} value={payment.id}>{payment.payerReference} · {money(payment.amountMinor)} · {payment.paidAt}</option>)}</select></label>
                 <label>Bill<select value={allocationTargetId} onChange={(event) => setAllocationTargetId(event.target.value)}><option value="">Select bill</option>{targetOptions.map((target) => <option key={target.id} value={target.id}>{target.label}</option>)}</select></label>
@@ -232,14 +232,14 @@ export default function KhataPage() {
 
       {tab === 'aging' && receivablesAging && payablesAging && (
         <section className="sales-section">
-          <div className="sales-section-header"><div><span className="section-kicker">AGING</span><h2>Receivables and payables aging</h2></div></div>
+          <div className="sales-section-header"><div><span className="section-kicker">AGING</span><h2>Money owed by due date</h2></div></div>
           <div className="allocation-form">
             <label>As of date<input type="date" value={agingAsOfDate || data.businessProfiles[0]?.snapshotDate || ''} onChange={(event) => setAgingAsOfDate(event.target.value)} /></label>
             <label>Currency<select value={agingCurrency} onChange={(event) => setAgingCurrency(event.target.value)}><option value="">All currencies</option>{[...new Set([...Object.keys(receivablesAging.totalsByCurrency), ...Object.keys(payablesAging.totalsByCurrency)])].map((currency) => <option key={currency} value={currency}>{currency}</option>)}</select></label>
-            <label>Aging status<select value={agingBucket} onChange={(event) => setAgingBucket(event.target.value as AgingBucket | '')}><option value="">All buckets</option>{AGING_BUCKETS.map((bucket) => <option key={bucket} value={bucket}>{AGING_LABELS[bucket]}</option>)}</select></label>
+            <label>Due date status<select value={agingBucket} onChange={(event) => setAgingBucket(event.target.value as AgingBucket | '')}><option value="">All due dates</option>{AGING_BUCKETS.map((bucket) => <option key={bucket} value={bucket}>{AGING_LABELS[bucket]}</option>)}</select></label>
             <label>Customer<select value={agingCustomerId} onChange={(event) => setAgingCustomerId(event.target.value)}><option value="">All customers</option>{data.customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.displayName}</option>)}</select></label>
             <label>Supplier<select value={agingSupplierId} onChange={(event) => setAgingSupplierId(event.target.value)}><option value="">All suppliers</option>{data.suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}</select></label>
-            <button type="button" className="secondary-button" onClick={() => { setAgingCustomerId(''); setAgingSupplierId(''); setAgingCurrency(''); setAgingBucket('') }}>Clear aging filters</button>
+            <button type="button" className="secondary-button" onClick={() => { setAgingCustomerId(''); setAgingSupplierId(''); setAgingCurrency(''); setAgingBucket('') }}>Clear filters</button>
           </div>
           <h3 className="subsection-title">Receivables (customers) — {formatCurrencyTotals(receivablesAging.totalsByCurrency)}</h3>
           <AgingTable report={receivablesAging} partyId={agingCustomerId} currency={agingCurrency} bucket={agingBucket} />
@@ -259,7 +259,7 @@ export default function KhataPage() {
 
       {tab === 'recurring' && (
         <section className="sales-section">
-          <div className="sales-section-header"><div><span className="section-kicker">RECURRING OBLIGATIONS</span><h2>Recurring bills and obligations</h2></div></div>
+          <div className="sales-section-header"><div><span className="section-kicker">REGULAR BILLS</span><h2>Regular bills and expenses</h2></div></div>
           <div className="allocation-form">
             <label>Name<input type="text" value={recurringName} onChange={(event) => setRecurringName(event.target.value)} placeholder="e.g. Shop rent" /></label>
             <label>Category<select value={recurringCategory} onChange={(event) => setRecurringCategory(event.target.value as typeof recurringCategory)}><option value="rent">Rent</option><option value="salaries">Salaries</option><option value="utilities">Utilities</option><option value="advertising">Advertising</option><option value="subscription">Subscription</option><option value="restocking">Restocking</option><option value="other">Other</option></select></label>
@@ -268,10 +268,10 @@ export default function KhataPage() {
             <label>Frequency<select value={recurringFrequency} onChange={(event) => setRecurringFrequency(event.target.value as typeof recurringFrequency)}><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="yearly">Yearly</option></select></label>
             <label>Start date<input type="date" value={recurringStart} onChange={(event) => setRecurringStart(event.target.value)} /></label>
             <label>End date (optional)<input type="date" value={recurringEnd} onChange={(event) => setRecurringEnd(event.target.value)} /></label>
-            <button type="button" className="button-primary" onClick={() => void run(() => saveRecurringObligation({ name: recurringName, category: recurringCategory, payee: recurringPayee || undefined, amountMinor: rupeesToMinor(recurringAmount), currency: 'PKR', frequency: recurringFrequency, startDate: recurringStart, endDate: recurringEnd || undefined, nextDueDate: recurringStart, status: 'active' }), 'Recurring obligation saved.')}>Add recurring obligation</button>
+            <button type="button" className="button-primary" onClick={() => void run(() => saveRecurringObligation({ name: recurringName, category: recurringCategory, payee: recurringPayee || undefined, amountMinor: rupeesToMinor(recurringAmount), currency: 'PKR', frequency: recurringFrequency, startDate: recurringStart, endDate: recurringEnd || undefined, nextDueDate: recurringStart, status: 'active' }), 'Recurring obligation saved.')}>Add regular bill</button>
           </div>
           <div className="form-actions">
-            <button type="button" className="secondary-button" onClick={() => void run(() => generateRecurringOccurrences(), 'Missing recurring occurrences generated (once each).')}>Generate due occurrences</button>
+            <button type="button" className="secondary-button" onClick={() => void run(() => generateRecurringOccurrences(), 'Missing recurring occurrences generated (once each).')}>Add bills that are due</button>
           </div>
           {data.recurringObligations.length ? (
             <div className="responsive-table"><table><thead><tr><th>Name</th><th>Category</th><th>Amount</th><th>Frequency</th><th>Next due</th><th>Status</th><th></th></tr></thead><tbody>

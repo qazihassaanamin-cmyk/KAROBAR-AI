@@ -100,8 +100,8 @@ export default function PurchasesPage() {
     <div className="page-content sales-page">
       <div className="page-heading">
         <div>
-          <div className="eyebrow"><span className="eyebrow-line" />PURCHASING & RECEIVING</div>
-          <h1>Purchasing &amp; Receiving</h1>
+          <div className="eyebrow"><span className="eyebrow-line" />BUY STOCK</div>
+          <h1>Buy stock</h1>
           <p className="page-description">Order goods, receive stock and pay suppliers.</p>
         </div>
         <span className="preview-badge"><span />Manual records</span>
@@ -166,7 +166,7 @@ export default function PurchasesPage() {
       </section>
 
       {receivingPo && <section className="sales-section">
-        <div className="sales-section-header"><div><span className="section-kicker">GOODS RECEIVED NOTE</span><h2>Receive {receivingPo.poNumber}</h2></div><button className="secondary-button" type="button" onClick={() => setReceivingPo(null)}>Close</button></div>
+        <div className="sales-section-header"><div><span className="section-kicker">STOCK RECEIVED</span><h2>Receive {receivingPo.poNumber}</h2></div><button className="secondary-button" type="button" onClick={() => setReceivingPo(null)}>Close</button></div>
         <ReceiptForm
           purchaseOrder={receivingPo}
           lines={orderLines.filter((line) => line.purchaseOrderId === receivingPo.id)}
@@ -177,9 +177,9 @@ export default function PurchasesPage() {
       </section>}
 
       <section className="sales-section">
-        <div className="sales-section-header"><div><span className="section-kicker">GOODS RECEIPTS</span><h2>Receiving and landed costs</h2></div></div>
+        <div className="sales-section-header"><div><span className="section-kicker">GOODS RECEIPTS</span><h2>Stock received and extra costs</h2></div></div>
         <div className="responsive-table"><table>
-          <thead><tr><th>GRN</th><th>PO / supplier</th><th>Date</th><th>Received</th><th>Discrepancies</th><th>Landed cost allocated</th><th><span className="visually-hidden">Actions</span></th></tr></thead>
+          <thead><tr><th>GRN</th><th>PO / supplier</th><th>Date</th><th>Received</th><th>Differences</th><th>Landed cost allocated</th><th><span className="visually-hidden">Actions</span></th></tr></thead>
           <tbody>{receipts.map((receipt) => {
             const lines = receiptLines.filter((line) => line.goodsReceiptId === receipt.id)
             const extraCost = allocations.filter((allocation) => allocation.goodsReceiptId === receipt.id).reduce((sum, allocation) => sum + allocation.amountMinor, 0)
@@ -203,7 +203,7 @@ export default function PurchasesPage() {
       </section>
 
       {landedReceipt && <section className="sales-section">
-        <div className="sales-section-header"><div><span className="section-kicker">LANDED COST ALLOCATION</span><h2>{landedReceipt.grnNumber}</h2></div><button className="secondary-button" type="button" onClick={() => setLandedReceipt(null)}>Close</button></div>
+        <div className="sales-section-header"><div><span className="section-kicker">EXTRA STOCK COSTS</span><h2>{landedReceipt.grnNumber}</h2></div><button className="secondary-button" type="button" onClick={() => setLandedReceipt(null)}>Close</button></div>
         <LandedCostForm receipt={landedReceipt} data={data} onCancel={() => setLandedReceipt(null)} onSave={(draft) => void run(() => allocateReceiptLandedCost(draft), 'Landed cost allocated to received variant costs.').then((saved) => { if (saved) setLandedReceipt(null) })} />
       </section>}
 
@@ -218,7 +218,7 @@ export default function PurchasesPage() {
       </section>}
 
       <section className="sales-section">
-        <div className="sales-section-header"><div><span className="section-kicker">SUPPLIER PAYABLES</span><h2>Bills and payments</h2></div><NavLink className="secondary-button" to="/khata">Open supplier ledgers</NavLink></div>
+        <div className="sales-section-header"><div><span className="section-kicker">MONEY OWED TO SUPPLIERS</span><h2>Bills and payments</h2></div><NavLink className="secondary-button" to="/khata">Open supplier khata</NavLink></div>
         <div className="responsive-table"><table>
           <thead><tr><th>Supplier bill</th><th>Supplier</th><th>Linked receipt</th><th>Amount</th><th>Outstanding</th><th>Status</th><th><span className="visually-hidden">Actions</span></th></tr></thead>
           <tbody>{data.supplierBills.map((bill) => {
@@ -304,7 +304,7 @@ function PurchaseOrderForm({ data, purchaseOrder, initialSupplierId, lines, onCa
       </tr>)}
     </tbody></table></div>
     <button className="secondary-button add-line-button" type="button" onClick={() => setLineDrafts([...lineDrafts, { variantId: data.productVariants?.[0]?.id ?? '', orderedQty: '1', unitCost: '', discount: '0' }])}><Plus size={14} />Add variant line</button>
-    <p className="section-aside">Expected fees and other costs are notes only; inventory increases only on a goods receipt.</p>
+    <p className="section-aside">Stock increases only when you record goods received.</p>
     <div className="form-actions"><button className="secondary-button" type="button" onClick={onCancel}>Cancel</button><button className="button-primary" type="submit">{purchaseOrder ? 'Save changes' : 'Create purchase order'}</button></div>
   </form>
 }
@@ -348,7 +348,7 @@ function ReceiptForm({ purchaseOrder, lines, data, onCancel, onSave }: {
       <label>Source reference (unique)<input required value={sourceKey} onChange={(event) => setSourceKey(event.target.value)} placeholder="Supplier delivery note reference" /></label>
       <label>Notes<input value={note} onChange={(event) => setNote(event.target.value)} /></label>
     </div>
-    <div className="responsive-table"><table><thead><tr><th>Variant</th><th>Open</th><th>Good units</th><th>Damaged units</th><th>Discrepancy note</th></tr></thead><tbody>
+    <div className="responsive-table"><table><thead><tr><th>Variant</th><th>Open</th><th>Good units</th><th>Damaged units</th><th>Note any differences</th></tr></thead><tbody>
       {lineDrafts.map((line, index) => {
         const poLine = lines.find((item) => item.id === line.purchaseOrderLineId)!
         const variant = data.productVariants?.find((item) => item.id === poLine.variantId)
@@ -357,7 +357,7 @@ function ReceiptForm({ purchaseOrder, lines, data, onCancel, onSave }: {
           <td>{variant?.displayName} - {variant?.sku}</td><td>{open}</td>
           <td><input aria-label="Good units received" type="number" min="0" max={open} step="1" value={line.receivedQty} onChange={(event) => setLineDrafts(lineDrafts.map((item, row) => row === index ? { ...item, receivedQty: event.target.value } : item))} /></td>
           <td><input aria-label="Damaged units received" type="number" min="0" max={open} step="1" value={line.damagedQty} onChange={(event) => setLineDrafts(lineDrafts.map((item, row) => row === index ? { ...item, damagedQty: event.target.value } : item))} /></td>
-          <td><input aria-label="Discrepancy note" value={line.discrepancyNote} onChange={(event) => setLineDrafts(lineDrafts.map((item, row) => row === index ? { ...item, discrepancyNote: event.target.value } : item))} /></td>
+          <td><input aria-label="Note any differences" value={line.discrepancyNote} onChange={(event) => setLineDrafts(lineDrafts.map((item, row) => row === index ? { ...item, discrepancyNote: event.target.value } : item))} /></td>
         </tr>
       })}
     </tbody></table></div>
@@ -396,7 +396,7 @@ function LandedCostForm({ receipt, data, onCancel, onSave }: {
       <label>Description<input required value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Freight invoice reference or note" /></label>
       <label>Category<select value={category} onChange={(event) => setCategory(event.target.value as LandedCostCategory)}><option value="freight">Freight</option><option value="customs">Customs</option><option value="other">Other (including insurance or handling)</option></select></label>
       <label>Actual amount (PKR)<input required type="number" min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} /></label>
-      <label>Allocation method<select value={method} onChange={(event) => setMethod(event.target.value as LandedCostAllocationMethod)}><option value="by_value">By received value</option><option value="by_quantity">By quantity</option><option value="by_weight">By weight</option></select></label>
+      <label>Share extra costs by<select value={method} onChange={(event) => setMethod(event.target.value as LandedCostAllocationMethod)}><option value="by_value">By received value</option><option value="by_quantity">By quantity</option><option value="by_weight">By weight</option></select></label>
       <label>Linked supplier bill (optional)<select value={supplierBillId} onChange={(event) => setSupplierBillId(event.target.value)}><option value="">Not linked</option>{bills.map((bill) => <option value={bill.id} key={bill.id}>{bill.billNumber}</option>)}</select></label>
     </div>
     <div className="section-aside">This cost is allocated to received variant costs. It does not create another stock receipt.</div>
@@ -438,7 +438,7 @@ function SupplierBillForm({ receipt, data, onCancel, onSave }: {
       <label>Bill amount (PKR)<input required type="number" min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} /></label>
       <label>Note<input value={note} onChange={(event) => setNote(event.target.value)} /></label>
     </div>
-    <p className="section-aside">Saving a bill adds a payable record only; the goods receipt is the only action that changes stock.</p>
+    <p className="section-aside">Saving a bill records money owed but does not change stock.</p>
     <div className="form-actions"><button className="secondary-button" type="button" onClick={onCancel}>Cancel</button><button className="button-primary" type="submit">Save supplier bill</button></div>
   </form>
 }

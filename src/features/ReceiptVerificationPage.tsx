@@ -161,8 +161,8 @@ export default function ReceiptVerificationPage() {
     <div className="page-content document-page">
       <div className="page-heading">
         <div>
-          <div className="eyebrow"><span className="eyebrow-line" />SOURCE-DOCUMENT VERIFICATION</div>
-          <h1>Document Verification</h1>
+          <div className="eyebrow"><span className="eyebrow-line" />RECEIPTS & BILLS</div>
+          <h1>Receipts &amp; bills</h1>
           <p className="page-description">Attach receipts and bills, then review and verify them.</p>
         </div>
         {isGuidedDemo(data)&&<button className="secondary-button" onClick={()=>void run(loadDemoDocuments,'Practice documents ready.')}>Load practice documents</button>}
@@ -204,7 +204,7 @@ export default function ReceiptVerificationPage() {
       </section>
 
       <section className="settlement-panel">
-        <div className="sales-section-header"><div><span className="section-kicker">DOCUMENTS</span><h2>Verification queue</h2></div></div>
+        <div className="sales-section-header"><div><span className="section-kicker">DOCUMENTS</span><h2>Documents to check</h2></div></div>
         <div className="sales-tabs" aria-label="Document status filter">{(['all', 'needs_review', 'verified', 'flagged'] as const).map((filter) => <button type="button" key={filter} className={`sales-tab${queueFilter === filter ? ' active' : ''}`} aria-pressed={queueFilter === filter} onClick={() => setQueueFilter(filter)}>{filter === 'all' ? 'All' : statusLabels[filter]}</button>)}</div>
         {documents.some((doc) => queueFilter === "all" || doc.status === queueFilter) ? (
           <div className="responsive-table"><table><thead><tr><th>Document</th><th>Type</th><th>Status</th><th>Total</th><th>Linked</th><th></th></tr></thead><tbody>
@@ -262,7 +262,7 @@ export default function ReceiptVerificationPage() {
               <h3 className="subsection-title">Checks</h3>
               {selected.validationIssues.length ? (
                 <ul className="scope-list">{selected.validationIssues.map((issue) => <li key={issue.code}><AlertTriangle size={13} /> [{issue.severity}] {issue.message}</li>)}</ul>
-              ) : <p className="empty-copy">No validation issues detected in the current fields.</p>}
+              ) : <p className="empty-copy">No problems found in the details entered.</p>}
 
               <h3 className="subsection-title">Confirm document</h3>
               <div className="form-actions">
@@ -272,7 +272,7 @@ export default function ReceiptVerificationPage() {
               </div>
               <p className="empty-copy">You confirm the details. This does not prove the document is genuine.</p>
 
-              <h3 className="subsection-title">Link &amp; ledger</h3>
+              <h3 className="subsection-title">Link to business records</h3>
               <div className="form-actions">
                 {selected.linkedExpenseId ? (
                   <button type="button" className="secondary-button" onClick={() => void run(() => unlinkDocumentFromExpense(selected.id), 'Unlinked from expense.')}>Unlink expense</button>
@@ -283,7 +283,7 @@ export default function ReceiptVerificationPage() {
                   </select>
                 ) : <><select value={uploadRecordId} onChange={(event) => setUploadRecordId(event.target.value)}><option value="">Select a saved {kindLabels[selected.kind].toLowerCase()}</option>{selected.kind === 'supplier_bill' ? data.supplierBills.map((bill) => <option key={bill.id} value={bill.id}>{bill.billNumber}</option>) : selected.kind === 'purchase' ? [...(data.purchaseOrders ?? []).map((po) => ({ id: po.id, label: `PO ${po.poNumber}` })), ...(data.goodsReceipts ?? []).map((receipt) => ({ id: receipt.id, label: `Receipt ${receipt.grnNumber}` }))].map((record) => <option key={record.id} value={record.id}>{record.label}</option>) : data.paymentRecords.map((payment) => <option key={payment.id} value={payment.id}>{payment.payerReference} · {payment.currency} {(payment.amountMinor / 100).toFixed(2)}</option>)}</select><button type="button" className="secondary-button" disabled={!uploadRecordId} onClick={() => void run(() => linkDocumentToBusinessRecord(selected.id, selected.kind as 'supplier_bill' | 'purchase' | 'payment', uploadRecordId), 'Document linked to the saved business record.')}>Link document</button></>}
                 {selected.kind === 'expense' && !selected.linkedExpenseId && <button type="button" className="secondary-button" disabled={!uploadExpenseId} onClick={() => void run(() => linkDocumentToExpense(selected.id, uploadExpenseId, selected.kind), 'Linked to expense.')}>Link to expense</button>}
-                <button type="button" className="button-primary" disabled={selected.status !== 'verified' || Boolean(selected.linkedExpenseId || selected.linkedSupplierBillId || selected.linkedPurchaseOrderId || selected.linkedGoodsReceiptId || selected.linkedPaymentRecordId)} onClick={() => void run(() => postExpenseFromVerifiedDocument(selected.id), 'Verified document posted to the ledger as an expense.')}>Post verified document to ledger</button>
+                <button type="button" className="button-primary" disabled={selected.status !== 'verified' || Boolean(selected.linkedExpenseId || selected.linkedSupplierBillId || selected.linkedPurchaseOrderId || selected.linkedGoodsReceiptId || selected.linkedPaymentRecordId)} onClick={() => void run(() => postExpenseFromVerifiedDocument(selected.id), 'Verified document posted to the ledger as an expense.')}>Record checked document as expense</button>
               </div>
               <p className="empty-copy">Linked documents do not create another expense.</p>
             </div>

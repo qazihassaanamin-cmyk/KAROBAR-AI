@@ -176,7 +176,7 @@ export default function CataloguePage() {
         <div>
           <div className="eyebrow"><span className="eyebrow-line" />PRODUCT CATALOGUE</div>
           <h1>Product Catalogue</h1>
-          <p className="page-description">Manage products, variants, prices and stock.</p>
+          <p className="page-description">Manage products, sizes, colours, prices and stock.</p>
         </div>
         <VoiceAction kind="product" label="Speak to add product" onSaved={()=>void refresh()}/>
       </div>
@@ -194,7 +194,7 @@ export default function CataloguePage() {
       <nav className="workflow-nav" aria-label="Catalogue workflow">{['Products', 'Variants', 'Variant details', 'Stock by location'].map((label, index) => <button type="button" key={label} aria-current={step === index ? "step" : undefined} disabled={index === 1 ? !selectedProduct : index > 1 ? !selectedVariant : false} onClick={() => setStep(index)}><span className="workflow-number">{index + 1}</span>{label}</button>)}</nav>
       <section className="sales-section" hidden={step !== 0}>
         <div className="sales-section-header">
-          <div><span className="section-kicker">CATALOGUE</span><h2>Product families</h2></div>
+          <div><span className="section-kicker">CATALOGUE</span><h2>Product groups</h2></div>
           <button className="button-primary" type="button" onClick={() => setShowFamilyForm((show) => !show)}><PackagePlus size={15} />{showFamilyForm ? 'Close family form' : 'Create product family'}</button>
         </div>
         {showFamilyForm && <ProductFamilyForm
@@ -215,7 +215,7 @@ export default function CataloguePage() {
         <label className="search-field"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search parent name, SKU, barcode, category or brand" /></label>
         <div className="responsive-table">
           <table>
-            <thead><tr><th>Parent product</th><th>Category / brand</th><th>Variants</th><th>On hand</th><th>Default supplier</th></tr></thead>
+            <thead><tr><th>Product group</th><th>Category / brand</th><th>Variants</th><th>On hand</th><th>Default supplier</th></tr></thead>
             <tbody>{filteredProducts.map((product) => {
               const count = variants.filter((variant) => variant.productId === product.id).length
               return <tr key={product.id} className={product.id === selectedProductId ? 'selected-row' : ''}>
@@ -233,7 +233,7 @@ export default function CataloguePage() {
       {selectedProduct && (
         <section className="sales-section" hidden={step !== 1}>
           <div className="sales-section-header">
-            <div><span className="section-kicker">SELLABLE SKUS</span><h2>{selectedProduct.name}</h2></div>
+            <div><span className="section-kicker">ITEMS FOR SALE</span><h2>{selectedProduct.name}</h2></div>
             <div className="form-actions">
               <button className="secondary-button" type="button" onClick={() => printLabels(familyVariants)} disabled={!familyVariants.length}><Printer size={15} />Print labels</button>
               <button className="secondary-button" type="button" onClick={() => setShowLocationForm((show) => !show)}><MapPin size={15} />{showLocationForm ? 'Close locations' : 'Locations'}</button>
@@ -263,7 +263,7 @@ export default function CataloguePage() {
           />}
           <div className="responsive-table">
             <table>
-              <thead><tr><th>Variant</th><th>SKU</th><th>Barcode</th><th>Price</th><th>Unit cost</th><th>Reorder point</th><th>Stock by location</th><th><span className="visually-hidden">Actions</span></th></tr></thead>
+              <thead><tr><th>Variant</th><th>SKU</th><th>Barcode</th><th>Price</th><th>Unit cost</th><th>Low-stock level</th><th>Stock by location</th><th><span className="visually-hidden">Actions</span></th></tr></thead>
               <tbody>{familyVariants.map((variant) => {
                 const variantBalances = balances.filter((balance) => balance.variantId === variant.id)
                 const duplicate = duplicateBarcodes.some((issue) => issue.variantIds.includes(variant.id))
@@ -284,7 +284,7 @@ export default function CataloguePage() {
 
       {selectedVariant && (
         <section className="sales-section" hidden={step < 2}>
-          <div className="sales-section-header"><div><span className="section-kicker">VARIANT DETAIL</span><h2>{selectedVariant.sku} - {selectedVariant.displayName}</h2></div><button className="secondary-button" type="button" onClick={() => printLabels([selectedVariant])}><Printer size={14} />Print this label</button></div>
+          <div className="sales-section-header"><div><span className="section-kicker">ITEM DETAILS</span><h2>{selectedVariant.sku} - {selectedVariant.displayName}</h2></div><button className="secondary-button" type="button" onClick={() => printLabels([selectedVariant])}><Printer size={14} />Print this label</button></div>
           <VariantEditor stockView={step === 3} key={selectedVariant.id} variant={selectedVariant} suppliers={data.suppliers} locations={data.locations ?? []} balances={balances.filter((balance) => balance.variantId === selectedVariant.id)} costHistory={data.productCostHistory.filter((entry) => entry.variantId === selectedVariant.id)} onSave={(draft) => void run(() => updateProductVariant(selectedVariant.id, draft), 'Variant details saved.')} onAdjust={(locationId, quantityChange, note) => void run(() => adjustStockBalance({ variantId: selectedVariant.id, locationId, quantityChange, note }), 'Stock adjustment saved.')} />
         </section>
       )}
@@ -355,7 +355,7 @@ function ProductFamilyForm({ suppliers, onCancel, onSave }: {
 
   return <form className="editor-panel" onSubmit={submit}>
     <div className="form-grid">
-      <label>Parent product name<input required value={name} onChange={(event) => setName(event.target.value)} /></label>
+      <label>Product name<input required value={name} onChange={(event) => setName(event.target.value)} /></label>
       <label>SKU prefix<input required value={baseSku} onChange={(event) => setBaseSku(event.target.value)} /></label>
       <label>Category<input value={category} onChange={(event) => setCategory(event.target.value)} /></label>
       <label>Brand<input value={brand} onChange={(event) => setBrand(event.target.value)} /></label>
@@ -371,14 +371,14 @@ function ProductFamilyForm({ suppliers, onCancel, onSave }: {
       <label>Delivery cost (PKR)<input type="number" min="0" step="0.01" value={deliveryCost} onChange={(event) => setDeliveryCost(event.target.value)} /></label>
       <label>Other variable cost (PKR)<input type="number" min="0" step="0.01" value={otherCost} onChange={(event) => setOtherCost(event.target.value)} /></label>
       <label>Opening units per variant<input type="number" min="0" step="1" value={initialStock} onChange={(event) => setInitialStock(event.target.value)} /></label>
-      <label>Reorder point per variant<input type="number" min="0" step="1" value={reorderLevel} onChange={(event) => setReorderLevel(event.target.value)} /></label>
+      <label>Low-stock level per variant<input type="number" min="0" step="1" value={reorderLevel} onChange={(event) => setReorderLevel(event.target.value)} /></label>
       <label>Tags (comma separated)<input value={tags} onChange={(event) => setTags(event.target.value)} /></label>
       <label>Image URLs (one per line)<textarea value={images} onChange={(event) => setImages(event.target.value)} rows={2} /></label>
     </div>
     <div className="data-status" role="status">
       <span>{tooMany ? 'Matrix is limited to 200 variants per save.' : `${combinations.length} variant(s) will be created. Example SKUs: ${skuPreview.join(', ') || '—'}`}</span>
     </div>
-    <div className="form-actions"><button className="secondary-button" type="button" onClick={onCancel}>Cancel</button><button className="button-primary" type="submit" disabled={tooMany || !combinations.length}>Create parent and variants</button></div>
+    <div className="form-actions"><button className="secondary-button" type="button" onClick={onCancel}>Cancel</button><button className="button-primary" type="submit" disabled={tooMany || !combinations.length}>Create products and options</button></div>
   </form>
 }
 
@@ -401,7 +401,7 @@ function ParentMetadataForm({ product, suppliers, onCancel, onSave }: {
     onSave({ name, description, category, brand, defaultSupplierId: defaultSupplierId || undefined, season, tags: splitValues(tags), imageUrls: images.split(/\r?\n/).map((url) => url.trim()).filter(Boolean) })
   }}>
     <div className="form-grid">
-      <label>Parent name<input required value={name} onChange={(event) => setName(event.target.value)} /></label>
+      <label>Product name<input required value={name} onChange={(event) => setName(event.target.value)} /></label>
       <label>Category<input value={category} onChange={(event) => setCategory(event.target.value)} /></label>
       <label>Brand<input value={brand} onChange={(event) => setBrand(event.target.value)} /></label>
       <label>Default supplier<select value={defaultSupplierId} onChange={(event) => setDefaultSupplierId(event.target.value)}><option value="">Not set</option>{suppliers.map((supplier) => <option value={supplier.id} key={supplier.id}>{supplier.name}</option>)}</select></label>
@@ -410,7 +410,7 @@ function ParentMetadataForm({ product, suppliers, onCancel, onSave }: {
       <label>Description<textarea rows={2} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
       <label>Image URLs (one per line)<textarea rows={2} value={images} onChange={(event) => setImages(event.target.value)} /></label>
     </div>
-    <div className="form-actions"><button className="secondary-button" type="button" onClick={onCancel}>Cancel</button><button className="button-primary" type="submit">Save parent details</button></div>
+    <div className="form-actions"><button className="secondary-button" type="button" onClick={onCancel}>Cancel</button><button className="button-primary" type="submit">Save product details</button></div>
   </form>
 }
 
@@ -454,7 +454,7 @@ function SingleVariantForm({ parentName, defaultSupplierId, suppliers, onCancel,
       <label>Selling price (PKR)<input required type="number" min="0" step="0.01" value={price} onChange={(event) => setPrice(event.target.value)} /></label>
       <label>Purchase cost (PKR)<input required type="number" min="0" step="0.01" value={cost} onChange={(event) => setCost(event.target.value)} /></label>
       <label>Opening stock<input type="number" min="0" step="1" value={stock} onChange={(event) => setStock(event.target.value)} /></label>
-      <label>Reorder point<input type="number" min="0" step="1" value={reorder} onChange={(event) => setReorder(event.target.value)} /></label>
+      <label>Low-stock level<input type="number" min="0" step="1" value={reorder} onChange={(event) => setReorder(event.target.value)} /></label>
       <label>Preferred supplier<select value={supplierId} onChange={(event) => setSupplierId(event.target.value)}><option value="">Not set</option>{suppliers.map((supplier) => <option value={supplier.id} key={supplier.id}>{supplier.name}</option>)}</select></label>
     </div>
     <div className="form-actions"><button className="secondary-button" type="button" onClick={onCancel}>Cancel</button><button className="button-primary" type="submit">Save variant</button></div>
@@ -529,7 +529,7 @@ function VariantEditor({ stockView, variant, suppliers, locations, balances, cos
         <label>Packaging cost (PKR)<input type="number" min="0" step="0.01" value={packaging} onChange={(event) => setPackaging(event.target.value)} /></label>
         <label>Delivery cost (PKR)<input type="number" min="0" step="0.01" value={delivery} onChange={(event) => setDelivery(event.target.value)} /></label>
         <label>Other variable cost (PKR)<input type="number" min="0" step="0.01" value={other} onChange={(event) => setOther(event.target.value)} /></label>
-        <label>Reorder point<input type="number" min="0" step="1" value={reorder} onChange={(event) => setReorder(event.target.value)} /></label>
+        <label>Low-stock level<input type="number" min="0" step="1" value={reorder} onChange={(event) => setReorder(event.target.value)} /></label>
         <label>Weight (grams)<input type="number" min="0" step="1" value={weight} onChange={(event) => setWeight(event.target.value)} /></label>
         <label>Preferred supplier<select value={supplierId} onChange={(event) => setSupplierId(event.target.value)}><option value="">Not set</option>{suppliers.map((supplier) => <option value={supplier.id} key={supplier.id}>{supplier.name}</option>)}</select></label>
       </div>
@@ -542,11 +542,11 @@ function VariantEditor({ stockView, variant, suppliers, locations, balances, cos
         <label>Change in units<input type="number" step="1" value={adjustment} onChange={(event) => setAdjustment(event.target.value)} placeholder="+5 or -2" /></label>
         <label>Reason<input required value={adjustmentNote} onChange={(event) => setAdjustmentNote(event.target.value)} /></label>
       </div>
-      <div className="responsive-table"><table><thead><tr><th>Location</th><th>On hand</th><th>Reserved</th><th>Incoming</th><th>Quarantined</th></tr></thead><tbody>{balances.map((balance) => <tr key={balance.id}><td>{locations.find((location) => location.id === balance.locationId)?.name ?? balance.locationId}</td><td>{balance.onHand}</td><td>{balance.reserved}</td><td>{balance.incoming}</td><td>{balance.damagedQuarantined}</td></tr>)}</tbody></table></div>
+      <div className="responsive-table"><table><thead><tr><th>Location</th><th>On hand</th><th>Reserved</th><th>Incoming</th><th>Damaged / held</th></tr></thead><tbody>{balances.map((balance) => <tr key={balance.id}><td>{locations.find((location) => location.id === balance.locationId)?.name ?? balance.locationId}</td><td>{balance.onHand}</td><td>{balance.reserved}</td><td>{balance.incoming}</td><td>{balance.damagedQuarantined}</td></tr>)}</tbody></table></div>
       {formError && <p className="data-status" role="alert">{formError}</p>}
       <div className="form-actions"><button className="secondary-button" type="submit">Save stock adjustment</button></div>
     </form>
-    <div className="responsive-table" hidden={stockView}><table><thead><tr><th>Cost history</th><th>Effective</th><th>Purchase cost</th><th>Landed unit cost</th><th>Source</th><th>Note</th></tr></thead><tbody>{costHistory.slice().sort((a, b) => b.effectiveDate.localeCompare(a.effectiveDate)).map((entry) => <tr key={entry.id}><td>{entry.goodsReceiptId ? 'Goods receipt' : 'Cost record'}</td><td>{entry.effectiveDate}</td><td>PKR {minorToRupees(entry.purchaseCostMinor)}</td><td>{entry.landedUnitCostMinor === undefined ? '—' : `PKR ${minorToRupees(entry.landedUnitCostMinor)}`}</td><td>{entry.source}</td><td>{entry.note ?? '—'}</td></tr>)}</tbody></table></div>
+    <div className="responsive-table" hidden={stockView}><table><thead><tr><th>Cost history</th><th>Date</th><th>Purchase cost</th><th>Full cost per item</th><th>Source</th><th>Note</th></tr></thead><tbody>{costHistory.slice().sort((a, b) => b.effectiveDate.localeCompare(a.effectiveDate)).map((entry) => <tr key={entry.id}><td>{entry.goodsReceiptId ? 'Goods receipt' : 'Cost record'}</td><td>{entry.effectiveDate}</td><td>PKR {minorToRupees(entry.purchaseCostMinor)}</td><td>{entry.landedUnitCostMinor === undefined ? '—' : `PKR ${minorToRupees(entry.landedUnitCostMinor)}`}</td><td>{entry.source}</td><td>{entry.note ?? '—'}</td></tr>)}</tbody></table></div>
   </>
 }
 

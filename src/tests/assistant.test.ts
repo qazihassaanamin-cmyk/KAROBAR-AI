@@ -32,12 +32,23 @@ describe('general + workspace assistant tools', () => {
     const data = emptyData()
     data.businessProfiles = []
     expect(executeCopilotTools(data, 'Write a friendly thank-you note')).toEqual([])
-    expect(describeCopilotContext([], false)).toMatch(/General response.*workspace unavailable/)
+    expect(describeCopilotContext([], false)).toMatch(/Shop records unavailable/)
   })
 
   it('clearly labels when business facts are being used', () => {
-    expect(describeCopilotContext(['settlement_issues', 'courier_variance'], true)).toBe('Business context used · settlement_issues, courier_variance')
-    expect(describeCopilotContext([], true)).toBe('General response · no workspace facts sent')
+    expect(describeCopilotContext(['settlement_issues', 'courier_variance'], true)).toBe('Answer based on relevant saved shop records.')
+    expect(describeCopilotContext([], true)).toBe('General answer · no shop records shared')
+  })
+
+  it('understands everyday shopkeeper questions and covers urgent actions across the shop', () => {
+    expect(selectCopilotTools('Will I have enough cash?')).toContain('cash_forecast')
+    expect(selectCopilotTools('What do I owe suppliers?')).toContain('receivables_payables')
+    expect(selectCopilotTools('Which items make the most profit?')).toContain('sku_margins')
+    expect(selectCopilotTools('Which products sell best?')).toContain('top_products')
+    expect(selectCopilotTools('Which courier payments are missing?')).toContain('settlement_issues')
+    expect(selectCopilotTools('What are my three most urgent actions today?')).toEqual([
+      'sales_summary', 'reorder_needs', 'cash_forecast', 'receivables_payables', 'settlement_issues', 'sku_margins',
+    ])
   })
 
   it('selects and runs domain-backed business tools with source record IDs', () => {

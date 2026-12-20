@@ -206,18 +206,18 @@ function RecordSummary({ invoice, payout, prc, onEdit, onDelete }: {
       </div>
 
       <div className="fx-comparison-grid">
-        <div><span>Realised rate</span><strong>{result?.realizedRateMinorPerUnit === null || !result ? 'Unavailable' : `${formatRate(result.realizedRateMinorPerUnit)} PKR/${invoice.invoiceCurrency}`}</strong><small>Bank credit ÷ net payout</small></div>
-        <div><span>Benchmark rate</span><strong>{payout?.benchmarkRateMinorPerUnit === undefined ? 'Unavailable' : `${formatRate(payout.benchmarkRateMinorPerUnit)} PKR/${invoice.invoiceCurrency}`}</strong><small>{payout?.benchmarkRateSource || 'User-provided benchmark'}{payout?.benchmarkRateDate ? ` · ${payout.benchmarkRateDate}` : ''}</small></div>
-        <div><span>Benchmark value</span><strong>{formatMoney('PKR', result?.benchmarkValueMinor)}</strong><small>Net payout × benchmark rate</small></div>
-        <div><span>Benchmark minus actual</span><strong>{formatMoney('PKR', result?.differenceAgainstBenchmarkMinor)}</strong><small>{result?.differenceAgainstBenchmarkMinor === null || result?.differenceAgainstBenchmarkMinor === undefined ? 'Needs both benchmark and bank credit' : result.differenceAgainstBenchmarkMinor > 0 ? 'Actual credit is below the entered benchmark value' : 'Compared with the entered benchmark; not a guaranteed gain or loss'}</small></div>
+        <div><span>Actual exchange rate</span><strong>{result?.realizedRateMinorPerUnit === null || !result ? 'Unavailable' : `${formatRate(result.realizedRateMinorPerUnit)} PKR/${invoice.invoiceCurrency}`}</strong><small>Rupees received per foreign currency unit</small></div>
+        <div><span>Reference exchange rate</span><strong>{payout?.benchmarkRateMinorPerUnit === undefined ? 'Unavailable' : `${formatRate(payout.benchmarkRateMinorPerUnit)} PKR/${invoice.invoiceCurrency}`}</strong><small>{payout?.benchmarkRateSource || 'User-provided benchmark'}{payout?.benchmarkRateDate ? ` · ${payout.benchmarkRateDate}` : ''}</small></div>
+        <div><span>Value at reference rate</span><strong>{formatMoney('PKR', result?.benchmarkValueMinor)}</strong><small>Estimated rupees at the reference rate</small></div>
+        <div><span>Difference from reference</span><strong>{formatMoney('PKR', result?.differenceAgainstBenchmarkMinor)}</strong><small>{result?.differenceAgainstBenchmarkMinor === null || result?.differenceAgainstBenchmarkMinor === undefined ? 'Needs both benchmark and bank credit' : result.differenceAgainstBenchmarkMinor > 0 ? 'Actual credit is below the entered benchmark value' : 'Compared with the entered benchmark; not a guaranteed gain or loss'}</small></div>
       </div>
 
       {split && (
         <div className="fx-comparison-grid" aria-label="Fees versus FX-rate effect">
-          <div><span>Total foreign fees</span><strong>{formatMoney(invoice.invoiceCurrency, split.totalForeignFeesMinor)}</strong><small>Provider + platform + transfer + conversion + other</small></div>
+          <div><span>Total foreign fees</span><strong>{formatMoney(invoice.invoiceCurrency, split.totalForeignFeesMinor)}</strong><small>All recorded foreign fees</small></div>
           <div><span>PKR at applied rate</span><strong>{formatMoney('PKR', split.pkrAtAppliedRateMinor)}</strong><small>{split.appliedExchangeRateMinorPerUnit === null ? 'Applied rate not recorded' : `Applied ${formatRate(split.appliedExchangeRateMinorPerUnit)} PKR/${invoice.invoiceCurrency}`}</small></div>
-          <div><span>FX-rate effect vs benchmark</span><strong>{formatMoney('PKR', split.fxRateEffectMinor)}</strong><small>(benchmark − realised) × net foreign payout; fees kept separate</small></div>
-          <div><span>Total spread vs benchmark</span><strong>{formatMoney('PKR', split.totalSpreadVsBenchmarkMinor)}</strong><small>Expected at benchmark − actual bank credit</small></div>
+          <div><span>Exchange rate difference</span><strong>{formatMoney('PKR', split.fxRateEffectMinor)}</strong><small>Difference caused by the exchange rate, excluding fees</small></div>
+          <div><span>Total difference from reference</span><strong>{formatMoney('PKR', split.totalSpreadVsBenchmarkMinor)}</strong><small>Difference between expected and received rupees</small></div>
         </div>
       )}
 
@@ -370,16 +370,16 @@ export default function FXTracePage() {
 
       <nav className="workflow-nav" aria-label="FXTRACE views">{['Foreign invoices & payouts', 'Import remittances'].map((label, index) => <button type="button" key={label} aria-current={step === index ? "step" : undefined}  onClick={() => setStep(index)}><span className="workflow-number">{index + 1}</span>{label}</button>)}</nav>
       <section className="fx-records-section" aria-labelledby="fx-import-title" hidden={step !== 1}>
-        <div className="sales-section-header"><div><span className="section-kicker">OUTGOING FOREIGN SUPPLIER PAYMENTS</span><h2 id="fx-import-title">Import remittance &amp; landed-cost links</h2></div></div>
-        <p className="fx-disclaimer">Foreign principal and fees remain in the entered currency. Conversion rates are user-entered PKR per foreign unit; customs/freight and SKU allocations are PKR. Planned payments feed Cash Flow Radar once.</p>
+        <div className="sales-section-header"><div><span className="section-kicker">FOREIGN SUPPLIER PAYMENTS</span><h2 id="fx-import-title">Import payments and stock costs</h2></div></div>
+        <p className="fx-disclaimer">Foreign payment amount and fees remain in the entered currency. Conversion rates are user-entered PKR per foreign unit; customs/freight and SKU allocations are PKR. Planned payments feed Cash Flow Radar once.</p>
         <div className="fx-form-grid">
           <label>Supplier invoice / remittance ref<input value={importForm.reference} onChange={(event) => setImportForm({ ...importForm, reference: event.target.value })} /></label>
           <label>Currency<select value={importForm.currency} onChange={(event) => setImportForm({ ...importForm, currency: event.target.value })}>{FX_CURRENCIES.map((currency) => <option key={currency}>{currency}</option>)}</select></label>
-          <label>Foreign principal<input type="number" min="0.01" step="0.01" value={importForm.principal} onChange={(event) => setImportForm({ ...importForm, principal: event.target.value })} /></label>
+          <label>Foreign payment amount<input type="number" min="0.01" step="0.01" value={importForm.principal} onChange={(event) => setImportForm({ ...importForm, principal: event.target.value })} /></label>
           <label>Foreign fees<input type="number" min="0" step="0.01" value={importForm.fees} onChange={(event) => setImportForm({ ...importForm, fees: event.target.value })} /></label>
-          <label>Principal conversion rate<input type="number" min="0.01" step="0.01" placeholder="PKR / foreign unit" value={importForm.principalRate} onChange={(event) => setImportForm({ ...importForm, principalRate: event.target.value })} /></label>
+          <label>Payment exchange rate<input type="number" min="0.01" step="0.01" placeholder="PKR / foreign unit" value={importForm.principalRate} onChange={(event) => setImportForm({ ...importForm, principalRate: event.target.value })} /></label>
           <label>Fee conversion rate<input type="number" min="0.01" step="0.01" placeholder="PKR / foreign unit" value={importForm.feeRate} onChange={(event) => setImportForm({ ...importForm, feeRate: event.target.value })} /></label>
-          <label>PKR bank debit (optional override)<input type="number" min="0" step="0.01" value={importForm.bankDebit} onChange={(event) => setImportForm({ ...importForm, bankDebit: event.target.value })} /></label>
+          <label>Actual bank payment in PKR (optional)<input type="number" min="0" step="0.01" value={importForm.bankDebit} onChange={(event) => setImportForm({ ...importForm, bankDebit: event.target.value })} /></label>
           <label>Transfer date<input type="date" value={importForm.transferDate} onChange={(event) => setImportForm({ ...importForm, transferDate: event.target.value })} /></label>
           <label>Payment status<select value={importForm.status} onChange={(event) => setImportForm({ ...importForm, status: event.target.value as 'planned' | 'paid' })}><option value="planned">Planned / expected</option><option value="paid">Paid / bank debit confirmed</option></select></label>
           <label>Expected debit date<input type="date" value={importForm.expectedDate} onChange={(event) => setImportForm({ ...importForm, expectedDate: event.target.value })} /></label>
@@ -430,7 +430,7 @@ export default function FXTracePage() {
               <label>Pakistani bank credit (PKR) <span className="fx-optional">(leave blank until received)</span><input type="number" min="0" step="0.01" value={form.bankCredit} onChange={(event) => updateForm({ bankCredit: event.target.value })} /></label>
               <label>Bank credit date <span className="fx-optional">(required with credit)</span><input type="date" value={form.bankCreditDate} onChange={(event) => updateForm({ bankCreditDate: event.target.value })} /></label>
               <label>Bank reference <span className="fx-optional">(optional)</span><input value={form.bankReference} onChange={(event) => updateForm({ bankReference: event.target.value })} /></label>
-              <label>Benchmark rate (PKR per 1 {form.invoiceCurrency}) <span className="fx-optional">(optional)</span><input type="number" min="0.01" step="0.01" value={form.benchmarkRate} onChange={(event) => updateForm({ benchmarkRate: event.target.value })} /></label>
+              <label>Reference exchange rate (PKR per 1 {form.invoiceCurrency}) <span className="fx-optional">(optional)</span><input type="number" min="0.01" step="0.01" value={form.benchmarkRate} onChange={(event) => updateForm({ benchmarkRate: event.target.value })} /></label>
               <label>Benchmark date <span className="fx-optional">(optional)</span><input type="date" value={form.benchmarkRateDate} onChange={(event) => updateForm({ benchmarkRateDate: event.target.value })} /></label>
               <label>Benchmark source <span className="fx-optional">(user-entered)</span><input value={form.benchmarkRateSource} onChange={(event) => updateForm({ benchmarkRateSource: event.target.value })} /></label>
               <label>ePRC reference <span className="fx-optional">(manual tracking only)</span><input value={form.eprcReference} onChange={(event) => updateForm({ eprcReference: event.target.value })} /></label>
@@ -441,10 +441,10 @@ export default function FXTracePage() {
             </div>
 
             <div className="fx-live-calculation" aria-live="polite">
-              <div><span>Net payout</span><strong>{calculation?.valid ? formatMoney(form.invoiceCurrency, calculation.calculation.netPayoutMinor) : 'Enter a valid invoice and fee'}</strong><small>Gross invoice − provider fee</small></div>
-              <div><span>Realised rate</span><strong>{calculation?.valid && calculation.calculation.realizedRateMinorPerUnit !== null ? `${formatRate(calculation.calculation.realizedRateMinorPerUnit)} PKR/${form.invoiceCurrency}` : 'Unavailable'}</strong><small>Requires a bank credit and positive net payout</small></div>
-              <div><span>Benchmark value</span><strong>{formatMoney('PKR', calculation?.valid ? calculation.calculation.benchmarkValueMinor : null)}</strong><small>Net payout × benchmark rate</small></div>
-              <div><span>Benchmark minus actual</span><strong>{formatMoney('PKR', calculation?.valid ? calculation.calculation.differenceAgainstBenchmarkMinor : null)}</strong><small>Requires both a benchmark and bank credit</small></div>
+              <div><span>Net payout</span><strong>{calculation?.valid ? formatMoney(form.invoiceCurrency, calculation.calculation.netPayoutMinor) : 'Enter a valid invoice and fee'}</strong><small>Invoice amount after fees</small></div>
+              <div><span>Actual exchange rate</span><strong>{calculation?.valid && calculation.calculation.realizedRateMinorPerUnit !== null ? `${formatRate(calculation.calculation.realizedRateMinorPerUnit)} PKR/${form.invoiceCurrency}` : 'Unavailable'}</strong><small>Requires a bank credit and positive net payout</small></div>
+              <div><span>Value at reference rate</span><strong>{formatMoney('PKR', calculation?.valid ? calculation.calculation.benchmarkValueMinor : null)}</strong><small>Estimated rupees at the reference rate</small></div>
+              <div><span>Difference from reference</span><strong>{formatMoney('PKR', calculation?.valid ? calculation.calculation.differenceAgainstBenchmarkMinor : null)}</strong><small>Requires both a benchmark and bank credit</small></div>
             </div>
             {calculation && !calculation.valid && (form.invoiceAmount.trim() || form.providerFee.trim() || form.bankCredit.trim() || form.benchmarkRate.trim()) && <p className="fx-calculation-error" role="status">{calculation.error}</p>}
             <div className="form-actions"><button className="button-primary" type="button" onClick={() => void save()} disabled={saving}><Save size={13} /> {saving ? 'Saving…' : 'Save FX record'}</button></div>
