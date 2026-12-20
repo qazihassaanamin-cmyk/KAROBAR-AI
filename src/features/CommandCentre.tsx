@@ -223,6 +223,7 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
     productId: 'all',
     comparePrevious: true,
   })
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
   const [dashboardView, setDashboardView] = useState<'overview' | 'stock' | 'activity'>('overview')
   const [rankingMode, setRankingMode] = useState<RankingMode>('units')
   const [mixMode, setMixMode] = useState<'channel' | 'category'>('channel')
@@ -265,7 +266,7 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
   return (
     <section className="shop-overview" aria-labelledby="shop-overview-title">
       {/* Toolbar: Context, Date Range, Channel & Product Filters, Quick Actions */}
-      <div className="overview-toolbar">
+      <div className={'overview-toolbar mobile-filter-toolbar' + (mobileFiltersOpen ? ' mobile-filters-open' : '')}>
         <div className="overview-toolbar-title">
           <h2 id="shop-overview-title">{overview.businessName} · {overview.window.label}</h2>
           <p>
@@ -273,7 +274,8 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
           </p>
         </div>
 
-        <div className="overview-filters">
+        <button type="button" className="mobile-filter-toggle" aria-expanded={mobileFiltersOpen} aria-controls="dashboard-filter-fields" onClick={() => setMobileFiltersOpen(v => !v)}>{mobileFiltersOpen ? 'Hide filters' : 'Show filters'} <span aria-hidden="true">{mobileFiltersOpen ? '−' : '+'}</span></button>
+        <div className="overview-filters" id="dashboard-filter-fields">
           <label className="overview-filter-field">
             Date range
             <select
