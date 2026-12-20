@@ -9,7 +9,7 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "vitest run && node --test server/copilot-core-check.mjs"
+    "test": "vitest run && node --test server/copilot-core-check.mjs server/voice-core-check.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.1",
