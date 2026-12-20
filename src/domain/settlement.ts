@@ -52,7 +52,7 @@ export function refreshReconciliationIssues(data: SharedBusinessData): Reconcili
         currency: 'PKR',
         stage: 'courier_to_order',
         status: 'open',
-        explanation: `Courier reported PKR ${(line.reportedNetMinor / 100).toFixed(2)} against an expected PKR ${(line.expectedNetMinor / 100).toFixed(2)}.`,
+        explanation: `Courier deducted PKR ${(amountMinor / 100).toFixed(2)}: reported PKR ${(line.reportedNetMinor / 100).toFixed(2)} against an expected PKR ${(line.expectedNetMinor / 100).toFixed(2)}. Review the courier fee or return variance.`,
       })
     }
   }
@@ -64,7 +64,20 @@ export function refreshReconciliationIssues(data: SharedBusinessData): Reconcili
     }
   }
   for (const line of data.courierSettlementLines) {
-    const outstanding = line.reportedNetMinor - (allocatedByCourier.get(line.id) ?? 0)
+    const allocatedMinor = allocatedByCourier.get(line.id) ?? 0
+    const linkedBankIds = line.settlementReference
+      ? data.bankTransactions
+        .filter((bank) => bank.direction === 'credit'
+          && bank.settlementReference
+          && bank.settlementReference === line.settlementReference)
+        .map((bank) => bank.id)
+      : []
+    const linkedBankMinor = linkedBankIds.reduce((sum, bankId) => {
+      const bank = data.bankTransactions.find((item) => item.id === bankId)
+      return sum + (bank?.amountMinor ?? 0)
+    }, 0)
+    const coverageMinor = Math.max(allocatedMinor, linkedBankMinor)
+    const outstanding = Math.max(0, line.reportedNetMinor - coverageMinor)
     if (outstanding > 0) {
       issues.push({
         id: `issue-bank-${line.id}`,
@@ -74,12 +87,17 @@ export function refreshReconciliationIssues(data: SharedBusinessData): Reconcili
         sourceImportId: line.sourceImportId,
         sourceWorksheet: line.sourceWorksheet,
         sourceRow: line.sourceRow,
-        bankTransactionIds: data.bankAllocations.filter((allocation) => allocation.courierSettlementLineId === line.id).map((allocation) => allocation.bankTransactionId),
+        bankTransactionIds: [
+          ...new Set([
+            ...data.bankAllocations.filter((allocation) => allocation.courierSettlementLineId === line.id).map((allocation) => allocation.bankTransactionId),
+            ...linkedBankIds,
+          ]),
+        ],
         amountMinor: outstanding,
         currency: 'PKR',
         stage: 'bank_to_courier',
         status: 'open',
-        explanation: `Courier-reported settlement remains PKR ${(outstanding / 100).toFixed(2)} short of recorded bank allocations for this line.`,
+        explanation: `Bank is short by PKR ${(outstanding / 100).toFixed(2)}: the courier reported PKR ${(line.reportedNetMinor / 100).toFixed(2)}, but recorded bank allocations cover PKR ${((line.reportedNetMinor - outstanding) / 100).toFixed(2)}. Confirm or add the missing bank credit.`,
       })
     }
   }

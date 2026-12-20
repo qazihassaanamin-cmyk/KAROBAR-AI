@@ -2,6 +2,17 @@
 
 ## Automated test inventory (latest Workstream C verification)
 
+## Final release verification — 20 December 2026
+
+- Current branch used: `release-fix-final`, based on `3f6fd2d`.
+- `npm ci`, `npm run lint`, `npm run build`, and `npm test` passed. The build has non-blocking large-chunk warnings for spreadsheet and application bundles.
+- Browser preview verification passed at 320, 390, 430, 768, 1024, and 1440px across the route inventory with no document-level horizontal overflow or page errors.
+- Startup, both demo shops, real-business setup, returning-shop behavior, demo reset/switch, start-over cancellation and confirmed clearing, backup export/restore, and cloud-lock behavior passed through isolated Playwright profiles.
+- Dedicated smoke scripts passed for startup/return, local release/routes, Kiryana, demo files, voice, accounting, welcome, practice documents, release hardening, UI workflows, direct voice, and cloud-lock redirect behavior.
+- The stale cloud smoke test was replaced with a cloud-lock test; it now verifies `/cloud` redirects, no cloud UI/sign-in/action appears, and no Supabase request is made.
+- Kiryana manual-barcode POS smoke verifies a PKR 620 cash sale opens a receipt, adds exactly one order/tender/invoice/payment record, dispatches stock once, reduces Atta on hand by one, and survives refresh.
+- Clothing practice workbooks verify eight courier and eight bank rows, duplicate reimport rejection, COD-2 at PKR 1,950 expected / PKR 1,750 reported / PKR 1,750 bank, and COD-3 at PKR 5,450 expected and courier / PKR 5,350 bank / PKR 100 remaining shortfall.
+
 | Suite | File | Focus |
 |---|---|---|
 | Core data/stock | `phase2.test.ts`, `phase3.test.ts` | shared data, backups, stock lifecycle |

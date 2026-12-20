@@ -4,6 +4,8 @@ import { calculateCourierFeeVariances, summariseCourierFeeVariances } from '../d
 import { calculateReconciliationSummary, refreshReconciliationIssues } from '../domain/settlement'
 import { buildPayablesAging, buildReceivablesAging } from '../domain/khata'
 import { buildExportTable } from '../services/exportService'
+import { createTutorialData } from '../data/tutorialData'
+import { tutorialSettlementRows } from '../data/tutorialFiles'
 import type { SharedBusinessData } from '../types/data'
 
 const r = (amount: number) => amount * 100
@@ -43,6 +45,37 @@ function fourCodOrderAcceptanceFixture(): SharedBusinessData {
 }
 
 describe('connected four-COD-order settlement acceptance example', () => {
+  it('reports COD-2 courier deduction and COD-3 bank shortfall from the generated practice workbooks', () => {
+    const data = createTutorialData()
+    const courierRows = tutorialSettlementRows(data, 'courier')
+    const bankRows = tutorialSettlementRows(data, 'bank')
+    const cod2Courier = courierRows.find((row) => row.order_id === 'DEMO-COD-2')!
+    const cod3Courier = courierRows.find((row) => row.order_id === 'DEMO-COD-3')!
+    const cod2Bank = bankRows.find((row) => row.settlement_reference === 'PRACTICE-PAYOUT-DEMO-COD-2')!
+    const cod3Bank = bankRows.find((row) => row.settlement_reference === 'PRACTICE-PAYOUT-DEMO-COD-3')!
+
+    data.courierSettlementLines = [
+      { id: 'practice-cod2', courierName: 'Practice Courier', orderId: 'DEMO-COD-2', trackingNumber: 'DEMO-TRACK-2', settlementReference: cod2Courier.settlement_reference!, expectedNetMinor: r(cod2Courier.expected_net!), reportedNetMinor: r(cod2Courier.reported_net!), currency: 'PKR', status: 'issue' },
+      { id: 'practice-cod3', courierName: 'Practice Courier', orderId: 'DEMO-COD-3', trackingNumber: 'DEMO-TRACK-3', settlementReference: cod3Courier.settlement_reference!, expectedNetMinor: r(cod3Courier.expected_net!), reportedNetMinor: r(cod3Courier.reported_net!), currency: 'PKR', status: 'matched' },
+    ]
+    data.bankTransactions = [
+      { id: 'practice-bank-cod2', bankReference: cod2Bank.bank_reference!, postedAt: cod2Bank.posted_date!, amountMinor: r(cod2Bank.amount!), currency: 'PKR', direction: 'credit', settlementReference: cod2Bank.settlement_reference!, provenance: 'imported' },
+      { id: 'practice-bank-cod3', bankReference: cod3Bank.bank_reference!, postedAt: cod3Bank.posted_date!, amountMinor: r(cod3Bank.amount!), currency: 'PKR', direction: 'credit', settlementReference: cod3Bank.settlement_reference!, provenance: 'imported' },
+    ]
+    data.bankAllocations = []
+
+    expect(cod2Courier.expected_net).toBe(1950)
+    expect(cod2Courier.reported_net).toBe(1750)
+    expect(cod3Courier.expected_net).toBe(5450)
+    expect(cod3Courier.reported_net).toBe(5450)
+    expect(cod2Bank.amount).toBe(1750)
+    expect(cod3Bank.amount).toBe(5350)
+
+    data.reconciliationIssues = refreshReconciliationIssues(data)
+    expect(data.reconciliationIssues.find((issue) => issue.orderId === 'DEMO-COD-2')).toMatchObject({ type: 'unexpected_courier_deduction', amountMinor: r(200), explanation: expect.stringContaining('PKR 200.00') })
+    expect(data.reconciliationIssues.find((issue) => issue.orderId === 'DEMO-COD-3')).toMatchObject({ type: 'bank_outstanding', amountMinor: r(100), bankTransactionIds: ['practice-bank-cod3'], explanation: expect.stringContaining('PKR 100.00') })
+  })
+
   it('separates the PKR 200 courier variance, PKR 250 bank outstanding and PKR 450 total COD gap', () => {
     const data = fourCodOrderAcceptanceFixture()
     const summary = calculateReconciliationSummary(data)
