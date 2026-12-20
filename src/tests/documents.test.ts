@@ -447,6 +447,7 @@ describe("document workflow and audit", () => {
     await linkDocumentToBusinessRecord(document.id, 'supplier_bill', bill.id);
     await linkDocumentToBusinessRecord(document.id, 'payment', payment.id);
     await linkDocumentToBusinessRecord(document.id, 'purchase', purchaseOrder.id);
+    expect((await getAllBusinessData()).sourceDocuments.find(d=>d.id===document.id)?.status).toBe('needs_review');
     await editDocumentFields(document.id, {vendor:'Document Supplier',date:'2026-12-01',currency:'PKR',total:100});
     await setDocumentStatus(document.id, 'verified', {confirm:true});
     await expect(postExpenseFromVerifiedDocument(document.id)).rejects.toThrow(/already linked/);
@@ -455,7 +456,7 @@ describe("document workflow and audit", () => {
     expect(linked.linkedSupplierBillId).toBe(bill.id);
     expect(linked.linkedPaymentRecordId).toBe(payment.id);
     expect(linked.linkedPurchaseOrderId).toBe(purchaseOrder.id);
-    expect(linked.status).toBe('needs_review');
+    expect(linked.status).toBe('verified');
     expect(after.expenses).toHaveLength(originalExpenseCount);
   });
 });
