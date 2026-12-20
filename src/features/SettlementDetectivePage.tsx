@@ -1,3 +1,4 @@
+import { downloadTutorialSettlement } from '../data/tutorialFiles'
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, CheckCircle2, RefreshCw, Trash2, Upload } from 'lucide-react'
 import { getAllBusinessData } from '../services/database'
@@ -358,6 +359,7 @@ export default function SettlementDetectivePage() {
           <button type="button" className="secondary-button" onClick={() => downloadStandardImportTemplate('bankTransactions')}>Bank template</button>
         </div>
 
+        {data.businessProfiles[0]?.id==='business-tutorial'&&<div className="template-actions"><button className="secondary-button" onClick={()=>downloadTutorialSettlement(data,'courier')}>Practice courier Excel</button><button className="secondary-button" onClick={()=>downloadTutorialSettlement(data,'bank')}>Practice bank Excel</button><span className="section-aside">Download, then import the courier file and bank file. Match the payments and find the differences.</span></div>}
         {parsed && (
           <div className="import-workflow">
             {parsed.worksheetNames.length > 1 && <label>Worksheet<select value={worksheet} onChange={(event) => { const nextWorksheet = event.target.value; setWorksheet(nextWorksheet); setHeaderRow(1); const nextMatrix = parsed.worksheetMatrices[nextWorksheet] ?? []; const nextHeaders = (nextMatrix[0] ?? []).map((value, columnIndex) => String(value ?? '').trim() || `Column ${columnIndex + 1}`); setMapping(mappingForHeaders(nextHeaders, target)) }}>{parsed.worksheetNames.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>}
@@ -366,7 +368,7 @@ export default function SettlementDetectivePage() {
             <div className="mapping-grid">{targetFields(target).map((field) => <label key={field.key}><span>{field.label}{field.required ? ' *' : ''}</span><select value={mapping[field.key] ?? ''} onChange={(event) => setMapping({ ...mapping, [field.key]: event.target.value })}><option value="">Do not map</option>{headers.map((header) => <option value={header} key={header}>{header}</option>)}</select></label>)}</div>
 
             <div className="preview-heading"><div><span className="section-kicker">ROW PREVIEW</span><strong>{preview.length} rows found</strong></div><div className="preview-counts"><span className="accepted-count">Accepted {preview.filter((row) => row.accepted).length}</span><span className="rejected-count">Rejected {preview.filter((row) => !row.accepted).length}</span></div></div>
-            <div className="responsive-table"><table><thead><tr><th>Source row</th><th>Status</th><th>Details</th></tr></thead><tbody>{preview.slice(0, 50).map((row) => <tr key={row.sourceRow}><td>{row.sourceRow}</td><td>{row.accepted ? <span className="stock-status">Accepted</span> : row.duplicate ? <span className="stock-status low">Duplicate</span> : <span className="stock-status low">Rejected</span>}</td><td>{row.errors.length ? row.errors.join(' ') : row.duplicate ? 'This record already exists.' : JSON.stringify(row.values)}</td></tr>)}</tbody></table></div>
+            <div className="responsive-table"><table><thead><tr><th>Source row</th><th>Status</th><th>Details</th></tr></thead><tbody>{preview.slice(0, 50).map((row) => <tr key={row.sourceRow}><td>{row.sourceRow}</td><td>{row.accepted ? <span className="stock-status">Accepted</span> : row.duplicate ? <span className="stock-status low">Duplicate</span> : <span className="stock-status low">Rejected</span>}</td><td>{row.errors.length ? row.errors.join(' ') : row.duplicate ? 'This record already exists.' : target === 'courierSettlementLines' ? stringReference(row.values.order_id)+' · Rs '+r(parseMinorAmount(row.values.reported_net)??0) : stringReference(row.values.bank_reference)+' · Rs '+r(parseMinorAmount(row.values.amount)??0)}</td></tr>)}</tbody></table></div>
             <div className="form-actions"><button className="secondary-button" type="button" onClick={() => setParsed(null)}>Cancel</button><button className="button-primary" type="button" onClick={() => void confirmImport()} disabled={!preview.some((row) => row.accepted)}><CheckCircle2 size={14} />Confirm import</button></div>
           </div>
         )}

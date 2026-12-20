@@ -962,7 +962,25 @@ export interface CopilotSavedDraft {
   approvalAudit: { actor: 'user'; action: 'approved_draft'; at: string; note: string }
 }
 
+export interface AccountingLine {
+  account: string
+  debitMinor: number
+  creditMinor: number
+}
+
+export interface AccountingEntry {
+  id: string
+  date: string
+  description: string
+  lines: AccountingLine[]
+  sourceKey?: string
+  sourceFingerprint?: string
+  reversalOf?: string
+  createdAt: string
+}
+
 export interface SharedBusinessData {
+  accountingEntries?: AccountingEntry[]
   businessProfiles: BusinessProfile[]
   customers: Customer[]
   products: Product[]
@@ -1014,3 +1032,4 @@ export interface SharedBusinessData {
   cashDrawerSessions?: CashDrawerSession[]
   saleReturns?: SaleReturn[]
 }
+

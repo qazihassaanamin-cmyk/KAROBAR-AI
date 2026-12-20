@@ -1,4 +1,4 @@
-import { getAllBusinessData, replaceAllBusinessData } from "./database";
+import { mutateBusinessDataAtomically } from "./database";
 import type {
   Customer,
   FinancialObligation,
@@ -17,13 +17,8 @@ const createId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;
 const now = () => new Date().toISOString();
 const today = () => new Date().toISOString().slice(0, 10);
 
-async function mutate(
-  mutator: (data: SharedBusinessData) => void,
-): Promise<SharedBusinessData> {
-  const data = await getAllBusinessData();
-  mutator(data);
-  await replaceAllBusinessData(data);
-  return data;
+async function mutate(mutator: (data: SharedBusinessData) => void): Promise<SharedBusinessData> {
+  return mutateBusinessDataAtomically(data => { mutator(data); return data })
 }
 
 function isValidDate(value: string): boolean {
@@ -697,3 +692,4 @@ export async function setMinCashBuffer(bufferMinor: number): Promise<void> {
 }
 
 export type { Customer, FinancialObligation };
+

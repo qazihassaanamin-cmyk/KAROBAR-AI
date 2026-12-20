@@ -9,9 +9,11 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "vitest run && node --test server/copilot-core-check.mjs"
+    "test": "vitest run && node --test server/copilot-core-check.mjs server/voice-core-check.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.1",
+    "@zxing/browser": "^0.2.1",
     "dotenv": "^18.0.10",
     "idb": "^8.0.4",
     "lucide-react": "^1.94.0",
@@ -19,7 +21,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.8",
-    "xlsx": "^0.18.5",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "^4.6.7"
   },
   "devDependencies": {

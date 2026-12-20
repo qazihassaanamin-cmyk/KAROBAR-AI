@@ -5584,3 +5584,41 @@ button, input, select, textarea { max-width: 100%; }
   .record-check-page table { min-width: 0 !important; }
   .record-check-page tr { break-inside: avoid; }
 }
+.purchase-setup { margin-bottom: 16px; }
+.accounting-tabs { display: flex; gap: 6px; flex-wrap: wrap; border: 1px solid #e2e8f0; background: #fff; padding: 5px; border-radius: 10px; margin-bottom: 16px; }
+.accounting-tabs button { flex: 1 1 auto; border: 0; padding: 10px 14px; border-radius: 6px; background: transparent; color: #475569; font-weight: 600; cursor: pointer; }
+.accounting-tabs button.active { background: #e8efff; color: #1d4ed8; }
+.accounting-page .section-aside { display: block; overflow-wrap: anywhere; max-width: 260px; }
+.accounting-page .overview-panel h2 { margin-bottom: 12px; font-size: 18px; }
+.accounting-form { padding: 12px; border: 1px solid #e2e8f0; border-radius: 10px; margin-bottom: 18px; }
+.accounting-form table input { width: 100%; min-width: 85px; }
+.accounting-form table select { min-width: 165px; }
+.accounting-page .responsive-table td { vertical-align: top; }
+@media print {
+  body:has(.accounting-page) .sidebar, body:has(.accounting-page) .topbar, body:has(.accounting-page) .page-footer, body:has(.accounting-page) .accounting-tabs, body:has(.accounting-page) .record-check-toolbar, body:has(.accounting-page) .accounting-page button, body:has(.accounting-page) .tutorial-panel { display: none !important; }
+  body:has(.accounting-page) .app-shell, body:has(.accounting-page) .main-panel, body:has(.accounting-page) .page-content { display: block; width: 100%; max-width: none; margin: 0; padding: 0; }
+  .accounting-page .responsive-table { overflow: visible; }.accounting-page table { min-width: 0 !important; }.accounting-page tr { break-inside: avoid; }
+}
+.first-launch-screen { min-height: 100dvh; display: grid; place-items: center; padding: 22px; background: #f1f5fb; }
+.first-launch-screen .page-content { width: min(100%,760px); max-width: 760px; margin: 0; padding: 0; }
+.first-launch-screen .onboarding-panel { padding: clamp(20px,5vw,42px); background: white; border: 1px solid #dbe4f0; border-radius: 18px; box-shadow: 0 12px 40px #0f172a0d; }
+.first-launch-screen h1 { font-size: clamp(26px,5vw,38px); margin: 20px 0 8px; }
+.first-launch-brand { display: flex; align-items: center; gap: 12px; font-size: 16px; }
+.first-launch-screen .start-options { grid-template-columns: repeat(auto-fit,minmax(min(100%,240px),1fr)); }
+.first-launch-screen .data-action { min-height: 110px; }
+.first-launch-screen .trust-note { margin-top: 12px; }
+.chai-panel { display: flex; align-items:center; flex-wrap:wrap; gap:12px; padding:14px; margin:12px auto; width:min(calc(100% - 24px),900px); border:1px solid #f4d8ac; border-radius:12px; background:#fff7e8; color:#78350f; }
+.chai-panel p { margin:4px 0 0; }.chai-panel>div { flex:1; }
+.global-search-button { display:flex; align-items:center; gap:5px; }
+.global-search-dialog { width:min(94vw,560px); max-height:80vh; border:1px solid #dbe4f0; border-radius:14px; padding:20px; background:white; color:#142239; box-shadow:0 20px 60px #0003; }
+.global-search-dialog::backdrop { background:#0f172a55; }
+.global-search-header,.global-search-field { display:flex; align-items:center; gap:10px; }.global-search-header { justify-content:space-between; }.global-search-header h2 { font-size:18px; }
+.global-search-field input { flex:1; min-width:0; padding:10px; }.global-search-dialog ul { list-style:none; padding:0; margin:12px 0 0; display:grid; gap:6px; }
+.global-search-dialog li button { width:100%; text-align:left; display:flex; align-items:center; justify-content:space-between; gap:8px; border:1px solid #e2e8f0; background:#fff; padding:10px; border-radius:8px; color:#142239; }.global-search-dialog li button:hover { background:#eff6ff; }.global-search-dialog small { display:block; color:#64748b; overflow-wrap:anywhere; }
+@media(max-width:700px){.global-search-button span{display:none;}.global-search-button {padding:7px!important;}}
+
+.barcode-scanner{display:grid;gap:12px;max-width:420px;width:100%;padding:16px}.barcode-scanner video{width:100%;max-height:190px;background:#111827;border-radius:8px}.barcode-scanner form{display:grid;gap:8px}.barcode-scanner input{width:100%}
+
+.demo-choice{display:grid;gap:8px;max-width:350px;margin:16px auto;text-align:left}.demo-choice select{width:100%}
+
+.voice-disclosure{padding:8px 12px;border:1px solid #dbe3ed;border-radius:8px}.voice-disclosure summary{cursor:pointer;font-weight:600}.voice-entry{display:grid;gap:9px;padding:10px 0;max-height:55vh;overflow:auto}.voice-entry label{display:grid;gap:4px}.voice-entry input,.voice-entry select,.voice-entry textarea{width:100%;min-width:0}.voice-fields{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr))}
