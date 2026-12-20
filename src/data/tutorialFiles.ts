@@ -33,9 +33,12 @@ export function createPracticePdf(lines: string[]): Uint8Array<ArrayBuffer> {
 export function practiceDocuments(data: SharedBusinessData) {
   if(data.businessProfiles[0]?.provenance!=='demo') return []
   const shop=data.businessProfiles[0].name
-  const bill=data.supplierBills.find(b=>b.id.includes('-EX-PO-')) ?? data.supplierBills[0]
-  const expense=data.expenses.find(e=>e.status==='paid')
-  const payment=data.paymentRecords.find(p=>p.payerType==='supplier') ?? data.paymentRecords[0]
+  // IndexedDB returns records in key order; pick the same examples before and after saving.
+  const byId=<T extends {id:string}>(rows:T[])=>[...rows].sort((a,b)=>a.id.localeCompare(b.id))
+  const bills=byId(data.supplierBills),expenses=byId(data.expenses),payments=byId(data.paymentRecords)
+  const bill=bills.find(b=>b.id.includes('-EX-PO-')) ?? bills[0]
+  const expense=expenses.find(e=>e.status==='paid')
+  const payment=payments.find(p=>p.payerType==='supplier') ?? payments[0]
   const rs=(amount:number)=>'PKR '+(amount/100).toFixed(2)
   const docs:Array<{kind:'supplier_bill'|'expense'|'payment';recordId:string;name:string;lines:string[]}>=[]
   if(bill)docs.push({kind:'supplier_bill',recordId:bill.id,name:'Supplier bill',lines:['Supplier bill',shop,data.suppliers.find(s=>s.id===bill.supplierId)?.name??'Supplier',bill.billNumber,'Date: '+bill.issueDate,'Total: '+rs(bill.amountMinor),'Practice document - not a real bill']})

@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import {describe,it,expect} from 'vitest'
 import {createKiryanaDemo} from '../data/kiryanaDemo'
 import {createTutorialData} from '../data/tutorialData'
-import {readyDemo,populateDemoAccounts} from '../data/demoReady'
+import {readyDemo,populateDemoAccounts,loadDemoDocuments} from '../data/demoReady'
 import {accountingReport,checkJournal,postedAccounting} from '../domain/accounting'
 import {checkBusinessRecords} from '../domain/recordChecks'
 import {replaceAllBusinessData,getAllBusinessData} from '../services/database'
@@ -24,6 +24,7 @@ describe('ready demo',()=>{
    expect(checkBusinessRecords(data).filter(i=>i.area==='Documents')).toHaveLength(3)
    expect(calculateReadinessScore(data).score).not.toBeNull()
    await replaceAllBusinessData(data)
+   await loadDemoDocuments();await loadDemoDocuments();expect((await getAllBusinessData()).sourceDocuments).toHaveLength(3)
    const doc=data.sourceDocuments[0]
    await editDocumentFields(doc.id,doc.extractedFields!)
    await setDocumentStatus(doc.id,'verified',{confirm:true})
