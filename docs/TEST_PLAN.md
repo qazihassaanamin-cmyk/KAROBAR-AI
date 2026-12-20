@@ -12,6 +12,9 @@
 - The stale cloud smoke test was replaced with a cloud-lock test; it now verifies `/cloud` redirects, no cloud UI/sign-in/action appears, and no Supabase request is made.
 - Kiryana manual-barcode POS smoke verifies a PKR 620 cash sale opens a receipt, adds exactly one order/tender/invoice/payment record, dispatches stock once, reduces Atta on hand by one, and survives refresh.
 - Clothing practice workbooks verify eight courier and eight bank rows, duplicate reimport rejection, COD-2 at PKR 1,950 expected / PKR 1,750 reported / PKR 1,750 bank, and COD-3 at PKR 5,450 expected and courier / PKR 5,350 bank / PKR 100 remaining shortfall.
+- The interactive tutorial contains 17 guided sections covering startup, overview, catalogue, purchases, POS, voice drafts, sales, Khata, documents, settlements, cash flow, profitability, analytics, exports, reset/restore and shop health.
+- Tutorial smoke verified section selection, pause, refresh resume, skip and 390px mobile fit. Progress is saved per active workspace with a section index and completed-section list.
+- Ask KAROBAR workspace context now includes active business identity/type, currency, snapshot date, record counts, today/week/month/all-time net sales and profit, low stock, receivables/payables, settlement totals and open issue counts. Updated IndexedDB records are re-read on each question.
 
 | Suite | File | Focus |
 |---|---|---|

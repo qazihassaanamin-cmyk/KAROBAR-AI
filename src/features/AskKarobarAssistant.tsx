@@ -2,10 +2,10 @@ import VoiceEntry from './VoiceEntry'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Bot, Check, ChevronDown, MessageCircle, Send, Sparkles, X } from 'lucide-react'
-import { describeCopilotContext, executeCopilotTools } from '../domain/copilotTools'
+import { buildWorkspaceCopilotContext, describeCopilotContext, executeCopilotTools } from '../domain/copilotTools'
 import { approveCopilotDraft, validateCopilotDraft, type ValidatedCopilotDraft } from '../services/copilotDrafts'
 import { chatWithCopilot, getCopilotHealth, requestCopilotDraft, type CopilotChatMessage } from '../services/copilot'
-import { getAllBusinessData } from '../services/database'
+import { BUSINESS_DATA_UPDATED_EVENT, getAllBusinessData } from '../services/database'
 import type { CopilotDraftType, SharedBusinessData } from '../types/data'
 import './copilot.css'
 
@@ -97,6 +97,8 @@ export default function AskKarobarAssistant() {
       if (question) { setInput(question); setDraftMode(false) }
     }
     window.addEventListener('karobar:open-assistant', openAssistant)
+    const refreshContext=()=>{ if(chatScope==='auto') setContextMessage('Workspace context refreshes after saved business changes.') }
+    window.addEventListener(BUSINESS_DATA_UPDATED_EVENT, refreshContext)
     let active = true
     void getCopilotHealth().then((health) => {
       if (!active) return
@@ -105,8 +107,9 @@ export default function AskKarobarAssistant() {
     return () => {
       active = false
       window.removeEventListener('karobar:open-assistant', openAssistant)
+      window.removeEventListener(BUSINESS_DATA_UPDATED_EVENT, refreshContext)
     }
-  }, [])
+  }, [chatScope])
 
   const ask = async (value: string) => {
     const question = value.trim()
@@ -128,7 +131,9 @@ export default function AskKarobarAssistant() {
         if (previousBusinessTurn) tools = executeCopilotTools(data, `${previousBusinessTurn.content} ${question}`)
       }
       setContextMessage(chatScope === 'general' ? 'General chat · no workspace facts sent' : describeCopilotContext(tools.map((tool) => tool.tool), data !== null))
-      const facts = tools.flatMap((tool) => tool.facts).slice(0, 40).map((fact) => ({ label: fact.label.slice(0, 120), value: fact.value.slice(0, 600) }))
+      const workspaceFacts = data ? buildWorkspaceCopilotContext(data) : []
+      const toolFacts = tools.flatMap((tool) => tool.facts)
+      const facts = [...workspaceFacts, ...toolFacts].slice(0, 40).map((fact) => ({ label: fact.label.slice(0, 120), value: fact.value.slice(0, 600) }))
       const sourceLinks = [...new Map(tools.flatMap((tool) => tool.sources).map((source) => [source.path, source])).values()]
       const reply = await chatWithCopilot({ mode: 'chat', messages: next.map((message) => ({ ...message, content: message.content.slice(0, 1200) })), context: chatScope === 'general' ? 'general' : path, facts, sources: sourceLinks })
       setMessages((current) => [...current, { role: 'assistant' as const, content: reply }].slice(-12))

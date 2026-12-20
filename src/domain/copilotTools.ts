@@ -172,3 +172,34 @@ export function executeCopilotTools(data: SharedBusinessData, question: string):
   })
 }
 
+export function buildWorkspaceCopilotContext(data: SharedBusinessData): Array<{label:string;value:string}> {
+  const profile=data.businessProfiles[0]
+  const facts: Array<{label:string;value:string}>=[]
+  const add=(label:string,value:string)=>facts.push({label,value})
+  add('Active business', profile?.name || 'Unavailable')
+  add('Business type', profile?.businessType || 'Unspecified')
+  add('Workspace', profile?.provenance === 'demo' ? 'Fictional demo shop' : profile ? 'Real local shop' : 'No business profile')
+  add('Default currency', profile?.baseCurrency || 'PKR')
+  add('Snapshot date', profile?.snapshotDate || 'Unavailable')
+  add('Record counts', `${data.orders.length} orders · ${data.invoices.length} invoices · ${data.products.length} products · ${data.expenses.length} expenses · ${data.customers.length} customers · ${data.suppliers.length} suppliers`)
+  for(const [label,preset] of [['Today','today'],['This week','7d'],['This month','mtd'],['All time','all']] as const){
+    const overview=buildShopOverview(data,{preset,comparePrevious:true})
+    add(`${label} net sales`,money(overview.kpis.netSalesMinor))
+    add(`${label} gross profit`,overview.kpis.costCoveragePercent===100?money(overview.kpis.grossProfitMinor):'Unavailable: incomplete cost evidence')
+    add(`${label} orders`,String(overview.kpis.orderCount))
+  }
+  const low=(data.productVariants??[]).filter((variant)=>variant.active&&variant.physicalStock<=variant.reorderLevel)
+  add('Low stock variants',low.length?low.slice(0,20).map((variant)=>`${variant.sku}: ${variant.physicalStock}/${variant.reorderLevel}`).join('; '):'None')
+  const receivables=buildReceivablesAging(data,profile?.snapshotDate)
+  const payables=buildPayablesAging(data,profile?.snapshotDate)
+  add('Receivables by currency',Object.entries(receivables.totalsByCurrency).map(([currency,amount])=>money(amount,currency)).join(' · ')||'none')
+  add('Payables by currency',Object.entries(payables.totalsByCurrency).map(([currency,amount])=>money(amount,currency)).join(' · ')||'none')
+  const settlement=calculateReconciliationSummary(data)
+  add('Settlement expected',money(settlement.expectedMinor))
+  add('Settlement courier reported',money(settlement.courierReportedMinor))
+  add('Settlement bank received',money(settlement.bankReceivedMinor))
+  add('Settlement outstanding',money(settlement.bankOutstandingMinor))
+  add('Open reconciliation issues',String(data.reconciliationIssues.filter((issue)=>issue.status==='open').length))
+  return facts
+}
+

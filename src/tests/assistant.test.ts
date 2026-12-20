@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createDemoBusinessData } from '../data/demoData'
-import { describeCopilotContext, executeCopilotTools, selectCopilotTools } from '../domain/copilotTools'
+import { buildWorkspaceCopilotContext, describeCopilotContext, executeCopilotTools, selectCopilotTools } from '../domain/copilotTools'
 import { approveCopilotDraft, validateCopilotDraft } from '../services/copilotDrafts'
 import { getAllBusinessData, replaceAllBusinessData } from '../services/database'
 import type { SharedBusinessData } from '../types/data'
@@ -56,6 +56,16 @@ describe('general + workspace assistant tools', () => {
     expect(followUpWindow).toBeTruthy()
     expect(followUpWindow).not.toBe(currentWindow)
     expect(followUpWindow?.split(' through ')[0]).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  })
+
+  it('provides a current, workspace-wide context for practical business questions', () => {
+    const data = createDemoBusinessData()
+    const facts = buildWorkspaceCopilotContext(data)
+    expect(facts.some((fact) => fact.label === 'Active business')).toBe(true)
+    expect(facts.some((fact) => fact.label === 'Today net sales')).toBe(true)
+    expect(facts.some((fact) => fact.label === 'This month net sales')).toBe(true)
+    expect(facts.some((fact) => fact.label === 'Low stock variants')).toBe(true)
+    expect(facts.some((fact) => fact.label === 'Open reconciliation issues')).toBe(true)
   })
 
   it('reports missing workspace data rather than fabricating a result', () => {
