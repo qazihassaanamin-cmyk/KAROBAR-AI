@@ -21,3 +21,14 @@ it('cleans only old built-in J. demo labels without changing business records', 
   demo.businessProfiles[0].provenance='manual'
   expect(validateSharedBusinessData(demo).businessProfiles[0].name).toBe(oldName)
 })
+
+it('clears a fresh local database without requiring a migration archive', async () => {
+  await import('fake-indexeddb/auto')
+  const { createEmptyBusiness } = await import('../services/salesRepository')
+  const { clearLocalBusinessData, getAllBusinessData } = await import('../services/database')
+  const business=await createEmptyBusiness('Reset test shop')
+  await expect(clearLocalBusinessData('wrong-id')).rejects.toThrow('active shop changed')
+  expect((await getAllBusinessData()).businessProfiles[0].id).toBe(business.id)
+  await clearLocalBusinessData(business.id)
+  expect((await getAllBusinessData()).businessProfiles).toEqual([])
+})
