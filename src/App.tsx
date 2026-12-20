@@ -252,7 +252,7 @@ function Dashboard({ chooseShop = false, onChooseDone = () => {} }: {chooseShop?
         downloadBackup(existing)
       }
       await replaceAllBusinessData(await (await import('./data/demoReady')).readyDemo(demoType==='kiryana'?createKiryanaDemo():createTutorialData()))
-      try { localStorage.setItem('karobar-tutorial-step','0') } catch { /* optional */ }
+      try { localStorage.setItem('karobar-tutorial-step','0'); localStorage.setItem('karobar-tutorial-active-index','0') } catch { /* optional */ }
       window.dispatchEvent(new Event('karobar:open-tutorial'))
       await refreshBusinessData()
       onChooseDone()
@@ -272,7 +272,7 @@ function Dashboard({ chooseShop = false, onChooseDone = () => {} }: {chooseShop?
       downloadBackup(existing)
       await replaceAllBusinessData(await (await import('./data/demoReady')).readyDemo(businessData?.businessProfiles[0]?.id === 'business-kiryana-demo' ? createKiryanaDemo() : businessData?.businessProfiles[0]?.id === 'business-tutorial' ? createTutorialData() : businessData?.businessProfiles[0]?.id === 'business-j-reference' ? createJReferenceData() : createDemoBusinessData()))
       await refreshBusinessData()
-      try { localStorage.setItem('karobar-tutorial-step','0') } catch { /* optional */ }
+      try { localStorage.setItem('karobar-tutorial-step','0'); localStorage.setItem('karobar-tutorial-active-index','0') } catch { /* optional */ }
       window.dispatchEvent(new Event('karobar:close-tutorial'))
       setStatus('Demo restored to original records.')
     } catch (error) {
@@ -287,7 +287,7 @@ function Dashboard({ chooseShop = false, onChooseDone = () => {} }: {chooseShop?
       if(existing.businessProfiles[0]?.provenance!=='demo')throw Error('Your real business was not replaced.')
       downloadBackup(existing)
       await replaceAllBusinessData(await (await import('./data/demoReady')).readyDemo(existing.businessProfiles[0].id==='business-kiryana-demo'?createTutorialData():createKiryanaDemo()))
-      try{localStorage.setItem('karobar-tutorial-step','0')}catch{/* optional */}
+      try{localStorage.setItem('karobar-tutorial-step','0');localStorage.setItem('karobar-tutorial-active-index','0')}catch{/* optional */}
       window.dispatchEvent(new Event('karobar:open-tutorial'))
       await refreshBusinessData()
       setStatus('Demo shop switched.')
@@ -303,7 +303,7 @@ function Dashboard({ chooseShop = false, onChooseDone = () => {} }: {chooseShop?
     try {
       downloadBackup(current)
       await clearLocalBusinessData(profile.id)
-      try { localStorage.removeItem('karobar-tutorial-step'); localStorage.removeItem('karobar-tutorial-open'); sessionStorage.removeItem('karobar-startup-seen') } catch { /* optional */ }
+      try { localStorage.removeItem('karobar-tutorial-step'); localStorage.removeItem('karobar-tutorial-active-index'); localStorage.removeItem('karobar-tutorial-open'); sessionStorage.removeItem('karobar-startup-seen') } catch { /* optional */ }
       window.dispatchEvent(new Event('karobar:close-tutorial'))
       setShowNewBusiness(false)
       setWelcomeStage('start')

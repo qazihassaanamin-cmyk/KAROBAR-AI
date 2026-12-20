@@ -5563,6 +5563,21 @@ button, input, select, textarea { max-width: 100%; }
 .tutorial-panel h2 { font-size: 18px; margin: 4px 0; }
 .tutorial-panel p { margin: 6px 0; }
 .tutorial-actions { margin-top: 12px; }
+.tutorial-progress-label { margin-left: auto; color: #1d4ed8; font-size: 12px; font-weight: 700; }
+.tutorial-heading .tutorial-progress-label + .icon-button { margin-left: 0; }
+.tutorial-section-picker { position: relative; margin: 8px 0; }
+.tutorial-section-picker nav { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; margin-top: 8px; max-height: 240px; overflow-y: auto; padding: 6px; border: 1px solid #bfdbfe; border-radius: 8px; background: #fff; }
+.tutorial-section-picker nav button { min-height: 44px; display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left; border: 1px solid #e2e8f0; border-radius: 7px; background: #fff; color: #334155; padding: 8px 10px; }
+.tutorial-section-picker nav button strong { color: #166534; }
+.tutorial-navigation-note { color: #1d4ed8; font-weight: 600; }
+.tutorial-paused { border-left: 3px solid #2563eb; padding: 7px 10px; background: #fff; }
+@media (max-width: 640px) {
+  .tutorial-panel { margin-top: 8px; width: calc(100% - 16px); padding: 12px; }
+  .tutorial-progress-label { flex-basis: 100%; margin-left: 29px; }
+  .tutorial-section-picker nav { grid-template-columns: 1fr; }
+  .tutorial-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .tutorial-actions > * { width: 100%; justify-content: center; }
+}
 .compact-workspace h2 { font-size: 16px; margin: 0; color: #142239; }
 .record-check-totals { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,150px),1fr)); gap: 12px; margin-bottom: 18px; }
 .record-check-totals > div { background: white; border: 1px solid #e2e8f0; padding: 16px; border-radius: 10px; display: grid; gap: 8px; }
