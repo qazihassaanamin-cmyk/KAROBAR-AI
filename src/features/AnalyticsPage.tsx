@@ -263,12 +263,12 @@ export default function AnalyticsPage() {
                 >
                   <option value="today">Today</option>
                   <option value="yesterday">Yesterday</option>
-                  <option value="90d">Last 90 days (RFM default)</option>
+                  <option value="90d">Last 90 days</option>
                   <option value="30d">Last 30 days</option>
                   <option value="7d">Last 7 days</option>
                   <option value="mtd">Month to date</option>
                   <option value="prev_month">Previous month</option>
-                  <option value="all">All recorded history</option>
+                  <option value="all">All time</option>
                   <option value="custom">Custom range</option>
                 </select>
               </label>
@@ -342,7 +342,7 @@ export default function AnalyticsPage() {
             </div>
             <div className="analytics-filter-meta">
               <span>Window: <strong>{analytics.window.label}</strong> ({analytics.window.dayCount} days ending {analytics.window.endDate})</span>
-              <span>Completed orders: <strong>{analytics.totals.completedOrderCount}</strong> · Excluded draft/cancelled/failed: <strong>{analytics.totals.excludedOrderCount}</strong></span>
+              <span>Completed orders: <strong>{analytics.totals.completedOrderCount}</strong> · Other orders: <strong>{analytics.totals.excludedOrderCount}</strong></span>
               <span>Cost coverage: <strong>{formatPercent(analytics.totals.costCoveragePercent)}</strong></span>
             </div>
           </section>

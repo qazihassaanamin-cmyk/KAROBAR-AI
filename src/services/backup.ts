@@ -194,6 +194,13 @@ export function validateSharedBusinessData(data: unknown): SharedBusinessData {
   }
 
   const normalized = result.data as unknown as SharedBusinessData
+  // Only replace old built-in demo labels; never rename a real business or its records.
+  const legacy = normalized.businessProfiles[0]
+  if (legacy?.id === 'business-j-reference' && legacy.provenance === 'demo') {
+    if (legacy.name === 'J. (reference workspace)') legacy.name = 'Demo clothing shop'
+    for (const customer of normalized.customers) if (customer.displayName === 'Synthetic customer') customer.displayName = 'Ahsan Clothing Store'
+    for (const plan of normalized.profitabilityPlans) if (plan.name === 'Synthetic reference assortment mix') plan.name = 'Clothing sales plan'
+  }
   const journals = normalized.accountingEntries ?? []
   const ids = new Set(journals.map(e=>e.id))
   if(ids.size!==journals.length) throw Error('Duplicate accounting journal ID.')

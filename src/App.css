@@ -5711,3 +5711,36 @@ button, input, select, textarea { max-width: 100%; }
 .cloud-auth .onboarding-form { grid-template-columns: minmax(0,1fr); }
 .cloud-auth .onboarding-form input { width: 100%; }
 .cloud-auth .onboarding-form button { justify-content: center; }
+
+/* Final local-store release: keep product categories readable and key actions close. */
+.pos-search-panel .category-filter-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.pos-search-panel .category-filter { flex: 0 0 auto; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.workspace-backup-button { display: inline-flex; align-items: center; gap: 6px; }
+.dashboard-content .compact-workspace { margin-bottom: 12px; }
+.dashboard-content .shop-overview { gap: 12px; margin-top: 12px; }
+.dashboard-content .overview-toolbar { padding: 14px 16px; gap: 10px; }
+.dashboard-content .dashboard-views { margin: 0; padding: 5px; }
+.dashboard-content .dashboard-views button { min-height: 38px; }
+.dashboard-content .kpi-card { padding: 12px; gap: 6px; }
+@media (min-width: 1025px) {
+  .sidebar .nav-link { min-height: 32px; padding-block: 5px; }
+  .sidebar .workspace-label { margin-top: 9px; margin-bottom: 4px; }
+  .sidebar .sidebar-bottom { padding-top: 8px; }
+}
+@media (max-width: 1024px) {
+  .sidebar .sidebar-bottom .sidebar-collapse { display: flex; }
+}
+.document-page .responsive-table td:last-child { min-width: 70px; white-space: nowrap; }
+.document-page .responsive-table td:last-child .text-button { min-width: 52px; white-space: nowrap; }
+.document-page .stock-status.doc-needs-review { background: #fff4d8; color: #8a590b; }
+@media (min-width: 1400px) {
+  .score-card-list { grid-template-columns: repeat(5,minmax(0,1fr)); }
+  .score-detail-card { padding: 15px; }
+  .analytics-page .overview-filters { grid-template-columns: repeat(8,minmax(0,1fr)); }
+  .analytics-page .overview-filters:has(input[type=date]) { grid-template-columns: repeat(auto-fit,minmax(145px,1fr)); }
+  .analytics-page .overview-toolbar { padding: 14px; gap: 10px; }
+  .analytics-page .analytics-filter-meta { margin-top: 0; padding-top: 9px; }
+}
+.first-launch-screen .welcome-options + .welcome-back { margin-top: 16px; }
+.data-action.reset-workspace-action { border-color: #eed0d0; }
+.data-action.reset-workspace-action strong { color: #a82c2c; }

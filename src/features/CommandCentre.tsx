@@ -233,8 +233,8 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
       <section className="command-centre-empty" aria-label="Shop Overview">
         <CircleHelp size={20} />
         <div>
-          <strong>Shop Overview is waiting for a business workspace.</strong>
-          <p>Create your business above, restore a JSON backup, or load the labelled sample workspace to inspect sales, gross profit, stock alerts, cash flow and reconciliation.</p>
+          <strong>Your shop has no records yet.</strong>
+          <p>Create a shop, open a backup file, or try a demo.</p>
         </div>
       </section>
     )
@@ -267,10 +267,9 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
       {/* Toolbar: Context, Date Range, Channel & Product Filters, Quick Actions */}
       <div className="overview-toolbar">
         <div className="overview-toolbar-title">
-          <span className="section-kicker">SHOP OVERVIEW</span>
           <h2 id="shop-overview-title">{overview.businessName} · {overview.window.label}</h2>
           <p>
-            Window: {overview.window.startDate} to {overview.window.endDate} ({overview.window.dayCount} day{overview.window.dayCount === 1 ? '' : 's'}) · Snapshot {overview.snapshotDate}
+            {overview.window.startDate} to {overview.window.endDate}
           </p>
         </div>
 
@@ -351,7 +350,7 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
               checked={Boolean(filter.comparePrevious)}
               onChange={(event) => setFilter((current) => ({ ...current, comparePrevious: event.target.checked }))}
             />
-            Compare prior
+            Compare last period
           </label>
         </div>
       </div>
@@ -367,7 +366,7 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
           <strong className="kpi-value">{money(kpis.netSalesMinor)}</strong>
           <div className="kpi-meta">
             {netSalesDelta && <span className={`kpi-delta ${netSalesDelta.tone}`}>{netSalesDelta.text}</span>}
-            <span>Gross {money(kpis.grossMerchandiseSalesMinor)} · Disc {money(kpis.discountsMinor)}</span>
+            <span>Gross {money(kpis.grossMerchandiseSalesMinor)} · Discount {money(kpis.discountsMinor)}</span>
           </div>
         </NavLink>
 
@@ -415,7 +414,7 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
             <span>Orders &amp; units</span>
             <PackageCheck size={16} />
           </div>
-          <strong className="kpi-value">{kpis.orderCount} · {kpis.netUnitsSold}u</strong>
+          <strong className="kpi-value">{kpis.orderCount} · {kpis.netUnitsSold} units</strong>
           <div className="kpi-meta">
             {ordersDelta && <span className={`kpi-delta ${ordersDelta.tone}`}>{ordersDelta.text}</span>}
             <span>{kpis.grossUnitsSold} sold{kpis.returnedUnits > 0 ? ` · ${kpis.returnedUnits} returned` : ''}</span>
@@ -430,7 +429,7 @@ export default function CommandCentre({ data }: { data: SharedBusinessData | nul
           <strong className="kpi-value">{money(kpis.averageOrderValueMinor)}</strong>
           <div className="kpi-meta">
             {aovDelta && <span className={`kpi-delta ${aovDelta.tone}`}>{aovDelta.text}</span>}
-            <span>Net sales ÷ non-cancelled orders</span>
+            <span>Sales per completed order</span>
           </div>
         </NavLink>
 

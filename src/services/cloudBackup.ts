@@ -1,3 +1,4 @@
+import { CLOUD_BACKUP_ENABLED } from '../domain/releaseFeatures'
 import { isPublicSupabaseKey } from '../domain/cloudConfig'
 import { createClient } from '@supabase/supabase-js'
 import { createBackupFile, parseBackupFile } from './backup'
@@ -5,7 +6,7 @@ import type { SharedBusinessData } from '../types/data'
 
 const url=import.meta.env.VITE_SUPABASE_URL as string|undefined
 const key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string|undefined
-export const cloudConfigured=Boolean(url && /^https:\/\//.test(url) && key && isPublicSupabaseKey(key))
+export const cloudConfigured=Boolean(CLOUD_BACKUP_ENABLED && url && /^https:\/\//.test(url) && key && isPublicSupabaseKey(key))
 export const cloud=cloudConfigured?createClient(url!,key!,{auth:{persistSession:true,autoRefreshToken:true}}):null
 type Marker={businessId:string;revision:number;fingerprint?:string}
 let saving=false

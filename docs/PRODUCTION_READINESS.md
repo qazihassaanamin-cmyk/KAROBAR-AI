@@ -1,3 +1,5 @@
+> **Current release:** Supabase backup is locked pending hosted validation. The local workspace, backup exports and file restore remain active. No automatic upload or cloud authentication is initiated.
+
 # Release update — 20 December 2026
 
 Private Supabase backup is now implemented as an optional account-scoped snapshot with authentication, owner-only RLS, revision checks, explicit restore and opt-in automatic backups. See [cloud setup](CLOUD_SETUP.md). The deployed database still requires running the SQL migration and verifying authentication and isolation in a test project. Full relational multi-user storage, roles, live synchronization and shared staff workflows remain future work. The original assessment below is retained as historical context, not a current feature inventory.

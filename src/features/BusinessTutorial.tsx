@@ -21,7 +21,7 @@ const steps = [
   ['/documents', 'Receipts and bills', 'Attach a photo or PDF to a business record.', 'Open a receipt, check its details and click Confirm & verify.'],
   ['/accounting', 'Accounting', 'Record money in and out. Check that both sides balance.', 'Open Profit & loss to see the demo accounts. Review new entries before posting.'],
   ['/reconciliation', 'Check your records', 'Find missing links and money that does not add up.', 'Open a record that needs checking.'],
-  ['/cloud', 'Cloud backup', 'Save a private copy of your business when cloud is connected.', 'Use a file backup if cloud backup is not connected.'],
+  ['/', 'Back up your shop', 'Keep a copy of your shop in a safe place.', 'Open Manage this workspace and choose Export backup. Keep the downloaded file.'],
   ['/exports', 'Keep a copy', 'Download a report or a backup of your shop.', 'Export a report as Excel or CSV.'],
   ['/', 'Chai break', 'You have seen the main tools. Practise as much as you like.', 'Open Chai break in the menu for a little shopkeeper humour.'],
 ] as const

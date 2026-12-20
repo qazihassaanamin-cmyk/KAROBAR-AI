@@ -193,7 +193,7 @@ export default function ReceiptVerificationPage() {
           {uploadKind === 'expense' ? <label>Attach to existing expense (optional)<select value={uploadExpenseId} onChange={(event) => setUploadExpenseId(event.target.value)}><option value="">Do not link</option>{data.expenses.map((expense) => <option key={expense.id} value={expense.id}>{expense.description} · PKR {(expense.amountMinor / 100).toFixed(2)}</option>)}</select></label> : <label>Attach to existing {kindLabels[uploadKind].toLowerCase()} (optional)<select value={uploadRecordId} onChange={(event) => setUploadRecordId(event.target.value)}><option value="">Do not link</option>{uploadKind === 'supplier_bill' ? data.supplierBills.map((bill) => <option key={bill.id} value={bill.id}>{bill.billNumber} · {bill.currency} {(bill.amountMinor / 100).toFixed(2)}</option>) : uploadKind === 'purchase' ? [...(data.purchaseOrders ?? []).map((po) => ({ id: po.id, label: `PO ${po.poNumber}` })), ...(data.goodsReceipts ?? []).map((receipt) => ({ id: receipt.id, label: `Receipt ${receipt.grnNumber}` }))].map((record) => <option key={record.id} value={record.id}>{record.label}</option>) : data.paymentRecords.map((payment) => <option key={payment.id} value={payment.id}>{payment.payerReference} · {payment.currency} {(payment.amountMinor / 100).toFixed(2)}</option>)}</select></label>}
         </div>
         <label className="file-drop"><Upload size={19} /><span>Choose a receipt or PDF</span><input ref={fileInputRef} type="file" accept={ALLOWED_DOCUMENT_TYPES.map((type) => `.${type.ext}`).join(',')} onChange={(event) => { const file = event.target.files?.[0]; event.currentTarget.value = ''; void handleFile(file) }} /></label>
-        <p className="empty-copy">Accepted: JPG, JPEG, PNG, WebP and PDF up to {Math.round(MAX_DOCUMENT_SIZE_BYTES / (1024 * 1024))} MB. Files are validated by type and content and stored locally in IndexedDB; nothing is executed or sent to AI.</p>
+        <p className="empty-copy">Accepted: JPG, JPEG, PNG, WebP and PDF up to {Math.round(MAX_DOCUMENT_SIZE_BYTES / (1024 * 1024))} MB. Files stay on this device.</p>
         {suggestedFields && !selected?.extractedFields && (
           <div className="copilot-response">
             <strong>Suggested fields from the file name (not verified — please review)</strong>
@@ -212,7 +212,7 @@ export default function ReceiptVerificationPage() {
               <tr key={doc.id}>
                 <td><strong>{doc.name}</strong><br /><small>{doc.fileName}</small></td>
                 <td>{kindLabels[doc.kind]}</td>
-                <td><span className={`stock-status ${doc.status === 'flagged' ? 'low' : ''}`}>{statusLabels[doc.status]}</span></td>
+                <td><span className={`stock-status ${doc.status === 'flagged' ? 'low' : doc.status === 'needs_review' ? 'doc-needs-review' : ''}`}>{statusLabels[doc.status]}</span></td>
                 <td>{doc.confirmedFields?.total !== undefined ? `PKR ${doc.confirmedFields.total.toFixed(2)}` : doc.extractedFields?.total !== undefined ? `${doc.extractedFields.total.toFixed(2)} (suggested)` : '—'}</td>
                 <td>{doc.linkedExpenseId ? 'Expense' : doc.linkedSupplierBillId ? 'Supplier bill' : doc.linkedPurchaseOrderId || doc.linkedGoodsReceiptId ? 'Purchase / receipt' : doc.linkedPaymentRecordId ? 'Payment' : '—'}</td>
                 <td><button type="button" className="text-button" onClick={() => setSelectedId(doc.id)}>Open</button></td>

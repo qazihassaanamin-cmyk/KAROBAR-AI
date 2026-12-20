@@ -1,3 +1,4 @@
+// Future cloud-enabled release only: the current release is deliberately locked.
 // Run against a build using NEXT_PUBLIC_SUPABASE_URL=https://demo-karobar.supabase.co
 // and NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_test. No real cloud data is used.
 const {chromium}=require('playwright')

@@ -182,6 +182,26 @@ export async function replaceAllBusinessData(data: SharedBusinessData): Promise<
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(BUSINESS_DATA_UPDATED_EVENT))
 }
 
+/** Remove this device's business only after the UI confirms and exports a backup. */
+export async function clearLocalBusinessData(expectedBusinessId: string): Promise<void> {
+  const database = await openKarobarDatabase()
+  const transaction = database.transaction([...STORE_NAMES, 'migrationBackups'], 'readwrite')
+  try {
+    const profiles = await transaction.objectStore('businessProfiles').getAll() as Array<{id?: string}>
+    if (profiles.length !== 1 || profiles[0].id !== expectedBusinessId) throw Error('The active shop changed. Try again.')
+    for (const storeName of STORE_NAMES) await transaction.objectStore(storeName).clear()
+    await transaction.objectStore('migrationBackups').clear()
+    await transaction.done
+  } catch (error) {
+    transaction.abort()
+    await transaction.done.catch(() => undefined)
+    throw error
+  } finally {
+    database.close()
+  }
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(BUSINESS_DATA_UPDATED_EVENT))
+}
+
 export async function mutateBusinessDataAtomically<T>(mutator: (data: SharedBusinessData) => T): Promise<T> {
   const database = await openKarobarDatabase()
   const transaction = database.transaction(STORE_NAMES as unknown as StoreName[], 'readwrite')
