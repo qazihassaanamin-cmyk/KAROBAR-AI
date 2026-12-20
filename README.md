@@ -8,7 +8,7 @@ On first launch, choose **Learn with a demo shop** or **Start my business**. The
 
 ## Important limitations
 
-This is not a bank, payment gateway, real courier/bank integration, lending or loan-approval platform, official credit-rating agency, tax-filing system, official ePRC issuer, or replacement for an accountant. Data entry and imports are manual/spreadsheet-based. The local workspace includes shared IndexedDB data, sales/inventory, imports/reconciliation, cash-flow planning, profitability analysis, an explainable readiness index, FXTRACE, the Command Centre and an optional Groq-backed Business Copilot. Browser storage does not synchronize automatically between devices. Optional Supabase sign-in and manual cloud backup require setup.
+This is not a bank, payment gateway, real courier/bank integration, lending or loan-approval platform, official credit-rating agency, tax-filing system, official ePRC issuer, or replacement for an accountant. Data entry and imports are manual/spreadsheet-based. The local workspace includes shared IndexedDB data, sales/inventory, imports/reconciliation, cash-flow planning, profitability analysis, an explainable readiness index, FXTRACE, the Command Centre and an optional Groq-backed Business Copilot. Browser storage does not synchronize automatically between devices. Optional Supabase sign-in and manual or automatic private cloud backups require setup.
 
 ## Tech stack
 
@@ -137,7 +137,7 @@ Choose **Learn with a demo shop** or **Start my business** on first launch. Demo
 
 Accounting lets users review and post balanced journals, reverse entries, and export reports. Review opening balances, missing costs, unsupported FX and ambiguous records before relying on reports. This is not an audited or tax-certified ledger.
 
-For optional manual cloud backup, create a Supabase project, execute `supabase/workspace.sql` in its SQL editor, enable email authentication and configure `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in Vercel before rebuilding. Never place a service-role or secret key in browser variables. The app works locally without them. Backups are private per account, version-checked, and manually saved/restored; this is not real-time multi-user collaboration.
+For optional cloud backup, follow the [cloud setup guide](docs/CLOUD_SETUP.md). Run `supabase/workspace.sql` in the linked project, enable email authentication, and rebuild after Vercel receives the public variables. The Vercel integration names `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` work directly. Private, version-checked backups can be saved manually or automatically while the shop is open. Restoration is explicit; this is not real-time multi-user collaboration. Never expose service-role or secret keys.
 
 The **Kiryana / grocery shop** demo has 25 stocked pack-size grocery items, 14 buyers, 3 suppliers, 42 varied sales, customer credit and part payments, and four received supplier orders with linked bills and payments. Use the demo switch only while a demo is active. Packed quantities use whole units; loose weight selling, expiry-lot tracking and weighing-scale integration are not implemented.
 

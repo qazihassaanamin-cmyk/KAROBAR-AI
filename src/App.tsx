@@ -47,6 +47,7 @@ import AskKarobarAssistant from './features/AskKarobarAssistant'
 
 const CustomerMarketingPage = lazy(() => import('./features/CustomerMarketingPage'))
 const CloudBackupPage = lazy(() => import('./features/CloudBackupPage'))
+const CloudStatus = lazy(() => import('./features/CloudStatus'))
 const AccountingPage = lazy(() => import('./features/AccountingPage'))
 const RecordChecksPage = lazy(() => import('./features/RecordChecksPage'))
 const SalesInventoryPage = lazy(() => import('./features/SalesInventoryPage'))
@@ -409,7 +410,7 @@ function Dashboard() {
 
       {(hasBusiness || welcomeStage === 'new') && <section className="trust-note" aria-label="Data storage">
         <span className="trust-icon"><ArrowDownLeft size={16} /></span>
-        <p><strong>Saved on this device only.</strong> Browser storage does not synchronise across computers or browsers. Export a backup before changing devices or clearing browser data.</p>
+        <p><strong>Saved on this device only.</strong> Use Cloud backup to keep a private copy, or export a file before changing devices.</p>
       </section>}
     </div>
   )
@@ -540,7 +541,7 @@ function ApplicationShell() {
             </div>
             <BusinessSearch/>
             <AskKarobarAssistant />
-            <div className="topbar-status"><span className="status-indicator" />Local workspace <span className="status-divider" /><span className="status-context">Saved on this device</span></div>
+            <Suspense fallback={<div className="topbar-status">Saved on this device</div>}><CloudStatus/></Suspense>
           </div>
         </header>
 

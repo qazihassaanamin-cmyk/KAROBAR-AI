@@ -5689,3 +5689,25 @@ button, input, select, textarea { max-width: 100%; }
 .score-detail-card p{font-size:13px;color:#52647b;line-height:1.5;margin:0}.score-detail-card details{border-top:1px solid #e5eaf0;padding-top:8px}.score-detail-card summary,.score-method summary{color:#1d4ed8;cursor:pointer;font-weight:600}.score-detail-card details p{margin:8px 0}
 @media(max-width:800px){.score-overview{grid-template-columns:1fr}.score-summary{justify-content:flex-start}}
 @media screen{.account-page-hidden{display:none}}
+
+/* Cloud backup */
+.cloud-page { max-width: 1060px; margin-inline: auto; width: 100%; }
+.cloud-summary, .cloud-action-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+.cloud-summary .overview-panel { display: grid; gap: 8px; align-content: start; }
+.cloud-card-icon { display: grid; place-items: center; width: 42px; height: 42px; background: #e9efff; color: #2459d8; border-radius: 12px; }
+.cloud-page h2,.cloud-page h3,.cloud-page p { margin: 0; }
+.cloud-page h3 { font-size: 15px; }
+.cloud-page .overview-panel { padding: 22px; }
+.cloud-page .overview-panel p { color: var(--text-muted,#667085); font-size: 13px; line-height: 1.6; }
+.cloud-auth { max-width: 540px; }
+.cloud-auth form { margin-top: 16px; }
+.cloud-actions { display: grid; gap: 18px; }
+.cloud-account,.cloud-auto { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; }
+.cloud-action-grid > div { border: 1px solid #e1e6ee; border-radius: 12px; padding: 16px; display: grid; align-content: start; gap: 12px; }
+.cloud-auto { background: #f5f7fa; padding: 15px; border-radius: 12px; }
+.cloud-status.saved { color: #187653; }
+.cloud-status.paused { color: #a05e0e; }
+@media(max-width: 650px) { .cloud-summary,.cloud-action-grid { grid-template-columns: 1fr; } .cloud-page .overview-panel { padding: 16px; } }
+.cloud-auth .onboarding-form { grid-template-columns: minmax(0,1fr); }
+.cloud-auth .onboarding-form input { width: 100%; }
+.cloud-auth .onboarding-form button { justify-content: center; }
