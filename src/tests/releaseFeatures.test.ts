@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto'
 import { expect, it } from 'vitest'
 import { CLOUD_BACKUP_ENABLED } from '../domain/releaseFeatures'
 
@@ -23,7 +24,6 @@ it('cleans only old built-in J. demo labels without changing business records', 
 })
 
 it('clears a fresh local database without requiring a migration archive', async () => {
-  await import('fake-indexeddb/auto')
   const { createEmptyBusiness } = await import('../services/salesRepository')
   const { clearLocalBusinessData, getAllBusinessData } = await import('../services/database')
   const business=await createEmptyBusiness('Reset test shop')
