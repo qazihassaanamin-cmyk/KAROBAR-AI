@@ -35,3 +35,15 @@ test('voice interpretation only returns a draft and gracefully handles upstream 
  assert.deepEqual(await call(service,body),{code:200,json:{draft:{items:[{sku:'KIR-ATTA',quantity:2}]}}})
  assert.equal((await call(createVoiceHandler(config,async()=>new Response('',{status:429})),body)).code,429)
 })
+
+import { getGroqVoiceConfig, getGroqCopilotConfig } from './groq-config.mjs'
+test('configured CRM and Whisper names take precedence; legacy names stay compatible',()=>{
+ const env={GROQ_CRM_API_KEY:'crm-test',GROQ_WHISPER_MODEL:'whisper-large-v3-turbo',GROQ_VOICE_API_KEY:'legacy',GROQ_VOICE_MODEL:'whisper-large-v3',GROQ_API_KEY:'chat-test',GROQ_MODEL:'chat-model'}
+ assert.deepEqual(getGroqVoiceConfig(env),{key:'crm-test',model:'whisper-large-v3-turbo',chatKey:'chat-test',chatModel:'chat-model',allowedOrigins:[]})
+ assert.equal(getGroqCopilotConfig(env).apiKey,'chat-test')
+ assert.equal(getGroqCopilotConfig({GROQ_CRM_API_KEY:'crm-test'}).apiKey,'crm-test')
+ assert.equal(getGroqVoiceConfig({GROQ_VOICE_API_KEY:'legacy',GROQ_VOICE_MODEL:'whisper-large-v3'}).key,'legacy')
+ assert.equal(getGroqVoiceConfig({GROQ_VOICE_MODEL:'whisper-large-v3'}).model,'whisper-large-v3')
+ assert.equal(getGroqVoiceConfig({GROQ_API_KEY:'old'}).key,'old')
+ assert.equal(getGroqVoiceConfig({GROQ_CRM_API_KEY:'  '}).model,'whisper-large-v3-turbo')
+})
