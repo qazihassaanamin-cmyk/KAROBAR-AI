@@ -7,8 +7,8 @@ import { createBackupFile,parseBackupFile } from '../services/backup'
 describe('kiryana demo',()=>{
   it('uses the same records for stock, sales, khata and supplier bills',()=>{
     const data=createKiryanaDemo()
-    expect(data.products.length).toBe(17)
-    expect(data.orders.length).toBe(10)
+    expect(data.products.length).toBe(25)
+    expect(data.orders.length).toBe(42)
     expect(data.courierSettlementLines).toHaveLength(0)
     expect(data.exportInvoices).toHaveLength(0)
     expect(customerOutstanding(data,'k-buyer-nadeem')).toBe(179000)

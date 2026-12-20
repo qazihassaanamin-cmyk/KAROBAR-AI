@@ -4,7 +4,7 @@
 
 KAROBAR IQ is a business finance and operations workspace for small businesses. It connects sales, stock, courier settlements, bank credits, expenses, cash planning, product profitability, and (for exporters) FX records using one shared business record.
 
-On first launch, choose **Learn with a demo shop** or **Create my business**. The real workspace starts empty; the guided demo includes fictional clothing retail records, not actual J. business data.
+On first launch, choose **Learn with a demo shop** or **Start my business**. The real workspace starts empty; the guided demos include fictional clothing and grocery retail records, not actual J. business data.
 
 ## Important limitations
 
@@ -133,15 +133,21 @@ The documentation covers the product, architecture, data and sample values, and 
 
 ### Guided demo, accounting, and optional cloud backup
 
-Choose **Learn with a demo shop** or **Create my business** on first launch. Demo records are fictional and separate from real records. In Settlement Detective, download the practice courier and bank Excel files and import them in that order. Both match the demo COD orders; differences are intentional practice cases. Barcode labels use internal SKUs; camera scanning requires HTTPS and camera permission.
+Choose **Learn with a demo shop** or **Start my business** on first launch. Demo records are fictional and separate from real records. In Settlement Detective, download the practice courier and bank Excel files and import them in that order. Both match the demo COD orders; differences are intentional practice cases. Barcode labels use internal SKUs; camera scanning requires HTTPS and camera permission.
 
 Accounting lets users review and post balanced journals, reverse entries, and export reports. Review opening balances, missing costs, unsupported FX and ambiguous records before relying on reports. This is not an audited or tax-certified ledger.
 
 For optional manual cloud backup, create a Supabase project, execute `supabase/workspace.sql` in its SQL editor, enable email authentication and configure `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in Vercel before rebuilding. Never place a service-role or secret key in browser variables. The app works locally without them. Backups are private per account, version-checked, and manually saved/restored; this is not real-time multi-user collaboration.
 
-The **Kiryana / grocery shop** demo has 17 stocked pack-size grocery items, 6 buyers, 3 suppliers, 10 varied sales, one partial customer credit payment, and a received supplier order with a partially paid bill. Use the demo switch only while a demo is active. Packed quantities use whole units; loose weight selling, expiry-lot tracking and weighing-scale integration are not implemented.
+The **Kiryana / grocery shop** demo has 25 stocked pack-size grocery items, 14 buyers, 3 suppliers, 42 varied sales, customer credit and part payments, and four received supplier orders with linked bills and payments. Use the demo switch only while a demo is active. Packed quantities use whole units; loose weight selling, expiry-lot tracking and weighing-scale integration are not implemented.
 
 ### Voice entry (optional Groq)
 In **Ask KAROBAR → Voice entry**, speak a product or invoice request in Urdu, Punjabi or English, review the transcript, then prepare and edit the fields. Confirm product and opening stock to save through the catalogue, or confirm an invoice draft to create an atomic order/invoice pair without moving stock or money. Select the buyer locally; invoice prices are always read from the catalogue, never invented by AI. A microphone requires HTTPS and permission. Typed and manual forms work without a voice API key.
 
 On Vercel, configure server-only `GROQ_CRM_API_KEY` and `GROQ_WHISPER_MODEL=whisper-large-v3-turbo`. Legacy names `GROQ_VOICE_API_KEY` and `GROQ_VOICE_MODEL` are also accepted. Voice falls back to `GROQ_API_KEY`; existing chat prefers `GROQ_API_KEY` and can fall back to the CRM key. Keep `GROQ_MODEL` for chat and editable field extraction. Redeploy after changes. For development, use the same variables in `.env.local` and run `npm run dev`. Do not paste credentials in chat, GitHub, or VITE_ variables. Audio is transmitted to Groq after recording, and recording is capped at 30 seconds / 2 MB.
+
+### First launch
+
+A new browser shows two choices only: **Learn with a demo shop** or **Start my business**. The first opens a clothing or kiryana shop selector and starts the matching tutorial. The second creates an empty business; backup restore is available during setup. Existing workspaces reopen normally. Demo switching/resetting requires confirmation and restarts the tutorial; it does not replace a real business. Ask KAROBAR offers page-specific help and voice entry.
+
+Both demos have 32 additional linked sales across several weeks, three additional received supplier orders, and paid expenses. Clothing includes eight practice courier settlements and eight bank rows. Document Verification → Practice files provides a real Excel workbook and matching PDF supplier bill, expense receipt and payment receipt; users can download or attach these for review without creating duplicate financial transactions.

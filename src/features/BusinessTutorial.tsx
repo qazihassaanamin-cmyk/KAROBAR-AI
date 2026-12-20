@@ -7,7 +7,8 @@ const steps = [
   ['/', 'Your shop', 'See how much you sold, what you earned and what needs attention.', 'Change the date range to see your sales.'],
   ['/catalogue', 'Products', 'Add items, sizes, prices and barcodes.', 'Click Add product. Enter a name, SKU, price and opening stock, then save. You can edit the demo freely.'],
   ['/purchases', 'Buy stock', 'Order goods from a supplier and record what arrives.', 'Click New purchase order, select a supplier and product, then enter quantity and cost. Save and receive the order.'],
-  ['/pos', 'Make a sale', 'Find an item, add it to the cart and choose how the buyer pays.', 'Search by name or SKU, add an item, select Cash, then Post sale & preview receipt. Print or close the receipt.'],
+  ['/pos', 'Make a sale', 'Find an item, add it to the cart and choose how the buyer pays.', 'Search by name or scan a barcode, add an item, select Cash, then Post sale & preview receipt. Print or close the receipt.'],
+  ['/pos', 'Speak to add items', 'Use your voice in Urdu or English to add a product or prepare an invoice.', 'Open Ask KAROBAR, then Voice entry. Review what it heard before saving. You can also type.'],
   ['/sales-inventory', 'Sales and stock', 'See orders, customers and items in stock.', 'Find an order and check its delivery status.'],
   ['/settlements', 'Match money', 'Check whether the courier or bank paid you the right amount.', 'If you use couriers, import courier and bank statements. For a local shop, review bank payments or skip this page.'],
   ['/cash-flow', 'Money coming in and going out', 'Check whether you have enough money for upcoming bills.', 'Review the cash forecast.'],
@@ -17,11 +18,12 @@ const steps = [
   ['/marketing', 'Customer outreach', 'Find regular buyers and people who have not bought recently.', 'Prepare a message and copy it.'],
   ['/profitability', 'Profit', 'Check how much you earn after costs.', 'Try a price or cost change in the calculator.'],
   ['/karobar-score', 'Shop health', 'See what records you still need to add.', 'Review a suggestion.'],
-  ['/documents', 'Receipts and bills', 'Attach a photo or PDF to a business record.', 'Try uploading a sample receipt.'],
-  ['/accounting', 'Accounting', 'Post balanced entries and see your accounts.', 'Review recorded sales and payments before posting.'],
+  ['/documents', 'Receipts and bills', 'Attach a photo or PDF to a business record.', 'Open Practice files in a demo. Download a receipt or add it for review.'],
+  ['/accounting', 'Accounting', 'Record money in and out. Check that both sides balance.', 'Review recorded sales and payments before posting.'],
   ['/reconciliation', 'Check your records', 'Find missing links and money that does not add up.', 'Open a record that needs checking.'],
-  ['/cloud', 'Cloud backup', 'Save a private copy of your business when cloud is connected.', 'For the demo, use local backup.'],
+  ['/cloud', 'Cloud backup', 'Save a private copy of your business when cloud is connected.', 'Use a file backup if cloud backup is not connected.'],
   ['/exports', 'Keep a copy', 'Download a report or a backup of your shop.', 'Export a report as Excel or CSV.'],
+  ['/', 'Chai break', 'You have seen the main tools. Practise as much as you like.', 'Open Chai break in the menu for a little shopkeeper humour.'],
 ] as const
 
 export default function BusinessTutorial({ onClose }: { onClose: () => void }) {
@@ -30,10 +32,10 @@ export default function BusinessTutorial({ onClose }: { onClose: () => void }) {
   const [index, setIndex] = useState(() => {
     try { const saved = Number(localStorage.getItem('karobar-tutorial-step')); return Number.isInteger(saved) && saved >= 0 && saved < steps.length ? saved : 0 } catch { return 0 }
   })
-  const [isKiryana,setIsKiryana]=useState(false)
-  useEffect(()=>{let active=true;void getAllBusinessData().then(data=>{if(active)setIsKiryana(data.businessProfiles[0]?.id==='business-kiryana-demo')}).catch(()=>{});return()=>{active=false}},[])
+  const [demoKind,setDemoKind]=useState<'kiryana'|'clothing'|'other'>('other')
+  useEffect(()=>{let active=true;void getAllBusinessData().then(data=>{if(active){const id=data.businessProfiles[0]?.id;setDemoKind(id==='business-kiryana-demo'?'kiryana':id==='business-tutorial'?'clothing':'other')}}).catch(()=>{});return()=>{active=false}},[])
   const [path, title, description, defaultAction] = steps[index]
-  const action=isKiryana?({
+  const action=title==='Speak to add items'?defaultAction:demoKind==='kiryana'?({
     '/catalogue':'Find Atta 5 kg bag. Check its price, stock and barcode; try adding another grocery item.',
     '/purchases':'Open the received sugar order, then create a new order from the grocery distributor.',
     '/pos':'Scan or search KIR-ATTA. Add it to the cart, choose Cash or Credit, and print a receipt.',
@@ -41,7 +43,7 @@ export default function BusinessTutorial({ onClose }: { onClose: () => void }) {
     '/settlements':'Most local sales use cash or wallet. Review bank payments, or skip if you do not use couriers.',
     '/analytics':'Compare staple foods, dairy and snacks. Find what is selling and what needs reordering.',
     '/accounting':'Review shop sales, supplier purchase, cash receipts and credit entries before posting.',
-  } as Record<string,string>)[path]??defaultAction:path==='/settlements'?'Download and import the practice courier Excel, then the bank Excel. Match the payments and review differences.':defaultAction
+  } as Record<string,string>)[path]??defaultAction:demoKind==='clothing'&&path==='/settlements'?'Download and import the practice courier Excel, then the bank Excel. Match the payments and review differences.':defaultAction
   const move = (next: number) => { setIndex(next); navigate(steps[next][0]); try { localStorage.setItem('karobar-tutorial-step', String(next)) } catch { /* tutorial works without storage */ } }
   return <section className="tutorial-panel" aria-label="Shop tutorial">
     <div className="tutorial-heading"><BookOpen size={19}/><strong>Learn KAROBAR · {index + 1} / {steps.length}</strong><button className="icon-button" type="button" onClick={onClose} aria-label="Close tutorial"><X size={18}/></button></div>

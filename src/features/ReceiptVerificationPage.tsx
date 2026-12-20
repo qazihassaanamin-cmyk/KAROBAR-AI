@@ -1,3 +1,4 @@
+import { createPracticePdf, downloadPracticeDocument, downloadPracticeWorkbook, practiceDocuments } from '../data/tutorialFiles'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, FileText, Flag, RefreshCw, Upload } from 'lucide-react'
 import { getAllBusinessData } from '../services/database'
@@ -163,6 +164,17 @@ export default function ReceiptVerificationPage() {
         <span className="preview-badge"><span />Local storage</span>
       </div>
 
+      {data.businessProfiles[0]?.provenance === 'demo' && <details className="overview-panel practice-documents">
+        <summary>Practice files</summary>
+        <div className="template-actions"><button className="secondary-button" onClick={() => downloadPracticeWorkbook(data)}>Business records Excel</button>
+          {practiceDocuments(data).map(doc => <button key={doc.recordId} className="secondary-button" onClick={() => downloadPracticeDocument(doc)}>{doc.name} PDF</button>)}
+        </div>
+        <div className="template-actions">{practiceDocuments(data).map(doc => <button key={doc.recordId} className="secondary-button" onClick={() => void run(async () => {
+          const created = await uploadSourceDocument({fileName:doc.recordId+'.pdf',mimeType:'application/pdf',buffer:createPracticePdf(doc.lines).buffer,kind:doc.kind,linkedExpenseId:doc.kind==='expense'?doc.recordId:undefined})
+          if(doc.kind!=='expense') await linkDocumentToBusinessRecord(created.id,doc.kind,doc.recordId)
+          setSelectedId(created.id)
+        },doc.name+' added for review.')}>Add {doc.name.toLowerCase()}</button>)}</div>
+      </details>}
       <div className="reconciliation-summary">
         <div><span>Verified</span><strong>{counts.verified}</strong></div>
         <div><span>Needs review</span><strong>{counts.needs_review}</strong></div>

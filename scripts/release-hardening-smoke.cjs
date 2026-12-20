@@ -9,7 +9,7 @@ const assert = require('node:assert/strict')
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
   await page.goto(base)
-  await page.getByRole('button', { name: /Learn with a demo/ }).click()
+  await page.getByRole('button', { name: /Learn with a demo/ }).click(); await page.getByRole('button',{name:/Clothing shop/}).click()
   await page.getByRole('region', { name: 'Shop tutorial' }).waitFor()
   await page.getByRole('button', { name: 'Next', exact: true }).click()
   await page.getByRole('link', { name: 'Open page' }).click()
