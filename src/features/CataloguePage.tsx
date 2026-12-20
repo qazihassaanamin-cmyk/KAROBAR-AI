@@ -1,3 +1,4 @@
+import VoiceAction from './VoiceAction'
 import BarcodeScanner from './BarcodeScanner'
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -177,7 +178,7 @@ export default function CataloguePage() {
           <h1>Product Catalogue</h1>
           <p className="page-description">Manage products, variants, prices and stock.</p>
         </div>
-        <span className="preview-badge"><span />Shared records</span>
+        <VoiceAction kind="product" label="Speak to add product" onSaved={()=>void refresh()}/>
       </div>
 
       {status && <div className="data-status sales-status" role="status"><span>{status}</span><button type="button" aria-label="Dismiss message" onClick={() => setStatus('')}>×</button></div>}

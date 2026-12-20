@@ -143,9 +143,10 @@ export function deriveAccounting(data: SharedBusinessData) {
   for (const payout of data.fxPayouts) flag('fx-payout:'+payout.id,payout.bankReference ?? payout.id,'Match actual bank credit and record realized FX separately.','/fxtrace')
   for (const payment of data.importFxPayments??[]) flag('fx-import:'+payment.id,payment.reference,'Confirm PKR principal, fees and existing supplier payment before posting.','/fxtrace')
   for (const adjust of data.ledgerAdjustments) if (!/^(POS credit sale:|Sale return refund:)/.test(adjust.reason)) flag('adjustment:'+adjust.id,adjust.reason,'Review this credit/debit note against posted account balances.','/khata')
-  for (const customer of data.customers) if(customer.openingBalanceMinor) flag('opening-customer:'+customer.id,customer.displayName,'Enter opening receivable if not already included in opening journal.','/khata')
-  for (const supplier of data.suppliers) if(supplier.openingBalanceMinor) flag('opening-supplier:'+supplier.id,supplier.name,'Enter opening payable if not already included in opening journal.','/khata')
-  if(data.financialObligations.some(o=>o.id==='opening-cash')) flag('opening-cash','Opening cash','Confirm opening cash and bank balances in an opening journal.','/cash-flow')
+  const demoOpening=(data.accountingEntries??[]).some(e=>e.id==='demo-opening-journal'&&!(data.accountingEntries??[]).some(r=>r.reversalOf===e.id))
+  for (const customer of data.customers) if(customer.openingBalanceMinor&&!demoOpening) flag('opening-customer:'+customer.id,customer.displayName,'Enter opening receivable if not already included in opening journal.','/khata')
+  for (const supplier of data.suppliers) if(supplier.openingBalanceMinor&&!demoOpening) flag('opening-supplier:'+supplier.id,supplier.name,'Enter opening payable if not already included in opening journal.','/khata')
+  if(!demoOpening&&data.financialObligations.some(o=>o.id==='opening-cash')) flag('opening-cash','Opening cash','Confirm opening cash and bank balances in an opening journal.','/cash-flow')
   return {candidates,review}
 }
 

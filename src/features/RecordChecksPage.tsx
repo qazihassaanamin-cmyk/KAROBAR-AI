@@ -25,14 +25,14 @@ export default function RecordChecksPage() {
     triggerDownload(new Blob([format === 'csv' ? tableToCsv(table) : tableToXlsx(table)], { type: format === 'csv' ? 'text/csv' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'karobar-record-checks.' + format)
   }
   return <div className="page-content record-check-page">
-    <div className="page-heading"><div><h1>Check your records</h1><p className="page-description">Find missing links and amounts that do not match.</p></div><button className="secondary-button" type="button" onClick={() => void refresh()}>Check again</button></div>
+    <div className="page-heading"><div><h1>Check your records</h1><p className="page-description">Find missing links and amounts that do not match.</p></div><div className="form-actions"><NavLink className="secondary-button" to="/documents">Check documents</NavLink><button className="secondary-button" type="button" onClick={() => void refresh()}>Check again</button></div></div>
     {error && <p role="alert">{error}</p>}
     {issues === null ? <p role="status">Checking records…</p> : <>
       <div className="record-check-totals"><div><small>Need fixing</small><strong>{issues.filter(i => i.level === 'Fix').length}</strong></div><div><small>Need review</small><strong>{issues.filter(i => i.level === 'Review').length}</strong></div><div><small>Total alerts</small><strong>{issues.length}</strong></div></div>
       <section className="overview-panel">
         <div className="record-check-toolbar"><label>Status<select value={filter} onChange={e => setFilter(e.target.value)}><option>All</option><option>Fix</option><option>Review</option></select></label><label>Find a record<input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search…"/></label><button className="secondary-button" onClick={() => download('csv')}>CSV</button><button className="secondary-button" onClick={() => download('xlsx')}>Excel</button><button className="secondary-button" onClick={() => window.print()}>Print</button></div>
         {rows.length ? <div className="responsive-table"><table><thead><tr><th>Status</th><th>Area</th><th>Record</th><th>What to check</th><th>Action</th></tr></thead><tbody>{rows.map((row, i) => <tr key={i}><td><span className={row.level === 'Fix' ? 'record-fix' : 'record-review'}>{row.level}</span></td><td>{row.area}</td><td>{row.record}</td><td>{row.message}</td><td><NavLink className="text-button" to={row.path}>Open page</NavLink></td></tr>)}</tbody></table></div> : <p>{issues.length ? 'No matching alerts.' : 'No problems found by these checks.'}</p>}
-        <p className="command-empty-copy">Checks saved records only. It does not verify bank statements or replace an accounting audit.</p>
+        <p className="command-empty-copy">Checks saved records. Not an accounting audit.</p>
       </section>
     </>}
   </div>

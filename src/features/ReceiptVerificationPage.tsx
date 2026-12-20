@@ -1,4 +1,5 @@
-import { createPracticePdf, downloadPracticeDocument, downloadPracticeWorkbook, practiceDocuments } from '../data/tutorialFiles'
+import { isGuidedDemo, loadDemoDocuments } from '../data/demoReady'
+import { downloadPracticeDocument, downloadPracticeWorkbook, practiceDocuments } from '../data/tutorialFiles'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, FileText, Flag, RefreshCw, Upload } from 'lucide-react'
 import { getAllBusinessData } from '../services/database'
@@ -63,6 +64,7 @@ export default function ReceiptVerificationPage() {
   const [queueFilter, setQueueFilter] = useState<SourceDocument['status'] | 'all'>('all')
   const [selectedId, setSelectedId] = useState('')
   const [previewUrl, setPreviewUrl] = useState('')
+  const [previewForId, setPreviewForId] = useState('')
   const [previewError, setPreviewError] = useState('')
   const [form, setForm] = useState<ReviewFieldsInput>({ currency: 'PKR' })
   const [uploadKind, setUploadKind] = useState<DocumentLinkKind>('expense')
@@ -99,22 +101,24 @@ export default function ReceiptVerificationPage() {
     let active = true
     if (!selected) return
     void getDocumentBlob(selected.id).then((blob) => {
-      if (!active || !blob) return
+      if (!active) return
+      if (!blob) {setPreviewUrl('');setPreviewError('Original file is missing. Upload it again.');return}
       try {
         const file = new File([blob.data], blob.fileName, { type: blob.mimeType })
         objectUrl = URL.createObjectURL(file)
         setPreviewUrl(objectUrl)
+        setPreviewForId(selected.id)
         setPreviewError('')
       } catch {
         setPreviewError('The preview could not be displayed. The original file is still stored.')
       }
-    }).catch(() => { if (active) setPreviewError('The stored file could not be read.') })
+    }).catch(() => { if (active) {setPreviewUrl('');setPreviewError('The stored file could not be read.')} })
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl) }
   }, [selected])
 
   const run = async (action: () => Promise<unknown>, success: string) => {
     try { await action(); await refresh(); setStatus(success) }
-    catch (error) { setStatus(error instanceof Error ? error.message : 'The action could not be completed.') }
+    catch (error) { await refresh(); setStatus(error instanceof Error ? error.message : 'The action could not be completed.') }
   }
 
   const handleFile = async (file?: File) => {
@@ -161,7 +165,7 @@ export default function ReceiptVerificationPage() {
           <h1>Document Verification</h1>
           <p className="page-description">Attach receipts and bills, then review and verify them.</p>
         </div>
-        <span className="preview-badge"><span />Local storage</span>
+        {isGuidedDemo(data)&&<button className="secondary-button" onClick={()=>void run(loadDemoDocuments,'Practice documents ready.')}>Load practice documents</button>}
       </div>
 
       {data.businessProfiles[0]?.provenance === 'demo' && <details className="overview-panel practice-documents">
@@ -170,10 +174,8 @@ export default function ReceiptVerificationPage() {
           {practiceDocuments(data).map(doc => <button key={doc.recordId} className="secondary-button" onClick={() => downloadPracticeDocument(doc)}>{doc.name} PDF</button>)}
         </div>
         <div className="template-actions">{practiceDocuments(data).map(doc => <button key={doc.recordId} className="secondary-button" onClick={() => void run(async () => {
-          const created = await uploadSourceDocument({fileName:doc.recordId+'.pdf',mimeType:'application/pdf',buffer:createPracticePdf(doc.lines).buffer,kind:doc.kind,linkedExpenseId:doc.kind==='expense'?doc.recordId:undefined})
-          if(doc.kind!=='expense') await linkDocumentToBusinessRecord(created.id,doc.kind,doc.recordId)
-          setSelectedId(created.id)
-        },doc.name+' added for review.')}>Add {doc.name.toLowerCase()}</button>)}</div>
+          await loadDemoDocuments();const current=await getAllBusinessData();const saved=current.sourceDocuments.find(d=>d.linkedExpenseId===doc.recordId||d.linkedSupplierBillId===doc.recordId||d.linkedPaymentRecordId===doc.recordId);if(saved)setSelectedId(saved.id)
+        },doc.name+' ready for review.')}>Open {doc.name.toLowerCase()}</button>)}</div>
       </details>}
       <div className="reconciliation-summary">
         <div><span>Verified</span><strong>{counts.verified}</strong></div>
@@ -185,7 +187,7 @@ export default function ReceiptVerificationPage() {
       {status && <div className="data-status sales-status" role="status"><span>{status}</span></div>}
 
       <div className="document-workspace"><section className="import-section">
-        <div className="sales-section-header"><div><span className="section-kicker">ATTACH A DOCUMENT</span><h2>Upload a receipt or source document</h2></div><span className="section-aside">JPG, JPEG, PNG, WebP, PDF · 10 MB maximum</span></div>
+        <div className="sales-section-header"><div><span className="section-kicker">ATTACH A DOCUMENT</span><h2>Upload a receipt or bill</h2></div><span className="section-aside">JPG, JPEG, PNG, WebP, PDF · 10 MB maximum</span></div>
         <div className="allocation-form">
           <label>Document type<select value={uploadKind} onChange={(event) => setUploadKind(event.target.value as DocumentLinkKind)}>{(Object.keys(kindLabels) as DocumentLinkKind[]).map((kind) => <option key={kind} value={kind}>{kindLabels[kind]}</option>)}</select></label>
           {uploadKind === 'expense' ? <label>Attach to existing expense (optional)<select value={uploadExpenseId} onChange={(event) => setUploadExpenseId(event.target.value)}><option value="">Do not link</option>{data.expenses.map((expense) => <option key={expense.id} value={expense.id}>{expense.description} · PKR {(expense.amountMinor / 100).toFixed(2)}</option>)}</select></label> : <label>Attach to existing {kindLabels[uploadKind].toLowerCase()} (optional)<select value={uploadRecordId} onChange={(event) => setUploadRecordId(event.target.value)}><option value="">Do not link</option>{uploadKind === 'supplier_bill' ? data.supplierBills.map((bill) => <option key={bill.id} value={bill.id}>{bill.billNumber} · {bill.currency} {(bill.amountMinor / 100).toFixed(2)}</option>) : uploadKind === 'purchase' ? [...(data.purchaseOrders ?? []).map((po) => ({ id: po.id, label: `PO ${po.poNumber}` })), ...(data.goodsReceipts ?? []).map((receipt) => ({ id: receipt.id, label: `Receipt ${receipt.grnNumber}` }))].map((record) => <option key={record.id} value={record.id}>{record.label}</option>) : data.paymentRecords.map((payment) => <option key={payment.id} value={payment.id}>{payment.payerReference} · {payment.currency} {(payment.amountMinor / 100).toFixed(2)}</option>)}</select></label>}
@@ -217,7 +219,7 @@ export default function ReceiptVerificationPage() {
               </tr>
             ))}
           </tbody></table></div>
-        ) : <p className="empty-copy">No documents match this view. Choose All or upload a document to begin verification.</p>}
+        ) : <p className="empty-copy">No documents here. Upload one or choose All.</p>}
       </section>
 
       </div>
@@ -232,16 +234,16 @@ export default function ReceiptVerificationPage() {
             <div>
               <h3 className="subsection-title">Original document</h3>
               {previewError && <p className="copilot-error" role="alert">{previewError}</p>}
-              {previewUrl ? (
+              {previewUrl && previewForId === selected.id ? (
                 selected.mimeType === 'application/pdf'
-                  ? <a className="secondary-button" href={previewUrl} target="_blank" rel="noreferrer"><FileText size={14} />Open PDF</a>
+                  ? <div className="form-actions"><a className="secondary-button" href={previewUrl} target="_blank" rel="noreferrer"><FileText size={14} />Open PDF</a><a className="secondary-button" href={previewUrl} download={selected.fileName}>Download PDF</a></div>
                   : <img src={previewUrl} alt={`Original document ${selected.fileName}`} style={{ maxWidth: '100%', borderRadius: 6, border: '1px solid #e1e9e1' }} />
               ) : <p className="empty-copy">Loading original…</p>}
-              <p className="empty-copy">The original file is preserved and never overwritten when you edit fields.</p>
+              <p className="empty-copy">Your original file is kept.</p>
             </div>
 
             <div>
-              <h3 className="subsection-title">Confirm the document details</h3>
+              <h3 className="subsection-title">Check details</h3>
               <div className="allocation-form">
                 <label>Vendor<input type="text" value={form.vendor ?? ''} onChange={(event) => setForm({ ...form, vendor: event.target.value })} /></label>
                 <label>Document reference<input type="text" value={form.documentReference ?? ''} onChange={(event) => setForm({ ...form, documentReference: event.target.value })} /></label>
@@ -257,18 +259,18 @@ export default function ReceiptVerificationPage() {
                 <button type="button" className="secondary-button" onClick={() => void run(() => reviewDocument(selected.id), 'Re-validated. Review the checks before confirming.')}><RefreshCw size={14} />Re-check</button>
               </div>
 
-              <h3 className="subsection-title">Validation checks</h3>
+              <h3 className="subsection-title">Checks</h3>
               {selected.validationIssues.length ? (
                 <ul className="scope-list">{selected.validationIssues.map((issue) => <li key={issue.code}><AlertTriangle size={13} /> [{issue.severity}] {issue.message}</li>)}</ul>
               ) : <p className="empty-copy">No validation issues detected in the current fields.</p>}
 
-              <h3 className="subsection-title">Mark document status</h3>
+              <h3 className="subsection-title">Confirm document</h3>
               <div className="form-actions">
                 <button type="button" className="secondary-button" onClick={() => void run(() => setDocumentStatus(selected.id, 'needs_review', { note: 'Moved to needs review by user.' }), 'Document set to needs review.')}>Needs review</button>
                 <button type="button" className="secondary-button" onClick={() => void run(() => setDocumentStatus(selected.id, 'flagged', { note: 'Flagged by user.' }), 'Document flagged.')}><Flag size={14} />Flag</button>
-                <button type="button" className="button-primary" disabled={selected.status === 'verified'} onClick={() => void run(() => setDocumentStatus(selected.id, 'verified', { confirm: true, note: 'Verified after user confirmation and validation.' }), 'Document marked verified after human confirmation.')}><CheckCircle2 size={14} />Confirm &amp; verify</button>
+                <button type="button" className="button-primary" onClick={() => void run(async () => {await editDocumentFields(selected.id,form);await setDocumentStatus(selected.id, 'verified', { confirm: true, note: 'Verified after user confirmation and validation.' })}, 'Document verified.')}><CheckCircle2 size={14} />Confirm &amp; verify</button>
               </div>
-              <p className="empty-copy">Verification means the fields were checked against the validation rules and confirmed by a user. It does not guarantee the document is authentic.</p>
+              <p className="empty-copy">You confirm the details. This does not prove the document is genuine.</p>
 
               <h3 className="subsection-title">Link &amp; ledger</h3>
               <div className="form-actions">
@@ -283,7 +285,7 @@ export default function ReceiptVerificationPage() {
                 {selected.kind === 'expense' && !selected.linkedExpenseId && <button type="button" className="secondary-button" disabled={!uploadExpenseId} onClick={() => void run(() => linkDocumentToExpense(selected.id, uploadExpenseId, selected.kind), 'Linked to expense.')}>Link to expense</button>}
                 <button type="button" className="button-primary" disabled={selected.status !== 'verified' || Boolean(selected.linkedExpenseId || selected.linkedSupplierBillId || selected.linkedPurchaseOrderId || selected.linkedGoodsReceiptId || selected.linkedPaymentRecordId)} onClick={() => void run(() => postExpenseFromVerifiedDocument(selected.id), 'Verified document posted to the ledger as an expense.')}>Post verified document to ledger</button>
               </div>
-              <p className="empty-copy">Suggested or extracted values are never posted automatically. Only a verified, user-confirmed document can be posted to the ledger.</p>
+              <p className="empty-copy">Linked documents do not create another expense.</p>
             </div>
           </div>
 

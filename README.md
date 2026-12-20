@@ -151,3 +151,9 @@ On Vercel, configure server-only `GROQ_CRM_API_KEY` and `GROQ_WHISPER_MODEL=whis
 A new browser shows two choices only: **Learn with a demo shop** or **Start my business**. The first opens a clothing or kiryana shop selector and starts the matching tutorial. The second creates an empty business; backup restore is available during setup. Existing workspaces reopen normally. Demo switching/resetting requires confirmation and restarts the tutorial; it does not replace a real business. Ask KAROBAR offers page-specific help and voice entry.
 
 Both demos have 32 additional linked sales across several weeks, three additional received supplier orders, and paid expenses. Clothing includes eight practice courier settlements and eight bank rows. Document Verification → Practice files provides a real Excel workbook and matching PDF supplier bill, expense receipt and payment receipt; users can download or attach these for review without creating duplicate financial transactions.
+
+### Direct voice, demo accounts and documents
+
+POS has **Speak to sell**, which prepares editable cart items and checks quantities and current saved prices before adding them. Choose payment and post the sale normally. Catalogue and invoice screens have their own voice buttons; typed requests and manual entry remain available.
+
+Fresh clothing and kiryana demos start with balanced posted journals (including opening cash/stock) and three linked PDF documents ready for review. Older demo shops can use **Load demo accounts** if they have not posted accounts, and **Load practice documents** without replacing existing records. The accounting review and journal tables use 12 rows per page; full filtered export and print remain available. Document changes require confirmation again. Record checks include missing, unreviewed and flagged documents. Karobar Score includes delivered COD orders as well as dispatched COD orders; original weights are unchanged.
