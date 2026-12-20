@@ -58,7 +58,7 @@ const labels: Record<ReadinessCategoryId, string> = {
 }
 
 function settlementComponent(data: SharedBusinessData): ReadinessComponent {
-  const dispatchedOrderIds = new Set(data.orders.filter((order) => order.fulfilmentStatus === 'dispatched').map((order) => order.id))
+  const dispatchedOrderIds = new Set(data.orders.filter((order) => order.paymentMethod === 'cod' && order.status === 'confirmed' && ['dispatched','delivered'].includes(order.fulfilmentStatus)).map((order) => order.id))
   const expected = data.orders.filter((order) => dispatchedOrderIds.has(order.id)).reduce((sum, order) => sum + amount(order.expectedNetSettlementMinor), 0)
   const relevantCourierLines = data.courierSettlementLines.filter((line) => line.orderId && dispatchedOrderIds.has(line.orderId))
   const relevantCourierIds = new Set(relevantCourierLines.map((line) => line.id))
@@ -196,3 +196,4 @@ export function calculateReadinessScore(data: SharedBusinessData, requiredCatego
     : null
   return { methodologyVersion: KAROBAR_SCORE_METHOD_VERSION, score, validCategoryCount: valid.length, requiredCategoryCount, availableWeight, components: scoredComponents }
 }
+

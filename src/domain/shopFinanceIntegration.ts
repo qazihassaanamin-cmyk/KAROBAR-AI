@@ -1,7 +1,7 @@
 import { orderChannel } from '../domain/orderChannels'
 import type { SharedBusinessData } from '../types/data'
 
-export const KAROBAR_SCORE_METHOD_VERSION = '1.0.0'
+export const KAROBAR_SCORE_METHOD_VERSION = '1.1.0'
 
 export interface ShopProfitBridge {
   currency: 'PKR'

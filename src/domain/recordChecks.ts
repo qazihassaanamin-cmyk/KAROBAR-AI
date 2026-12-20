@@ -81,5 +81,10 @@ export function checkBusinessRecords(data: SharedBusinessData): RecordCheck[] {
     if (payout.bankCreditMinor == null) add('Foreign payments', payout.id, 'Bank credit has not been recorded.', '/fxtrace', 'Review')
     else if ((payoutUsed.get(payout.id) ?? 0) > payout.bankCreditMinor) add('Foreign payments', payout.id, 'Assigned rupees exceed bank credit.', '/fxtrace')
   }
+  for(const doc of data.sourceDocuments){
+    if(!data.documentBlobs.some(b=>b.documentId===doc.id&&b.id===doc.blobId))add('Documents',doc.name,'Original file is missing.','/documents')
+    if((doc.linkedExpenseId&&!data.expenses.some(e=>e.id===doc.linkedExpenseId))||(doc.linkedPaymentRecordId&&!payments.has(doc.linkedPaymentRecordId))||(doc.linkedSupplierBillId&&!bills.has(doc.linkedSupplierBillId))||(doc.linkedPurchaseOrderId&&!purchases.has(doc.linkedPurchaseOrderId))||(doc.linkedGoodsReceiptId&&!receipts.has(doc.linkedGoodsReceiptId))||(doc.linkedInvoiceId&&!invoices.has(doc.linkedInvoiceId))||(doc.linkedOrderId&&!orders.has(doc.linkedOrderId)))add('Documents',doc.name,'Linked record is missing.','/documents')
+    if(doc.status!=='verified')add('Documents',doc.name,doc.status==='flagged'?'Document has errors.':'Check and confirm details.','/documents',doc.status==='flagged'?'Fix':'Review')
+  }
   return issues.sort((a, b) => a.level.localeCompare(b.level) || a.area.localeCompare(b.area))
 }

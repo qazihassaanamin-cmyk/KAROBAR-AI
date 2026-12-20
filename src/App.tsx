@@ -245,7 +245,7 @@ function Dashboard() {
     try {
       const existing = await getAllBusinessData()
       if (existing.businessProfiles.length) throw Error('Existing business found. Your records were not replaced.')
-      await replaceAllBusinessData(demoType==='kiryana'?createKiryanaDemo():createTutorialData())
+      await replaceAllBusinessData(await (await import('./data/demoReady')).readyDemo(demoType==='kiryana'?createKiryanaDemo():createTutorialData()))
       try { localStorage.setItem('karobar-tutorial-step','0') } catch { /* optional */ }
       window.dispatchEvent(new Event('karobar:open-tutorial'))
       await refreshBusinessData()
@@ -262,7 +262,7 @@ function Dashboard() {
     try {
       const existing = await getAllBusinessData()
       if (existing.businessProfiles[0]?.provenance !== 'demo') throw Error('Your business records were not replaced.')
-      await replaceAllBusinessData(businessData?.businessProfiles[0]?.id === 'business-kiryana-demo' ? createKiryanaDemo() : businessData?.businessProfiles[0]?.id === 'business-tutorial' ? createTutorialData() : businessData?.businessProfiles[0]?.id === 'business-j-reference' ? createJReferenceData() : createDemoBusinessData())
+      await replaceAllBusinessData(await (await import('./data/demoReady')).readyDemo(businessData?.businessProfiles[0]?.id === 'business-kiryana-demo' ? createKiryanaDemo() : businessData?.businessProfiles[0]?.id === 'business-tutorial' ? createTutorialData() : businessData?.businessProfiles[0]?.id === 'business-j-reference' ? createJReferenceData() : createDemoBusinessData()))
       await refreshBusinessData()
       try { localStorage.setItem('karobar-tutorial-step','0') } catch { /* optional */ }
       window.dispatchEvent(new Event('karobar:open-tutorial'))
@@ -277,7 +277,7 @@ function Dashboard() {
     try{
       const existing=await getAllBusinessData()
       if(existing.businessProfiles[0]?.provenance!=='demo')throw Error('Your real business was not replaced.')
-      await replaceAllBusinessData(existing.businessProfiles[0].id==='business-kiryana-demo'?createTutorialData():createKiryanaDemo())
+      await replaceAllBusinessData(await (await import('./data/demoReady')).readyDemo(existing.businessProfiles[0].id==='business-kiryana-demo'?createTutorialData():createKiryanaDemo()))
       try{localStorage.setItem('karobar-tutorial-step','0')}catch{/* optional */}
       window.dispatchEvent(new Event('karobar:open-tutorial'))
       await refreshBusinessData()

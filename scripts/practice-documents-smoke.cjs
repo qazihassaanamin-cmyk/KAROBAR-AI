@@ -17,13 +17,13 @@ const XLSX = require('xlsx')
   assert(XLSX.utils.sheet_to_json(excel.Sheets.Sales).length>=40)
   for(const name of ['Supplier bill','Expense receipt','Payment receipt']){
     const pdf=await download(name+' PDF');assert.equal(pdf.subarray(0,4).toString(),'%PDF')
-    await p.getByRole('button',{name:'Add '+name.toLowerCase(),exact:true}).click()
-    await p.getByText(name+' added for review.',{exact:true}).waitFor()
+    await p.getByRole('button',{name:'Open '+name.toLowerCase(),exact:true}).click()
+    await p.getByText(name+' ready for review.',{exact:true}).waitFor();await p.getByRole('button',{name:'Confirm & verify'}).click();await p.getByText('Document verified.',{exact:true}).waitFor()
   }
   await p.reload()
   await p.getByRole('heading',{name:'Document Verification'}).waitFor()
   const count=await p.evaluate(()=>new Promise((resolve,reject)=>{const r=indexedDB.open('karobar-iq');r.onerror=()=>reject(r.error);r.onsuccess=()=>{const db=r.result;const tx=db.transaction(['sourceDocuments','documentBlobs']);const docs=tx.objectStore('sourceDocuments').getAll(), blobs=tx.objectStore('documentBlobs').getAll();tx.oncomplete=()=>{resolve({documents:docs.result,blobs:blobs.result.length});db.close()}}}))
-  assert.equal(count.documents.length,3);assert.equal(count.blobs,3)
+  assert.equal(count.documents.length,3);assert(count.documents.every(d=>d.status==='verified'));assert.equal(count.blobs,3)
   assert(count.documents.every(d=>d.linkedExpenseId||d.linkedSupplierBillId||d.linkedPaymentRecordId))
   assert.deepEqual(errors,[]);await p.close()
  }

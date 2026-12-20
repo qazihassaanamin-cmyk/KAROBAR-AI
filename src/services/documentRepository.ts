@@ -179,6 +179,7 @@ export async function editDocumentFields(documentId: string, fields: ReviewField
     const issues = validateDocumentFields(next, data.sourceDocuments, documentId)
     document.validationIssues = mergeIssues(issues, document.validationIssues.filter((issue) => issue.code === 'duplicate_document'))
     document.confirmedByUser = false
+    document.status = deriveStatusFromValidation(document.validationIssues)
     document.updatedAt = now()
     document.audit.push({
       id: createId('doc-audit'),

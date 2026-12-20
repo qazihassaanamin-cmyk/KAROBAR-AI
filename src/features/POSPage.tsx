@@ -1,3 +1,5 @@
+import VoiceAction from './VoiceAction'
+import type { VoiceCartLine } from './VoiceEntry'
 import BarcodeScanner from './BarcodeScanner'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Banknote, CreditCard, Search, ShoppingCart, Wallet, X, CheckCircle2, AlertCircle, Smartphone, Building2, Clock, RefreshCcw, Printer } from 'lucide-react'
@@ -153,6 +155,26 @@ export default function POSPage() {
     setSearchResults([])
     if (searchInputRef.current) searchInputRef.current.focus()
   }, [])
+
+  const addVoiceCart=async(lines:VoiceCartLine[],businessId:string)=>{
+    const latest=await getAllBusinessData()
+    if(latest.businessProfiles[0]?.id!==businessId||data?.businessProfiles[0]?.id!==businessId)throw Error('Shop changed. Open voice again.')
+    if(tenders.length)throw Error('Remove the payment before adding more items.')
+    const next=cart.map(item=>({...item}))
+    for(const line of lines){
+      if(!Number.isSafeInteger(line.quantity)||line.quantity<1||line.quantity>1000000)throw Error('Enter a whole quantity for every item.')
+      const variant=latest.productVariants?.find(v=>v.id===line.variantId&&v.active)
+      if(!variant)throw Error('Choose an item for every row.')
+      const result=(await searchProducts(variant.sku)).find(r=>r.variantId===variant.id)
+      if(!result)throw Error('Item is unavailable.')
+      const key=CartItemKey({productId:result.id,variantId:result.variantId})
+      const existing=next.find(item=>CartItemKey(item)===key)
+      if((existing?.quantity??0)+line.quantity>result.availableOnHand)throw Error('Only '+result.availableOnHand+' units of '+result.sku+' are available.')
+      if(existing){if(existing.unitPriceMinor!==result.sellingPriceMinor)throw Error('Price changed. Remove the old item and try again.');existing.quantity+=line.quantity;existing.availableOnHand=result.availableOnHand}
+      else next.push({productId:result.id,variantId:result.variantId,productName:result.name,variantName:result.variantDisplayName??'Default',sku:result.sku,barcode:result.barcode,unitPriceMinor:result.sellingPriceMinor,quantity:line.quantity,discountMinor:0,locationId:result.locationId,attributes:result.attributes,availableOnHand:result.availableOnHand})
+    }
+    setCart(next);setSearchQuery('');setStatus('Items added. Choose payment to finish.');setStatusKind('success')
+  }
 
   const handleBarcode = async (code:string) => {
     setSearchQuery(code)
@@ -514,7 +536,7 @@ export default function POSPage() {
             {searching && <span className="search-busy">Searching…</span>}
           </div>
 
-          <button className="secondary-button" type="button" onClick={()=>setScannerOpen(true)}>Scan barcode</button>
+          <div className="voice-scan-actions"><button className="secondary-button" type="button" onClick={()=>setScannerOpen(true)}>Scan barcode</button><VoiceAction kind="invoice" label="Speak to sell" onCart={addVoiceCart} disabled={posting}/></div>
           {scannerOpen&&<BarcodeScanner onClose={()=>setScannerOpen(false)} onScan={code=>void handleBarcode(code)}/>}
           <div className="category-shortcuts">
             <span className="shortcut-label">Categories · quick add</span>
