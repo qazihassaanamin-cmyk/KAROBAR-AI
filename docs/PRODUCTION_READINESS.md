@@ -1,3 +1,7 @@
+# Release update — 20 December 2026
+
+Private Supabase backup is now implemented as an optional account-scoped snapshot with authentication, owner-only RLS, revision checks, explicit restore and opt-in automatic backups. See [cloud setup](CLOUD_SETUP.md). The deployed database still requires running the SQL migration and verifying authentication and isolation in a test project. Full relational multi-user storage, roles, live synchronization and shared staff workflows remain future work. The original assessment below is retained as historical context, not a current feature inventory.
+
 # Current acceptance update
 
 See [Product excellence update](PRODUCT_EXCELLENCE_UPDATE.md) for the latest test evidence and remaining gaps. This does not certify full production readiness; live provider/printing and finance reconciliation still need acceptance.
