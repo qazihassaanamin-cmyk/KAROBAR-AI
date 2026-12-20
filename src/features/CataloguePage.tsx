@@ -21,6 +21,7 @@ export default function CataloguePage() {
   const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get('q') ?? '')
   const [selectedProductId, setSelectedProductId] = useState('')
   const [selectedVariantId, setSelectedVariantId] = useState('')
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false)
   const [showFamilyForm, setShowFamilyForm] = useState(false)
   const [showParentEditor, setShowParentEditor] = useState(false)
   const [showVariantForm, setShowVariantForm] = useState(false)
@@ -192,17 +193,18 @@ export default function CataloguePage() {
       {duplicateSkus.length > 0 && <div className="data-status sales-status" role="alert"><Tag size={15} /><span>{duplicateSkus.length} duplicate SKU value(s) found in existing records: {duplicateSkus.map((issue) => issue.sku).join(', ')}. Correct these before further edits.</span></div>}
 
       <nav className="workflow-nav" aria-label="Catalogue workflow">{['Products', 'Variants', 'Variant details', 'Stock by location'].map((label, index) => <button type="button" key={label} aria-current={step === index ? "step" : undefined} disabled={index === 1 ? !selectedProduct : index > 1 ? !selectedVariant : false} onClick={() => setStep(index)}><span className="workflow-number">{index + 1}</span>{label}</button>)}</nav>
-      <section className="sales-section" hidden={step !== 0}>
+      <section className="sales-section catalogue-list-section" hidden={step !== 0}>
         <div className="sales-section-header">
           <div><span className="section-kicker">CATALOGUE</span><h2>Product groups</h2></div>
-          <button className="button-primary" type="button" onClick={() => setShowFamilyForm((show) => !show)}><PackagePlus size={15} />{showFamilyForm ? 'Close family form' : 'Create product family'}</button>
+          <button className="button-primary" type="button" onClick={() => setShowFamilyForm((show) => !show)}><PackagePlus size={15} /><span className="catalogue-add-desktop">{showFamilyForm ? 'Close family form' : 'Create product family'}</span><span className="catalogue-add-mobile">{showFamilyForm ? 'Cancel' : 'Add product'}</span></button>
         </div>
         {showFamilyForm && <ProductFamilyForm
           suppliers={data.suppliers}
           onCancel={() => setShowFamilyForm(false)}
           onSave={(draft) => void run(() => saveProductFamily(draft), 'Product family and variants saved.').then((saved) => { if (saved) setShowFamilyForm(false) })}
         />}
-        <div className="catalogue-toolbar">
+        <button type="button" className="mobile-filter-toggle mobile-catalogue-toggle" aria-expanded={mobileToolsOpen} aria-controls="catalogue-extra-tools" onClick={() => setMobileToolsOpen(v => !v)}>Barcode &amp; import tools <span aria-hidden="true">{mobileToolsOpen ? '−' : '+'}</span></button>
+        <div className={'catalogue-extra-tools' + (mobileToolsOpen ? ' mobile-tools-open' : '')} id="catalogue-extra-tools"><div className="catalogue-toolbar">
           <label className="search-field"><Search size={15} /><input value={barcodeQuery} onChange={(event) => setBarcodeQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void lookupBarcode() } }} placeholder="Scan or enter exact barcode" /></label>
           <button className="secondary-button" type="button" onClick={() => void lookupBarcode()} disabled={!barcodeQuery.trim()}><Barcode size={15} />Find barcode</button>
           <button className="secondary-button" type="button" onClick={()=>setScannerOpen(true)}>Scan barcode</button>
@@ -211,8 +213,8 @@ export default function CataloguePage() {
           <button className="secondary-button" type="button" onClick={downloadBulkTemplate}>Download CSV template</button>
           {bulkUpdates && <button className="button-primary" type="button" onClick={() => void run(() => bulkUpdateProductVariants(bulkUpdates), `${bulkUpdates.length} variant(s) updated.`).then((saved) => { if (saved) setBulkUpdates(null) })}>Apply {bulkUpdates.length} updates</button>}
         </div>
-        <details className="inline-help"><summary>CSV import format</summary><p className="section-aside">CSV columns: sku, selling_price_pkr, purchase_cost_pkr, packaging_cost_pkr, delivery_cost_pkr, other_variable_cost_pkr, reorder_level, barcode. Blank values are left unchanged.</p></details>
-        <label className="search-field"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search parent name, SKU, barcode, category or brand" /></label>
+        <details className="inline-help"><summary>CSV import format</summary><p className="section-aside">CSV columns: sku, selling_price_pkr, purchase_cost_pkr, packaging_cost_pkr, delivery_cost_pkr, other_variable_cost_pkr, reorder_level, barcode. Blank values are left unchanged.</p></details></div>
+        <label className="search-field catalogue-product-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Search products by name, SKU, barcode, category or brand" placeholder="Search products, SKU or barcode" /></label>
         <div className="responsive-table">
           <table>
             <thead><tr><th>Product group</th><th>Category / brand</th><th>Variants</th><th>On hand</th><th>Default supplier</th></tr></thead>

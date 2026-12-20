@@ -193,7 +193,7 @@ export default function AskKarobarAssistant() {
   }
 
   return <>
-    <button className="ask-karobar-launcher" type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}><Bot size={17} /> Ask KAROBAR <ChevronDown size={14} /></button>
+    <button className="ask-karobar-launcher" type="button" aria-label="Ask KAROBAR" aria-expanded={open} onClick={() => setOpen((value) => !value)}><Bot size={17} /><span className="ask-label-desktop">Ask KAROBAR</span><span className="ask-label-mobile" aria-hidden="true">Ask AI</span><ChevronDown className="ask-launcher-chevron" size={14} /></button>
     {open && <section className="ask-karobar-panel" role="dialog" aria-label="Ask KAROBAR assistant">
       <header className="ask-karobar-header"><div><span className="section-kicker"><Sparkles size={13} /> AI HELP</span><h2>Ask KAROBAR</h2><p>{healthMessage || 'Checking AI…'}</p><p className="ask-karobar-context" role="status">{contextMessage}</p></div><button type="button" aria-label="Close assistant" onClick={() => setOpen(false)}><X size={18} /></button></header>
       <div className="ask-karobar-prompts">{prompts.map((prompt) => <button key={prompt} type="button" disabled={busy} onClick={() => { const draft = chatScope !== 'general' && /draft|prepare/i.test(prompt); setDraftMode(draft); if (draft) setDraftType(/purchase order/i.test(prompt) ? 'purchase_order' : /customer reminder/i.test(prompt) ? 'customer_reminder' : /cash.flow/i.test(prompt) ? 'cash_flow_scenario' : /report definition/i.test(prompt) ? 'report_definition' : 'product_setup'); setInput(prompt.replace(/^prepare a |^help draft /i, '')); }}>{prompt}</button>)}</div>

@@ -5755,3 +5755,67 @@ button, input, select, textarea { max-width: 100%; }
   .calculation-details summary { min-height: 36px; }
   .compact-workspace button { min-height: 40px; }
 }
+
+/* Phone layout: keep the working area visible without removing any shop tools. */
+.ask-label-mobile, .tutorial-mobile-toggle, .mobile-filter-toggle, .catalogue-add-mobile { display: none; }
+.catalogue-extra-tools { display: contents; }
+@media (max-width: 640px) {
+  .topbar { flex-wrap: nowrap; gap: 8px; min-height: 58px; padding: 6px 10px; }
+  .topbar-left { flex: 1 1 0; gap: 8px; }
+  .topbar-left .menu-toggle { flex: none; }
+  .breadcrumb { flex: 1; min-width: 0; font-size: 14px; line-height: 1.25; }
+  .breadcrumb > span { display: none; }
+  .breadcrumb strong { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+  .topbar-actions { flex: none; flex-wrap: nowrap; gap: 6px; }
+  .topbar-status { display: none; }
+  .topbar .global-search-button { width: 44px; min-height: 44px; justify-content: center; flex: none; }
+  .topbar .ask-karobar-launcher { min-height: 44px; padding: 6px 9px; gap: 5px; font-size: 12px; }
+  .ask-label-desktop, .ask-launcher-chevron { display: none; }
+  .ask-label-mobile { display: inline; }
+  .page-content { padding: 14px 12px 24px; }
+  .page-heading { margin-bottom: 12px; gap: 8px; }
+  .page-heading h1 { font-size: clamp(22px, 5.5vw, 27px); line-height: 1.2; }
+  .tutorial-panel { margin-top: 10px; padding: 8px 12px; }
+  .tutorial-heading { flex-wrap: nowrap; gap: 8px; }
+  .tutorial-heading > svg { flex: none; }
+  .tutorial-desktop-heading { display: none; }
+  .tutorial-mobile-toggle { flex: 1; display: flex; align-items: center; justify-content: space-between; text-align: left; gap: 8px; min-width: 0; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
+  .tutorial-mobile-toggle > span { display: grid; gap: 2px; min-width: 0; }
+  .tutorial-mobile-toggle small { font-size: 11px; color: var(--ink-secondary); }
+  .tutorial-mobile-toggle strong { font-size: 14px; line-height: 1.3; }
+  .tutorial-mobile-toggle > svg { flex: none; }
+  .tutorial-mobile-expanded .tutorial-mobile-toggle > svg { transform: rotate(180deg); }
+  .tutorial-heading .icon-button { flex: none; min-width: 44px; min-height: 44px; margin-left: 0; }
+  .tutorial-panel progress { display: block; margin: 4px 0 2px; height: 4px; appearance: none; border: 0; border-radius: 8px; overflow: hidden; background: #d6e4f6; }
+  .tutorial-panel progress::-webkit-progress-bar { background: #d6e4f6; border-radius: 8px; }
+  .tutorial-panel progress::-webkit-progress-value { background: #2563eb; border-radius: 8px; }
+  .tutorial-panel progress::-moz-progress-bar { background: #2563eb; border-radius: 8px; }
+  .tutorial-panel:not(.tutorial-mobile-expanded) .tutorial-step-content { display: none; }
+  .tutorial-step-content { padding: 6px 0 4px; }
+  .tutorial-step-content h2 { display: none; }
+  .tutorial-step-content p { font-size: 13px; line-height: 1.5; }
+  .tutorial-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+  .tutorial-actions > * { justify-content: center; min-height: 44px; }
+  .workflow-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 5px; margin: 4px 0 10px; }
+  .workflow-nav button { min-width: 0; min-height: 44px; padding: 6px; justify-content: center; text-align: center; font-size: 12px; line-height: 1.3; }
+  .workflow-nav[aria-label="Catalogue workflow"] .workflow-number { display: none; }
+  .dashboard-content .dashboard-views { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  .dashboard-content .dashboard-views button { min-height: 44px; min-width: 0; padding: 6px; font-size: 12px; line-height: 1.3; }
+  .analytics-main-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 5px; }
+  .analytics-main-tabs .pill-tab { min-width: 0; min-height: 44px; padding: 6px; font-size: 12px; line-height: 1.3; white-space: normal; text-align: center; }
+  .mobile-filter-toggle { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; padding: 8px 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--ink-secondary); font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
+  .mobile-filter-toggle span { font-size: 18px; color: var(--accent); }
+  .mobile-filter-toolbar:not(.mobile-filters-open) .overview-filters { display: none; }
+  .mobile-filter-toolbar.mobile-filters-open .overview-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .mobile-filter-toolbar .overview-filters > * { min-width: 0; }
+  .mobile-filter-toolbar .overview-filter-field select, .mobile-filter-toolbar .overview-filter-field input { width: 100%; min-width: 0; min-height: 44px; }
+  .mobile-filter-toolbar .analytics-filter-meta { gap: 6px; padding-top: 8px; margin-top: 0; font-size: 12px; }
+  .catalogue-list-section:not([hidden]) { display: flex; flex-direction: column; gap: 8px; }
+  .catalogue-list-section > .sales-section-header { margin-bottom: 2px; }
+  .catalogue-add-desktop { display: none; }
+  .catalogue-add-mobile { display: inline; }
+  .catalogue-list-section .button-primary { min-height: 44px; }
+  .catalogue-extra-tools:not(.mobile-tools-open) { display: none; }
+  .catalogue-extra-tools.mobile-tools-open { display: block; }
+  .catalogue-product-search { min-height: 44px; margin: 0; }
+}

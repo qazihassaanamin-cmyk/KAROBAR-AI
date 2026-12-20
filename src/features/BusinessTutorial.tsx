@@ -1,7 +1,7 @@
 import { useEffect,useState } from 'react'
 import { getAllBusinessData } from '../services/database'
 import { NavLink, useNavigate, useLocation } from 'react-router-dom'
-import { BookOpen, ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react'
 
 const steps = [
   ['/', 'Your shop', 'See how much you sold, what you earned and what needs attention.', 'Change the date range to see your sales.'],
@@ -32,6 +32,7 @@ export default function BusinessTutorial({ onClose }: { onClose: () => void }) {
   const [index, setIndex] = useState(() => {
     try { const saved = Number(localStorage.getItem('karobar-tutorial-step')); return Number.isInteger(saved) && saved >= 0 && saved < steps.length ? saved : 0 } catch { return 0 }
   })
+  const [mobileExpanded, setMobileExpanded] = useState(false)
   const [demoKind,setDemoKind]=useState<'kiryana'|'clothing'|'other'>('other')
   useEffect(()=>{let active=true;void getAllBusinessData().then(data=>{if(active){const id=data.businessProfiles[0]?.id;setDemoKind(id==='business-kiryana-demo'?'kiryana':id==='business-tutorial'?'clothing':'other')}}).catch(()=>{});return()=>{active=false}},[])
   const [path, title, description, defaultAction] = steps[index]
@@ -45,15 +46,15 @@ export default function BusinessTutorial({ onClose }: { onClose: () => void }) {
     '/accounting':'Review shop sales, supplier purchase, cash receipts and credit entries before posting.',
   } as Record<string,string>)[path]??defaultAction:demoKind==='clothing'&&path==='/settlements'?'Download and import the practice courier Excel, then the bank Excel. Match the payments and review differences.':defaultAction
   const move = (next: number) => { setIndex(next); navigate(steps[next][0]); try { localStorage.setItem('karobar-tutorial-step', String(next)) } catch { /* tutorial works without storage */ } }
-  return <section className="tutorial-panel" aria-label="Shop tutorial">
-    <div className="tutorial-heading"><BookOpen size={19}/><strong>Learn KAROBAR · {index + 1} / {steps.length}</strong><button className="icon-button" type="button" onClick={onClose} aria-label="Close tutorial"><X size={18}/></button></div>
+  return <section className={'tutorial-panel' + (mobileExpanded ? ' tutorial-mobile-expanded' : '')} aria-label="Shop tutorial">
+    <div className="tutorial-heading"><BookOpen size={19}/><strong className="tutorial-desktop-heading">Learn KAROBAR · {index + 1} / {steps.length}</strong><button type="button" className="tutorial-mobile-toggle" aria-expanded={mobileExpanded} aria-controls="tutorial-step-content" onClick={() => setMobileExpanded(v => !v)}><span><small>Learn KAROBAR · {index + 1}/{steps.length}</small><strong>{title}</strong></span><ChevronDown size={16}/></button><button className="icon-button" type="button" onClick={onClose} aria-label="Close tutorial"><X size={18}/></button></div>
     <progress max={steps.length} value={index + 1} aria-label="Tutorial progress"/>
-    <h2>{title}</h2><p>{description}</p><p><strong>Try:</strong> {action}</p>{location.pathname!==path&&<p>Open this page to try the step.</p>}
+    <div id="tutorial-step-content" className="tutorial-step-content"><h2>{title}</h2><p>{description}</p><p><strong>Try:</strong> {action}</p>{location.pathname!==path&&<p>Open this page to try the step.</p>}
     <div className="tutorial-actions">
       <button type="button" className="secondary-button" disabled={!index} onClick={() => move(index - 1)}><ChevronLeft size={15}/>Back</button>
       <NavLink className="button-primary" to={path}>Open page</NavLink>
       <button type="button" className="secondary-button" onClick={() => window.dispatchEvent(new CustomEvent('karobar:open-assistant', { detail: { question: `Explain how to use ${title} in KAROBAR IQ in very simple English.` } }))}>Ask AI</button>
       <button type="button" className="secondary-button" onClick={() => index === steps.length - 1 ? (setIndex(0), (()=>{try{localStorage.setItem('karobar-tutorial-step','0')}catch{/* optional */}})(), onClose()) : move(index + 1)}>{index === steps.length - 1 ? 'Finish' : 'Next'}<ChevronRight size={15}/></button>
-    </div>
+    </div></div>
   </section>
 }

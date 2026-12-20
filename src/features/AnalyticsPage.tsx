@@ -74,6 +74,7 @@ export default function AnalyticsPage() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
 
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
   const [mainTab, setMainTab] = useState<MainTab>('sales')
   const [breakdownTab, setBreakdownTab] = useState<BreakdownTab>('byChannel')
   const [productView, setProductView] = useState<ProductViewTab>('abc_revenue')
@@ -241,8 +242,9 @@ export default function AnalyticsPage() {
         </section>
       ) : (
         <>
-          <section className="overview-toolbar" aria-label="Analytics filters">
-            <div className="overview-filters">
+          <section className={'overview-toolbar mobile-filter-toolbar' + (mobileFiltersOpen ? ' mobile-filters-open' : '')} aria-label="Analytics filters">
+            <button type="button" className="mobile-filter-toggle" aria-expanded={mobileFiltersOpen} aria-controls="analytics-filter-fields" onClick={() => setMobileFiltersOpen(v => !v)}>{mobileFiltersOpen ? 'Hide filters' : 'Show filters'} <span aria-hidden="true">{mobileFiltersOpen ? '−' : '+'}</span></button>
+        <div className="overview-filters" id="analytics-filter-fields">
               <label className="overview-filter-field">Period
                 <select
                   aria-label="Period"
