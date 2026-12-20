@@ -5744,3 +5744,14 @@ button, input, select, textarea { max-width: 100%; }
 .first-launch-screen .welcome-options + .welcome-back { margin-top: 16px; }
 .data-action.reset-workspace-action { border-color: #eed0d0; }
 .data-action.reset-workspace-action strong { color: #a82c2c; }
+
+/* Keep calculation methods available without crowding the main results. */
+.calculation-details { margin-block: 8px; color: #52647b; font-size: 13px; line-height: 1.5; min-width: 0; overflow-wrap: anywhere; }
+.calculation-details summary { cursor: pointer; color: #1d4ed8; font-weight: 600; }
+.calculation-details p { margin: 8px 0; }
+.nav-empty { margin: 10px 12px; color: #94a3b8; font-size: 13px; line-height: 1.5; }
+@media (max-width: 768px) {
+  .sidebar .nav-link { min-height: 44px; }
+  .calculation-details summary { min-height: 36px; }
+  .compact-workspace button { min-height: 40px; }
+}

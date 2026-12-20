@@ -16,7 +16,7 @@ export default function BusinessSearch(){
   useEffect(()=>{if(open){dialog.current?.showModal();input.current?.focus()}else dialog.current?.close()},[open])
   const hits=data?[
     ...data.products.map(p=>({id:p.id,name:p.name,detail:p.sku,type:'Product',path:'/catalogue?q='+encodeURIComponent(p.sku)})),
-    ...(data.productVariants??[]).map(p=>({id:p.id,name:p.displayName,detail:p.sku,type:'Variant',path:'/catalogue?q='+encodeURIComponent(p.sku)})),
+    ...(data.productVariants??[]).map(p=>({id:p.id,name:p.displayName,detail:p.sku,type:'Product option',path:'/catalogue?q='+encodeURIComponent(p.sku)})),
     ...data.customers.map(c=>({id:c.id,name:c.displayName,detail:c.phone??'',type:'Customer',path:'/sales-inventory?tab=customers&q='+encodeURIComponent(c.displayName)})),
     ...data.orders.map(o=>({id:o.id,name:o.id,detail:o.orderDate,type:'Sale',path:'/sales-inventory?tab=orders&q='+encodeURIComponent(o.id)})),
     ...data.invoices.map(i=>({id:i.id,name:i.invoiceNumber,detail:i.orderId??'',type:'Invoice',path:'/sales-inventory?tab=invoices&q='+encodeURIComponent(i.invoiceNumber)})),
@@ -25,7 +25,7 @@ export default function BusinessSearch(){
     ...(data.purchaseOrders??[]).map(p=>({id:p.id,name:p.poNumber,detail:data.suppliers.find(s=>s.id===p.supplierId)?.name??'',type:'Purchase order',path:'/purchases'})),
     ...data.bankTransactions.map(t=>({id:t.id,name:t.bankReference,detail:t.postedAt,type:'Bank payment',path:'/settlements'})),
     ...data.exportInvoices.map(i=>({id:i.id,name:i.reference,detail:i.clientName??'',type:'Foreign invoice',path:'/fxtrace'})),
-    ...(data.accountingEntries??[]).map(e=>({id:e.id,name:e.description,detail:e.sourceKey??e.date,type:'Journal',path:'/accounting'})),
+    ...(data.accountingEntries??[]).map(e=>({id:e.id,name:e.description,detail:e.sourceKey??e.date,type:'Account entry',path:'/accounting'})),
   ]:[]
   const terms=query.trim().toLowerCase().split(/\s+/)
   const matches=query.trim()?hits.filter(h=>terms.every(term=>[h.id,h.name,h.detail,h.type].join(' ').toLowerCase().includes(term))).slice(0,30):[]

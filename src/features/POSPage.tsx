@@ -418,7 +418,7 @@ export default function POSPage() {
           )}
 
           <div className="tender-panel">
-            <span className="tender-label">Payment tender</span>
+            <span className="tender-label">Payment method</span>
             <div className="tender-grid">
               {TENDER_METHODS.map((method) => {
                 const existing = tenders.find((t) => t.method === method)
@@ -458,15 +458,15 @@ export default function POSPage() {
             </div>
             {editingTenderIndex !== null && (
               <div className="tender-edit">
-                <input type="number" min="0" step="0.01" aria-label="Tender amount in PKR" value={(tenders[editingTenderIndex]?.amountMinor ?? 0) / 100} onChange={(event) => {
+                <input type="number" min="0" step="0.01" aria-label="Amount paid in PKR" value={(tenders[editingTenderIndex]?.amountMinor ?? 0) / 100} onChange={(event) => {
                   const tender = tenders[editingTenderIndex]
                   if (tender) setTenders(tenders.map((t, i) => i === editingTenderIndex ? { ...t, amountMinor: rupeesToMinor(Number(event.target.value) || 0) } : t))
                 }} />
                 <input type="text" value={tenders[editingTenderIndex]?.reference ?? ''} onChange={(event) => {
                   const tender = tenders[editingTenderIndex]
                   if (tender) setTenders(tenders.map((t, i) => i === editingTenderIndex ? { ...t, reference: event.target.value } : t))
-                }} placeholder="Ref / slip no." />
-                {['card', 'bank_transfer', 'mobile_wallet'].includes(tenders[editingTenderIndex]?.method ?? '') && <input aria-label="Expected settlement date" type="date" value={tenders[editingTenderIndex]?.expectedSettlementDate ?? ''} onChange={(event) => {
+                }} placeholder="Payment reference (optional)" />
+                {['card', 'bank_transfer', 'mobile_wallet'].includes(tenders[editingTenderIndex]?.method ?? '') && <input aria-label="Expected payment date" type="date" value={tenders[editingTenderIndex]?.expectedSettlementDate ?? ''} onChange={(event) => {
                   const index = editingTenderIndex
                   setTenders((current) => current.map((tender, i) => i === index ? { ...tender, expectedSettlementDate: event.target.value || undefined } : tender))
                 }} />}
@@ -474,7 +474,7 @@ export default function POSPage() {
                 <button type="button" className="button-outline" onClick={() => setEditingTenderIndex(null)}>Cancel</button>
               </div>
             )}
-            <details className="split-tenders"><summary>Add another / split tender</summary><div className="tender-quick-add">
+            <details className="split-tenders"><summary>Add another payment method</summary><div className="tender-quick-add">
               {TENDER_METHODS.map((method) => (
                 <button key={method} type="button" className="button-outline" onClick={() => {
                   const remaining = Math.max(0, orderTotalMinor - totalTendered)
@@ -490,12 +490,12 @@ export default function POSPage() {
                   <span>{tenderMethodLabel(tender.method)}</span>
                   <span>PKR {minorToRupees(tender.amountMinor)}</span>
                   {tender.reference && <span className="tender-ref">{tender.reference}</span>}
-                  <button type="button" className="tender-remove" aria-label="Remove tender" onClick={() => removeTender(index)}>
+                  <button type="button" className="tender-remove" aria-label="Remove payment" onClick={() => removeTender(index)}>
                     <X size={11} strokeWidth={1.8} />
                   </button>
                 </div>
               ))}
-              {tenders.length === 0 && <span className="tender-none">No payment tender added.</span>}
+              {tenders.length === 0 && <span className="tender-none">Choose how the customer pays.</span>}
             </div>
           </div>
 
@@ -539,7 +539,7 @@ export default function POSPage() {
           <div className="voice-scan-actions"><button className="secondary-button" type="button" onClick={()=>setScannerOpen(true)}>Scan barcode</button><VoiceAction kind="invoice" label="Speak to sell" onCart={addVoiceCart} disabled={posting}/></div>
           {scannerOpen&&<BarcodeScanner onClose={()=>setScannerOpen(false)} onScan={code=>void handleBarcode(code)}/>}
           <div className="category-shortcuts">
-            <span className="shortcut-label">Categories · quick add</span>
+            <span className="shortcut-label">Shop by category</span>
             <div className="shortcut-grid category-filter-grid">
               <button type="button" className={!categoryFilter ? 'category-filter active' : 'category-filter'} onClick={() => setCategoryFilter('')}>All</button>
               {categories.map((category) => <button type="button" key={category} className={categoryFilter === category ? 'category-filter active' : 'category-filter'} onClick={() => setCategoryFilter(category)}>{category}</button>)}

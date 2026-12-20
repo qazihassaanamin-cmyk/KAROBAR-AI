@@ -2,7 +2,7 @@ import { orderChannel } from '../domain/orderChannels'
 import SalesDonut from './SalesDonut'
 import { useEffect, useMemo, useState } from 'react'
 import { NavLink } from 'react-router-dom'
-import { AlertCircle, BarChart3, ChevronDown, ChevronUp, Info, Package, Users, X } from 'lucide-react'
+import { AlertCircle, BarChart3, ChevronDown, ChevronUp, Package, Users, X } from 'lucide-react'
 import { BUSINESS_DATA_UPDATED_EVENT, getAllBusinessData } from '../services/database'
 import {
   DEFAULT_PRODUCT_SEGMENT_CONFIG,
@@ -220,7 +220,7 @@ export default function AnalyticsPage() {
       <div className="page-heading">
         <div>
           <div className="eyebrow"><span className="eyebrow-line" />BUSINESS ANALYTICS</div>
-          <h1>Analytics &amp; Segmentation</h1>
+          <h1>Sales insights</h1>
           <p className="page-description">
             Sales, customers, products and stock performance from your saved business records.
           </p>
@@ -349,13 +349,13 @@ export default function AnalyticsPage() {
 
           <div className="analytics-main-tabs" role="tablist" aria-label="Analytics sections">
             <button role="tab" aria-selected={mainTab === 'sales'} className={`pill-tab${mainTab === 'sales' ? ' pill-tab-active' : ''}`} type="button" onClick={() => setMainTab('sales')}>
-              <BarChart3 size={15} /> Sales Breakdowns
+              <BarChart3 size={15} /> Sales details
             </button>
             <button role="tab" aria-selected={mainTab === 'rfm'} className={`pill-tab${mainTab === 'rfm' ? ' pill-tab-active' : ''}`} type="button" onClick={() => setMainTab('rfm')}>
-              <Users size={15} /> Customer RFM
+              <Users size={15} /> Customer groups
             </button>
             <button role="tab" aria-selected={mainTab === 'products'} className={`pill-tab${mainTab === 'products' ? ' pill-tab-active' : ''}`} type="button" onClick={() => setMainTab('products')}>
-              <Package size={15} /> Product Segments
+              <Package size={15} /> Product groups
             </button>
             <button role="tab" aria-selected={mainTab === 'inventory_suppliers'} className={`pill-tab${mainTab === 'inventory_suppliers' ? ' pill-tab-active' : ''}`} type="button" onClick={() => setMainTab('inventory_suppliers')}>
               <Package size={15} /> Inventory &amp; Suppliers
@@ -371,7 +371,7 @@ export default function AnalyticsPage() {
                   <small>Gross {formatMoney(analytics.totals.grossRevenueMinor)} − disc {formatMoney(analytics.totals.discountsMinor)} − returns {formatMoney(analytics.totals.returnsMinor)}</small>
                 </article>
                 <article className="analytics-kpi-card">
-                  <span className="analytics-kpi-label">Average Order Value (AOV)</span>
+                  <span className="analytics-kpi-label">Average sale amount</span>
                   <strong className="analytics-kpi-value">{formatMoney(analytics.totals.averageOrderValueMinor)}</strong>
                   <small>{analytics.totals.completedOrderCount} completed order(s) · {analytics.totals.netUnitsSold} net units</small>
                 </article>
@@ -381,14 +381,14 @@ export default function AnalyticsPage() {
                   <small>{analytics.totals.activeBuyersCount} active named buyer(s) in window</small>
                 </article>
                 <article className="analytics-kpi-card">
-                  <span className="analytics-kpi-label">Repeat Purchase Rate</span>
+                  <span className="analytics-kpi-label">Returning buyers</span>
                   <strong className="analytics-kpi-value">{formatPercent(analytics.totals.repeatPurchaseRatePercent)}</strong>
-                  <small>Buyers with ≥2 completed orders ÷ active buyers</small>
+                  <small>Share of buyers who came back</small>
                 </article>
                 <article className="analytics-kpi-card">
-                  <span className="analytics-kpi-label">Sell-Through Rate</span>
+                  <span className="analytics-kpi-label">Stock sold</span>
                   <strong className="analytics-kpi-value">{formatPercent(analytics.totals.sellThroughPercent)}</strong>
-                  <small>Net units sold ÷ (net units sold + current available stock)</small>
+                  <small>Share of available stock sold</small>
                 </article>
                 <article className="analytics-kpi-card">
                   <span className="analytics-kpi-label">Contribution</span>
@@ -484,13 +484,7 @@ export default function AnalyticsPage() {
 
           {mainTab === 'rfm' && (
             <section className="analytics-section">
-              <div className="analytics-info-banner">
-                <Info size={16} />
-                <div>
-                  <strong>Formula &amp; Rules:</strong> {analytics.rfm.formula}
-                  <div className="analytics-sublabel">{analytics.rfm.dataNote}</div>
-                </div>
-              </div>
+              <details className="calculation-details"><summary>How customer groups are calculated</summary><p>{analytics.rfm.formula}</p><p>{analytics.rfm.dataNote}</p></details>
 
               <div className="analytics-card">
                 <button
@@ -499,7 +493,7 @@ export default function AnalyticsPage() {
                   onClick={() => setShowRfmSettings((prev) => !prev)}
                   aria-expanded={showRfmSettings}
                 >
-                  <span><strong>Configure RFM Thresholds</strong> (transparent cutoffs used for scoring)</span>
+                  <span><strong>Customer group settings</strong></span>
                   {showRfmSettings ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                 </button>
                 {showRfmSettings && (
@@ -563,12 +557,12 @@ export default function AnalyticsPage() {
                       <thead>
                         <tr>
                           <th>Customer</th>
-                          <th>Marketing Segment</th>
-                          <th>R-F-M</th>
-                          <th className="num">Recency</th>
-                          <th className="num">Orders (Win / Life)</th>
-                          <th className="num">Net Spend</th>
-                          <th className="num">Khata Balance (Separate)</th>
+                          <th>Customer group</th>
+                          <th>Score</th>
+                          <th className="num">Last purchase</th>
+                          <th className="num">Orders (period / all time)</th>
+                          <th className="num">Total spent</th>
+                          <th className="num">Khata balance</th>
                           <th className="num">Overdue</th>
                         </tr>
                       </thead>
@@ -608,7 +602,7 @@ export default function AnalyticsPage() {
                   onClick={() => setShowProductSettings((prev) => !prev)}
                   aria-expanded={showProductSettings}
                 >
-                  <span><strong>Configure Product Segmentation Thresholds</strong></span>
+                  <span><strong>Product group settings</strong></span>
                   {showProductSettings ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                 </button>
                 {showProductSettings && (
@@ -643,14 +637,7 @@ export default function AnalyticsPage() {
               </div>
 
               {activeDefinition && (
-                <div className="analytics-info-banner">
-                  <Info size={16} />
-                  <div>
-                    <strong>{activeDefinition.title}</strong> · {activeDefinition.periodLabel}
-                    <div>Formula: {activeDefinition.formula}</div>
-                    <div className="analytics-sublabel">Basis: {activeDefinition.basisLabel}</div>
-                  </div>
-                </div>
+                <details className="calculation-details"><summary>How this group is calculated</summary><p>{activeDefinition.title} · {activeDefinition.periodLabel}</p><p>{activeDefinition.formula}</p><p>{activeDefinition.basisLabel}</p></details>
               )}
 
               {productView === 'xyz' && analytics.products.xyzStatus === 'insufficient_history' && (
@@ -670,16 +657,16 @@ export default function AnalyticsPage() {
                       <thead>
                         <tr>
                           <th>SKU / Variant</th>
-                          <th>ABC Rev</th>
-                          <th>ABC Contrib</th>
+                          <th>Sales group</th>
+                          <th>Profit group</th>
                           <th>XYZ</th>
                           <th className="num">Net Units</th>
-                          <th className="num">Net Revenue</th>
+                          <th className="num">Net sales</th>
                           <th className="num">Contribution</th>
                           <th className="num">Margin</th>
                           <th className="num">Return %</th>
-                          <th className="num">Avail / Cover</th>
-                          <th className="num">Stock Age</th>
+                          <th className="num">Available / days left</th>
+                          <th className="num">Days in stock</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -751,8 +738,8 @@ export default function AnalyticsPage() {
               <div className="analytics-card">
                 <div className="analytics-card-header">
                   <div>
-                    <h2>Inventory Velocity, Sell-Through &amp; Cover</h2>
-                    <p className="analytics-muted">Sell-through = net units sold ÷ (net units sold + ending available). Days remaining = available ÷ daily velocity.</p>
+                    <h2>Stock sales and days remaining</h2>
+                    <details className="calculation-details"><summary>How stock estimates are calculated</summary><p>Sell-through = net units sold ÷ (net units sold + ending available). Days remaining = available ÷ daily velocity.</p></details>
                   </div>
                 </div>
                 {analytics.products.rows.length === 0 ? (
@@ -804,7 +791,7 @@ export default function AnalyticsPage() {
                 <div className="analytics-card-header">
                   <div>
                     <h2>Supplier Performance</h2>
-                    <p className="analytics-muted">{analytics.suppliers.formulaNote}</p>
+                    <details className="calculation-details"><summary>How supplier results are calculated</summary><p>{analytics.suppliers.formulaNote}</p></details>
                   </div>
                 </div>
                 {analytics.suppliers.rows.length === 0 ? (
@@ -856,7 +843,7 @@ export default function AnalyticsPage() {
       )}
 
       {selectedCustomer && (
-        <div className="analytics-drawer-backdrop" role="dialog" aria-modal="true" aria-label={`Customer RFM detail for ${selectedCustomer.displayName}`} onClick={() => setSelectedCustomer(null)}>
+        <div className="analytics-drawer-backdrop" role="dialog" aria-modal="true" aria-label={`Customer details for ${selectedCustomer.displayName}`} onClick={() => setSelectedCustomer(null)}>
           <aside className="analytics-drawer" onClick={(event) => event.stopPropagation()}>
             <div className="analytics-drawer-header">
               <div>
@@ -866,15 +853,14 @@ export default function AnalyticsPage() {
               <button type="button" className="icon-button" aria-label="Close customer detail" onClick={() => setSelectedCustomer(null)}><X size={18} /></button>
             </div>
             <div className="analytics-drawer-body">
-              <div className="analytics-drawer-row"><span>Marketing Segment</span><span className={rfmBadgeClass(selectedCustomer.segment)}>{selectedCustomer.segmentLabel}</span></div>
+              <div className="analytics-drawer-row"><span>Customer group</span><span className={rfmBadgeClass(selectedCustomer.segment)}>{selectedCustomer.segmentLabel}</span></div>
               <div className="analytics-drawer-row"><span>Reason</span><strong>{selectedCustomer.reason}</strong></div>
-              <div className="analytics-drawer-row"><span>RFM Formula</span><span className="mono">{selectedCustomer.formula}</span></div>
-              <div className="analytics-drawer-row"><span>RFM Score Code</span><strong className="mono">{selectedCustomer.rfmCode}</strong></div>
+              <details className="calculation-details"><summary>Customer score details</summary><p>{selectedCustomer.formula}</p><p>Score: {selectedCustomer.rfmCode}</p></details>
               <div className="analytics-drawer-row"><span>Gross / Discounts / Returns</span><span>{formatMoney(selectedCustomer.grossSpendInPeriodMinor)} / {formatMoney(selectedCustomer.discountsInPeriodMinor)} / {formatMoney(selectedCustomer.returnsInPeriodMinor)}</span></div>
-              <div className="analytics-drawer-row"><span>Net Spend (Window)</span><strong>{formatMoney(selectedCustomer.netSpendInPeriodMinor)}</strong></div>
+              <div className="analytics-drawer-row"><span>Spent in selected dates</span><strong>{formatMoney(selectedCustomer.netSpendInPeriodMinor)}</strong></div>
               <div className="analytics-drawer-row"><span>AOV</span><span>{formatMoney(selectedCustomer.averageOrderValueMinor)}</span></div>
               <hr />
-              <div className="analytics-drawer-row"><span>Khata Balance (Separate)</span><strong>{formatMoney(selectedCustomer.balanceOutstandingMinor)}</strong></div>
+              <div className="analytics-drawer-row"><span>Khata balance</span><strong>{formatMoney(selectedCustomer.balanceOutstandingMinor)}</strong></div>
               <div className="analytics-drawer-row"><span>Overdue Balance</span><strong className={selectedCustomer.overdueBalanceMinor > 0 ? 'analytics-text-danger' : ''}>{formatMoney(selectedCustomer.overdueBalanceMinor)}</strong></div>
               <hr />
               <div className="analytics-drawer-list">
@@ -906,7 +892,7 @@ export default function AnalyticsPage() {
               <button type="button" className="icon-button" aria-label="Close SKU detail" onClick={() => setSelectedProduct(null)}><X size={18} /></button>
             </div>
             <div className="analytics-drawer-body">
-              <div className="analytics-drawer-row"><span>ABC (Net Revenue)</span><span className={abcBadgeClass(selectedProduct.abcRevenueClass)}>{selectedProduct.abcRevenueClass} ({selectedProduct.abcRevenueCumulativePercent ?? 'N/A'}%)</span></div>
+              <div className="analytics-drawer-row"><span>ABC (Net sales)</span><span className={abcBadgeClass(selectedProduct.abcRevenueClass)}>{selectedProduct.abcRevenueClass} ({selectedProduct.abcRevenueCumulativePercent ?? 'N/A'}%)</span></div>
               <div className="analytics-drawer-row"><span>ABC (Contribution)</span><span className={abcBadgeClass(selectedProduct.abcContributionClass)}>{selectedProduct.abcContributionClass} ({selectedProduct.abcContributionCumulativePercent ?? 'N/A'}%)</span></div>
               <div className="analytics-drawer-row"><span>XYZ Stability</span><span>{selectedProduct.xyzReason}</span></div>
               {selectedProduct.xyzWeeklyUnits.length > 0 && (
@@ -917,7 +903,7 @@ export default function AnalyticsPage() {
               )}
               <hr />
               <div className="analytics-drawer-row"><span>Gross / Returned / Net Units</span><span>{selectedProduct.grossUnitsSold} / {selectedProduct.returnedUnits} / <strong>{selectedProduct.netUnitsSold}</strong></span></div>
-              <div className="analytics-drawer-row"><span>Net Revenue</span><strong>{formatMoney(selectedProduct.netRevenueMinor)}</strong></div>
+              <div className="analytics-drawer-row"><span>Net sales</span><strong>{formatMoney(selectedProduct.netRevenueMinor)}</strong></div>
               <div className="analytics-drawer-row"><span>Contribution</span><strong>{formatMoney(selectedProduct.contributionMinor)} ({formatPercent(selectedProduct.contributionMarginPercent)})</strong></div>
               <div className="analytics-drawer-row"><span>Complete Cost Data</span><span>{selectedProduct.hasCompleteCostData ? 'Yes' : 'Incomplete / Unavailable'}</span></div>
               <hr />

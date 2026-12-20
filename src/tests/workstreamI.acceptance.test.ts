@@ -46,6 +46,11 @@ function acceptanceFixture(): SharedBusinessData {
     return order
   })
   data.orderItems = data.orderItems.map((item) => item.orderId === 'nisa-order-shirt' ? { ...item, orderId: 'O-101' } : item.orderId === 'nisa-order-chino' ? { ...item, orderId: 'O-102' } : item.orderId === 'nisa-order-jacket' ? { ...item, orderId: 'O-103' } : item)
+  // Keep returns linked when fixture orders and their lines receive new IDs.
+  data.saleReturns = (data.saleReturns ?? []).map((row) => ({
+    ...row,
+    originalOrderId: ({ 'nisa-order-shirt': 'O-101', 'nisa-order-chino': 'O-102', 'nisa-order-jacket': 'O-103' } as Record<string, string>)[row.originalOrderId] ?? row.originalOrderId,
+  }))
   data.orders.push({ id: 'O-104', orderDate: '2026-12-04', dispatchDate: '2026-12-05', courierPartner: 'Courier A', channel: 'cod', paymentMethod: 'cod', fulfilmentStatus: 'delivered', status: 'confirmed', currency: 'PKR', discountMinor: r(500), shippingMinor: 0, grossTotalMinor: r(3000), tenderTotalMinor: r(3000), changeDueMinor: 0, expectedCourierFeeMinor: r(250), expectedNetSettlementMinor: r(2750), provenance: 'manual', createdAt: '2026-12-04T00:00:00.000Z', updatedAt: '2026-12-15T00:00:00.000Z' })
   data.courierSettlementLines = [
     { id: 'line-101', courierName: 'Courier A', orderId: 'O-101', expectedNetMinor: r(4750), reportedNetMinor: r(4750), actualCourierFeeMinor: r(250), currency: 'PKR', status: 'matched' },

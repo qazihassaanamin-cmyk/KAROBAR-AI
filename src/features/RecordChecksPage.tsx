@@ -25,7 +25,7 @@ export default function RecordChecksPage() {
     triggerDownload(new Blob([format === 'csv' ? tableToCsv(table) : tableToXlsx(table)], { type: format === 'csv' ? 'text/csv' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'karobar-record-checks.' + format)
   }
   return <div className="page-content record-check-page">
-    <div className="page-heading"><div><h1>Check your records</h1><p className="page-description">Find missing links and amounts that do not match.</p></div><div className="form-actions"><NavLink className="secondary-button" to="/documents">Check documents</NavLink><button className="secondary-button" type="button" onClick={() => void refresh()}>Check again</button></div></div>
+    <div className="page-heading"><div><h1>Check your records</h1><p className="page-description">Find missing records and money that does not match.</p></div><div className="form-actions"><NavLink className="secondary-button" to="/documents">Check documents</NavLink><button className="secondary-button" type="button" onClick={() => void refresh()}>Check again</button></div></div>
     {error && <p role="alert">{error}</p>}
     {issues === null ? <p role="status">Checking records…</p> : <>
       <div className="record-check-totals"><div><small>Need fixing</small><strong>{issues.filter(i => i.level === 'Fix').length}</strong></div><div><small>Need review</small><strong>{issues.filter(i => i.level === 'Review').length}</strong></div><div><small>Total alerts</small><strong>{issues.length}</strong></div></div>

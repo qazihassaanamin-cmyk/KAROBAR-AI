@@ -103,7 +103,7 @@ function ProfitabilityLabPage() {
   return (
     <div className="page-content profitability-page">
       <div className="page-heading">
-        <div><div className="eyebrow"><span className="eyebrow-line" />PRODUCT ECONOMICS</div><h1>Profitability Lab</h1><p className="page-description">Track margins and plan your break-even sales.</p></div>
+        <div><div className="eyebrow"><span className="eyebrow-line" />PROFIT & COSTS</div><h1>Profitability Lab</h1><p className="page-description">See what you earn from each product and how many sales cover your costs.</p></div>
         <span className="preview-badge"><span />Planning model · PKR</span>
       </div>
 
@@ -111,8 +111,8 @@ function ProfitabilityLabPage() {
       <section className="profit-source-note" hidden={step < 2}><CheckCircle2 size={15} /><span>Starts with your shared product costs, fixed expenses and saved sales mix. Fee and discount assumptions start at Rs 0 until you enter them. If a COD fee is already included in Other variable, do not enter it again under Payment fee.</span></section>
 
       {actualBridge && <section className="profit-section" aria-labelledby="actual-bridge-heading" hidden={step !== 0}>
-        <div className="sales-section-header"><div><span className="section-kicker">RECORDED SHOP PERFORMANCE · PKR</span><h2 id="actual-bridge-heading">Actual sales-to-operating-profit bridge</h2></div><span className="section-aside">Cost coverage {actualBridge.actualCostCoveragePercent === null ? 'unavailable' : `${actualBridge.actualCostCoveragePercent.toFixed(1)}% of sales`}</span></div>
-        <div className="responsive-table"><table><thead><tr><th>Bridge item</th><th>Recorded amount</th><th>Basis</th></tr></thead><tbody>
+        <div className="sales-section-header"><div><span className="section-kicker">RECORDED SHOP PERFORMANCE · PKR</span><h2 id="actual-bridge-heading">How sales turn into profit</h2></div><span className="section-aside">Cost coverage {actualBridge.actualCostCoveragePercent === null ? 'unavailable' : `${actualBridge.actualCostCoveragePercent.toFixed(1)}% of sales`}</span></div>
+        <div className="responsive-table"><table><thead><tr><th>Income or cost</th><th>Saved amount</th><th>Basis</th></tr></thead><tbody>
           {[
             ['Gross merchandise sales', actualBridge.grossSalesMinor, 'Order lines'],
             ['Discounts', -actualBridge.discountsMinor, 'Recorded line and order discounts'],
@@ -131,21 +131,21 @@ function ProfitabilityLabPage() {
             ['Operating profit', actualBridge.operatingProfitMinor, 'Contribution less fixed costs and write-offs'],
           ].map(([label, amount, basis]) => <tr key={String(label)}><td>{label}</td><td className={Number(amount) < 0 ? 'cash-out' : ''}>{money(Number(amount))}</td><td>{basis}</td></tr>)}
         </tbody></table></div>
-        <div className="profit-lower-grid"><div><h3>By parent product</h3><div className="responsive-table"><table><thead><tr><th>Product</th><th>Net sales</th><th>COGS</th><th>Contribution</th><th>Cost basis</th></tr></thead><tbody>{actualBridge.byParentProduct.map((row) => <tr key={row.id}><td>{row.label}</td><td>{money(row.netSalesMinor)}</td><td>{money(row.cogsMinor)}</td><td>{money(row.contributionMinor)}</td><td>{row.costBasis}</td></tr>)}</tbody></table></div></div>
-          <div><h3>By SKU</h3><div className="responsive-table"><table><thead><tr><th>SKU</th><th>Net sales</th><th>COGS</th><th>Contribution</th><th>Cost basis</th></tr></thead><tbody>{actualBridge.bySku.map((row) => <tr key={row.id}><td>{row.label}</td><td>{money(row.netSalesMinor)}</td><td>{money(row.cogsMinor)}</td><td>{money(row.contributionMinor)}</td><td>{row.costBasis}</td></tr>)}</tbody></table></div></div>
-          <div><h3>By category</h3><div className="responsive-table"><table><thead><tr><th>Category</th><th>Net sales</th><th>Contribution</th></tr></thead><tbody>{actualBridge.byCategory.map((row) => <tr key={row.id}><td>{row.label}</td><td>{money(row.netSalesMinor)}</td><td>{money(row.contributionMinor)}</td></tr>)}</tbody></table></div></div>
-          <div><h3>By channel</h3><div className="responsive-table"><table><thead><tr><th>Channel</th><th>Net sales</th><th>Contribution</th></tr></thead><tbody>{actualBridge.byChannel.map((row) => <tr key={row.id}><td>{row.label}</td><td>{money(row.netSalesMinor)}</td><td>{money(row.contributionMinor)}</td></tr>)}</tbody></table></div></div></div>
+        <div className="profit-lower-grid"><div><h3>By parent product</h3><div className="responsive-table"><table><thead><tr><th>Product</th><th>Net sales</th><th>Cost of goods sold</th><th>Profit before fixed costs</th><th>Cost basis</th></tr></thead><tbody>{actualBridge.byParentProduct.map((row) => <tr key={row.id}><td>{row.label}</td><td>{money(row.netSalesMinor)}</td><td>{money(row.cogsMinor)}</td><td>{money(row.contributionMinor)}</td><td>{row.costBasis}</td></tr>)}</tbody></table></div></div>
+          <div><h3>By SKU</h3><div className="responsive-table"><table><thead><tr><th>SKU</th><th>Net sales</th><th>Cost of goods sold</th><th>Profit before fixed costs</th><th>Cost basis</th></tr></thead><tbody>{actualBridge.bySku.map((row) => <tr key={row.id}><td>{row.label}</td><td>{money(row.netSalesMinor)}</td><td>{money(row.cogsMinor)}</td><td>{money(row.contributionMinor)}</td><td>{row.costBasis}</td></tr>)}</tbody></table></div></div>
+          <div><h3>By category</h3><div className="responsive-table"><table><thead><tr><th>Category</th><th>Net sales</th><th>Profit before fixed costs</th></tr></thead><tbody>{actualBridge.byCategory.map((row) => <tr key={row.id}><td>{row.label}</td><td>{money(row.netSalesMinor)}</td><td>{money(row.contributionMinor)}</td></tr>)}</tbody></table></div></div>
+          <div><h3>By channel</h3><div className="responsive-table"><table><thead><tr><th>Channel</th><th>Net sales</th><th>Profit before fixed costs</th></tr></thead><tbody>{actualBridge.byChannel.map((row) => <tr key={row.id}><td>{row.label}</td><td>{money(row.netSalesMinor)}</td><td>{money(row.contributionMinor)}</td></tr>)}</tbody></table></div></div></div>
         <ul className="profit-footnote">{actualBridge.caveats.map((note) => <li key={note}>{note}</li>)}</ul>
       </section>}
 
       <section className="profit-section" aria-labelledby="product-inputs-heading" hidden={step !== 3}>
-        <div className="sales-section-header"><div><span className="section-kicker">PRODUCT INPUTS</span><h2 id="product-inputs-heading">Price, variable costs and sales mix</h2></div><button className="secondary-button" type="button" onClick={reset}><RotateCcw size={13} /> Reset inputs</button></div>
+        <div className="sales-section-header"><div><span className="section-kicker">PRODUCT PRICES & COSTS</span><h2 id="product-inputs-heading">Prices, costs and share of sales</h2></div><button className="secondary-button" type="button" onClick={reset}><RotateCcw size={13} /> Reset inputs</button></div>
         <div className="profit-product-list">
           {scenario.products.map((product) => {
             const itemResult = scenarioResult.products.find((item) => item.id === product.id)
             return <article className={`profit-product-card${product.included ? '' : ' excluded'}`} key={product.id}>
               <div className="profit-product-top"><label className="profit-select"><input type="checkbox" checked={product.included} onChange={(event) => setProduct(product.id, { included: event.target.checked })} /><span><strong>{product.name}</strong><small>{data.products.find((record) => record.id === product.id)?.sku}</small></span></label>
-                <div className="profit-product-contribution"><small>Contribution / unit</small><strong>{money(itemResult?.contributionMinor ?? product.sellingPriceMinor - product.discountMinor - product.purchaseCostMinor - product.packagingCostMinor - product.deliveryCostMinor - product.paymentFeeMinor - product.otherVariableCostMinor)}</strong><span>Margin {itemResult?.contributionMarginPercent === null || itemResult?.contributionMarginPercent === undefined ? '—' : `${itemResult.contributionMarginPercent.toFixed(1)}%`}</span></div>
+                <div className="profit-product-contribution"><small>Profit per item before fixed costs</small><strong>{money(itemResult?.contributionMinor ?? product.sellingPriceMinor - product.discountMinor - product.purchaseCostMinor - product.packagingCostMinor - product.deliveryCostMinor - product.paymentFeeMinor - product.otherVariableCostMinor)}</strong><span>Margin {itemResult?.contributionMarginPercent === null || itemResult?.contributionMarginPercent === undefined ? '—' : `${itemResult.contributionMarginPercent.toFixed(1)}%`}</span></div>
               </div>
               <div className="profit-input-grid">
                 <label>Selling price (Rs)<input type="number" min="0" step="100" value={minorToRupees(product.sellingPriceMinor)} onChange={(event) => setProduct(product.id, { sellingPriceMinor: rupeesToMinor(event.target.value) })} /></label>
@@ -154,25 +154,25 @@ function ProfitabilityLabPage() {
                 <label>Packaging (Rs)<input type="number" min="0" step="50" value={minorToRupees(product.packagingCostMinor)} onChange={(event) => setProduct(product.id, { packagingCostMinor: rupeesToMinor(event.target.value) })} /></label>
                 <label>Delivery (Rs)<input type="number" min="0" step="50" value={minorToRupees(product.deliveryCostMinor)} onChange={(event) => setProduct(product.id, { deliveryCostMinor: rupeesToMinor(event.target.value) })} /></label>
                 <label>COD / payment fee (Rs)<input type="number" min="0" step="50" value={minorToRupees(product.paymentFeeMinor)} onChange={(event) => setProduct(product.id, { paymentFeeMinor: rupeesToMinor(event.target.value) })} /></label>
-                <label>Other variable (Rs)<input type="number" min="0" step="50" value={minorToRupees(product.otherVariableCostMinor)} onChange={(event) => setProduct(product.id, { otherVariableCostMinor: rupeesToMinor(event.target.value) })} /></label>
+                <label>Other cost per item (Rs)<input type="number" min="0" step="50" value={minorToRupees(product.otherVariableCostMinor)} onChange={(event) => setProduct(product.id, { otherVariableCostMinor: rupeesToMinor(event.target.value) })} /></label>
                 <label>Sales mix (%)<input type="number" min="0" step="1" value={product.mixPercent} onChange={(event) => setProduct(product.id, { mixPercent: Math.max(0, Number(event.target.value) || 0) })} /></label>
               </div>
             </article>
           })}
         </div>
-        <p className={`profit-mix-note${Math.abs(mixTotal - 100) > 0.01 ? ' mix-adjusted' : ''}`}>Selected sales mix: {mixTotal.toFixed(1)}%{Math.abs(mixTotal - 100) > 0.01 ? ` · normalized proportionally to 100% for weighted calculations` : ''}</p>
+        <p className={`profit-mix-note${Math.abs(mixTotal - 100) > 0.01 ? ' mix-adjusted' : ''}`}>Selected sales mix: {mixTotal.toFixed(1)}%{Math.abs(mixTotal - 100) > 0.01 ? ` · adjusted to a total of 100% for this estimate` : ''}</p>
       </section>
 
       <section className="profit-lower-grid" hidden={step < 2}>
         <div className="profit-section fixed-expenses-section">
-          <div className="sales-section-header"><div><span className="section-kicker">MONTHLY COST BASE</span><h2>Fixed expenses</h2></div></div>
+          <div className="sales-section-header"><div><span className="section-kicker">MONTHLY EXPENSES</span><h2>Fixed expenses</h2></div></div>
           <div className="fixed-expense-list">{scenario.expenses.map((expense) => <label className="fixed-expense-row" key={expense.id}><span>{expense.label}</span><span className="expense-input"><span>Rs</span><input aria-label={`${expense.label} monthly fixed expense`} type="number" min="0" step="500" value={minorToRupees(expense.amountMinor)} onChange={(event) => setExpense(expense.id, rupeesToMinor(event.target.value))} /></span></label>)}</div>
           <div className="fixed-expense-total"><span>Total monthly fixed expenses</span><strong>{money(scenarioResult.monthlyFixedCostMinor)}</strong></div>
           <div className="profit-target-row"><label>Target monthly profit (Rs)<input type="number" min="0" step="1000" value={minorToRupees(scenario.targetProfitMinor)} onChange={(event) => setScenario((current) => current ? { ...current, targetProfitMinor: rupeesToMinor(event.target.value) } : current)} /></label><label>Planned monthly sales (units)<input type="number" min="0" step="1" value={scenario.plannedMonthlyUnits} onChange={(event) => setScenario((current) => current ? { ...current, plannedMonthlyUnits: Math.max(0, Math.floor(Number(event.target.value) || 0)) } : current)} /></label></div>
         </div>
 
         <div className="profit-section mix-plan-section">
-          <div className="sales-section-header"><div><span className="section-kicker">WHOLE-UNIT MIX EXAMPLES</span><h2>Illustrative quantities</h2></div><span className="section-aside">Largest-remainder mix allocation</span></div>
+          <div className="sales-section-header"><div><span className="section-kicker">EXAMPLE SALES QUANTITIES</span><h2>Illustrative quantities</h2></div><span className="section-aside">Example quantities by product</span></div>
           <div className="mix-example-grid">
             {[
               { label: 'Break-even exact mix', units: nextExactMixUnits(scenarioResult.breakEvenWholeUnits ?? 0, scenarioResult.products.map((product) => ({ mixPercent: product.normalizedMixPercent }))) },
@@ -192,17 +192,17 @@ function ProfitabilityLabPage() {
       </section>
 
       <section className="profit-results-section" hidden={step < 2}>
-        <div className="sales-section-header"><div><span className="section-kicker">CURRENT WHAT-IF RESULTS</span><h2>Contribution and break-even</h2></div><span className="section-aside">Equivalent units are theoretical; whole units are rounded up.</span></div>
+        <div className="sales-section-header"><div><span className="section-kicker">CURRENT WHAT-IF RESULTS</span><h2>Profit and sales needed to cover costs</h2></div><span className="section-aside">Estimated whole items, rounded up.</span></div>
         {scenarioResult.issues.length > 0 && <div className="profit-issues" role="alert">{scenarioResult.issues.map((issue) => <p key={issue}><AlertTriangle size={14} />{issue}</p>)}</div>}
         <div className="profit-result-grid">
-          <ResultValue label="Weighted selling price" value={money(scenarioResult.weightedSellingPriceMinor)} note="Per equivalent unit" />
-          <ResultValue label="Weighted variable cost" value={money(scenarioResult.weightedVariableCostMinor)} note="Per equivalent unit" />
-          <ResultValue label="Weighted contribution" value={money(scenarioResult.weightedContributionMinor)} note={`Per unit · ${scenarioResult.contributionMarginPercent?.toFixed(2) ?? '—'}% weighted margin`} warning={scenarioResult.weightedContributionMinor <= 0} />
-          <ResultValue label="Break-even units" value={scenarioResult.breakEvenWholeUnits === null ? 'Not available' : `${scenarioResult.breakEvenWholeUnits} units`} note={scenarioResult.breakEvenEquivalentUnits === null ? 'Contribution must be positive' : `${scenarioResult.breakEvenEquivalentUnits.toFixed(2)} theoretical units`} />
-          <ResultValue label="Break-even revenue" value={money(scenarioResult.breakEvenRevenueMinor, 2)} note="At the selected sales mix" />
-          <ResultValue label="Target-profit units" value={scenarioResult.targetProfitWholeUnits === null ? 'Not available' : `${scenarioResult.targetProfitWholeUnits} units`} note={scenarioResult.targetProfitEquivalentUnits === null ? 'Contribution must be positive' : `${scenarioResult.targetProfitEquivalentUnits.toFixed(2)} theoretical units`} />
-          <ResultValue label="Margin of safety" value={scenarioResult.marginOfSafetyUnits === null ? 'Not available' : `${scenarioResult.marginOfSafetyUnits.toFixed(1)} units`} note={scenarioResult.marginOfSafetyPercent === null ? 'Set planned units above zero' : `${scenarioResult.marginOfSafetyPercent.toFixed(1)}% of planned units`} warning={scenarioResult.marginOfSafetyUnits !== null && scenarioResult.marginOfSafetyUnits < 0} />
-          <ResultValue label="Operating profit at plan" value={money(scenarioResult.estimatedOperatingProfitMinor)} note={`${scenario.plannedMonthlyUnits} planned units · illustrative`} warning={scenarioResult.estimatedOperatingProfitMinor !== null && scenarioResult.estimatedOperatingProfitMinor < 0} />
+          <ResultValue label="Average selling price" value={money(scenarioResult.weightedSellingPriceMinor)} note="Per item (estimate)" />
+          <ResultValue label="Average cost per item" value={money(scenarioResult.weightedVariableCostMinor)} note="Per item (estimate)" />
+          <ResultValue label="Average profit before fixed costs" value={money(scenarioResult.weightedContributionMinor)} note={`Per unit · ${scenarioResult.contributionMarginPercent?.toFixed(2) ?? '—'}% weighted margin`} warning={scenarioResult.weightedContributionMinor <= 0} />
+          <ResultValue label="Items to sell to cover costs" value={scenarioResult.breakEvenWholeUnits === null ? 'Not available' : `${scenarioResult.breakEvenWholeUnits} units`} note={scenarioResult.breakEvenEquivalentUnits === null ? 'Price must be higher than item costs' : `${scenarioResult.breakEvenEquivalentUnits.toFixed(2)} theoretical units`} />
+          <ResultValue label="Sales needed to cover costs" value={money(scenarioResult.breakEvenRevenueMinor, 2)} note="At the selected sales mix" />
+          <ResultValue label="Items to sell to reach your profit goal" value={scenarioResult.targetProfitWholeUnits === null ? 'Not available' : `${scenarioResult.targetProfitWholeUnits} units`} note={scenarioResult.targetProfitEquivalentUnits === null ? 'Price must be higher than item costs' : `${scenarioResult.targetProfitEquivalentUnits.toFixed(2)} theoretical units`} />
+          <ResultValue label="Sales above the break-even point" value={scenarioResult.marginOfSafetyUnits === null ? 'Not available' : `${scenarioResult.marginOfSafetyUnits.toFixed(1)} units`} note={scenarioResult.marginOfSafetyPercent === null ? 'Set planned units above zero' : `${scenarioResult.marginOfSafetyPercent.toFixed(1)}% of planned units`} warning={scenarioResult.marginOfSafetyUnits !== null && scenarioResult.marginOfSafetyUnits < 0} />
+          <ResultValue label="Estimated profit at planned sales" value={money(scenarioResult.estimatedOperatingProfitMinor)} note={`${scenario.plannedMonthlyUnits} planned units · illustrative`} warning={scenarioResult.estimatedOperatingProfitMinor !== null && scenarioResult.estimatedOperatingProfitMinor < 0} />
         </div>
       </section>
 
@@ -210,11 +210,11 @@ function ProfitabilityLabPage() {
         <div className="sales-section-header"><div><span className="section-kicker">BASELINE VS WHAT-IF</span><h2>Scenario comparison</h2></div><span className="section-aside">Baseline uses the loaded demo values</span></div>
         <div className="responsive-table"><table><thead><tr><th>Measure</th><th>Baseline</th><th>What-if</th><th>Change</th></tr></thead><tbody>
           {[
-            ['Weighted contribution / unit', baselineResult.weightedContributionMinor, scenarioResult.weightedContributionMinor],
+            ['Average profit before fixed costs / unit', baselineResult.weightedContributionMinor, scenarioResult.weightedContributionMinor],
             ['Break-even whole units', baselineResult.breakEvenWholeUnits, scenarioResult.breakEvenWholeUnits],
-            ['Break-even revenue', baselineResult.breakEvenRevenueMinor, scenarioResult.breakEvenRevenueMinor],
+            ['Sales needed to cover costs', baselineResult.breakEvenRevenueMinor, scenarioResult.breakEvenRevenueMinor],
             ['Target-profit whole units', baselineResult.targetProfitWholeUnits, scenarioResult.targetProfitWholeUnits],
-            ['Operating profit at plan', baselineResult.estimatedOperatingProfitMinor, scenarioResult.estimatedOperatingProfitMinor],
+            ['Estimated profit at planned sales', baselineResult.estimatedOperatingProfitMinor, scenarioResult.estimatedOperatingProfitMinor],
           ].map(([label, baseValue, currentValue]) => {
             const base = typeof baseValue === 'number' ? baseValue : null
             const current = typeof currentValue === 'number' ? currentValue : null
@@ -226,7 +226,7 @@ function ProfitabilityLabPage() {
       </section>
       {skuResult && (
         <section className="profit-section" aria-labelledby="sku-economics-heading" hidden={step !== 1}>
-          <div className="sales-section-header"><div><span className="section-kicker">SKU UNIT ECONOMICS</span><h2 id="sku-economics-heading">Per-SKU landed cost, contribution and return rate</h2></div><span className="section-aside">Inventory cost method: moving weighted average</span></div>
+          <div className="sales-section-header"><div><span className="section-kicker">SKU UNIT ECONOMICS</span><h2 id="sku-economics-heading">Cost, profit and returns for each item</h2></div><span className="section-aside">Stock costs use the average purchase cost.</span></div>
           <p className="profit-source-note"><CheckCircle2 size={15} /><span>Actual recorded costs (purchase, packaging, delivery as entered on the product, recorded sales quantity and return counts) are shown separately from estimated/configured landed-cost fields. Courier fees are not counted twice when delivery already includes them.</span></p>
           <div className="responsive-table"><table>
             <thead><tr><th>SKU</th><th>Price</th><th>Landed cost</th><th>Fees</th><th>Return cost</th><th>Net contribution</th><th>Margin</th><th>Gross margin</th><th>Sales qty</th><th>Return rate</th><th>Cost source</th></tr></thead>
@@ -249,7 +249,7 @@ function ProfitabilityLabPage() {
             </tbody>
           </table></div>
           <div className="profit-result-grid">
-            <ResultValue label="Total contribution" value={money(skuResult.totalContributionMinor)} note="Net contribution × recorded dispatched sales quantity" warning={skuResult.totalContributionMinor < 0} />
+            <ResultValue label="Total contribution" value={money(skuResult.totalContributionMinor)} note="Based on recorded dispatched sales" warning={skuResult.totalContributionMinor < 0} />
             <ResultValue label="Lowest-margin SKU" value={skuResult.lowestMarginSku ? `${skuResult.lowestMarginSku.sku}` : '—'} note={skuResult.lowestMarginSku?.contributionMarginPercent === null || !skuResult.lowestMarginSku ? 'No SKU with a valid margin' : `${skuResult.lowestMarginSku.contributionMarginPercent.toFixed(1)}% contribution margin`} />
             <ResultValue label="Loss-making SKUs" value={String(skuResult.lossMakingSkus.length)} note={skuResult.lossMakingSkus.length ? skuResult.lossMakingSkus.map((row) => row.sku).join(', ') : 'No SKU has negative net contribution'} warning={skuResult.lossMakingSkus.length > 0} />
           </div>

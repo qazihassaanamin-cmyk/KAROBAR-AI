@@ -376,11 +376,11 @@ export default function ExportsPage() {
         </div>
 
         </div>
-        <div className="export-preview"><h2>Live data preview</h2>
+        <div className="export-preview"><h2>Report preview</h2>
         {preview && (
           <div className="reconciliation-summary">
             <div>
-              <span>Rows in export</span>
+              <span>Records to download</span>
               <strong>{preview.rowCount}</strong>
             </div>
             <div>

@@ -72,20 +72,20 @@ type ModulePage = {
 const modules: ModulePage[] = [
   {
     path: '/catalogue',
-    label: 'Product Catalogue',
-    description: 'Manage parent products, sellable variants and stock by location.',
+    label: 'Products',
+    description: 'Add products, sizes, colours, prices and stock.',
     icon: Boxes,
   },
   {
     path: '/purchases',
-    label: 'Purchasing & Receiving',
-    description: 'Create purchase orders, receive stock, allocate costs and track payables.',
+    label: 'Buy stock',
+    description: 'Order goods, receive stock and pay suppliers.',
     icon: PackageCheck,
   },
   {
     path: '/pos',
-    label: 'Point of Sale',
-    description: 'Fast checkout with barcode search, cart, split tender and cash drawer.',
+    label: 'Sell at counter (POS)',
+    description: 'Scan or find products, take payment and print a receipt.',
     icon: ShoppingCart,
   },
   {
@@ -97,61 +97,68 @@ const modules: ModulePage[] = [
   {path: '/marketing', label: 'Customer outreach', description: 'Find loyal buyers and prepare customer messages.', icon: BookOpen },
   {
     path: '/analytics',
-    label: 'Analytics & Segments',
-    description: 'Customer RFM, product ABC/XYZ, velocity, stock cover and supplier metrics.',
+    label: 'Sales insights',
+    description: 'Find best sellers, loyal buyers, slow stock and reliable suppliers.',
     icon: BarChart3,
   },
   {
     path: '/settlements',
-    label: 'Settlement Detective',
-    description: 'Compare order expectations, courier reports and bank credits.',
+    label: 'Courier & bank payments',
+    description: 'Check if couriers and banks paid you the right amount.',
     icon: GitCompareArrows,
   },
-  { path: '/accounting', label: 'Accounting', description: 'Journal, trial balance, business accounts and financial statements.', icon: BookOpen },
-  { path: '/reconciliation', label: 'Check records', description: 'Find missing links and unmatched amounts.', icon: CheckCircle2 },
+  { path: '/accounting', label: 'Accounting', description: 'Record income, costs, assets and money owed.', icon: BookOpen },
+  { path: '/reconciliation', label: 'Check records', description: 'Find missing records and money that does not match.', icon: CheckCircle2 },
   {
     path: '/cash-flow',
-    label: 'Cash Flow Radar',
-    description: 'See how expected money and planned costs may affect cash.',
+    label: 'Cash planning',
+    description: 'See whether you will have enough cash for upcoming bills.',
     icon: ChartNoAxesCombined,
   },
   {
     path: '/profitability',
-    label: 'Profitability Lab',
-    description: 'Explore product costs, contribution and break-even planning.',
+    label: 'Profit & costs',
+    description: 'See what you earn per product and how many sales cover your costs.',
     icon: FlaskConical,
   },
   {
     path: '/karobar-score',
-    label: 'Karobar Score',
-    description: 'Understand the completeness and readiness of business records.',
+    label: 'Shop health',
+    description: 'See what is going well and what records need attention.',
     icon: Gauge,
   },
   {
     path: '/fxtrace',
-    label: 'FXTRACE',
-    description: 'Track foreign invoices, fees, payouts and PKR credits.',
+    label: 'Foreign payments',
+    description: 'Track foreign invoices, fees and rupees received.',
     icon: ArrowLeftRight,
   },
   {
     path: '/documents',
-    label: 'Document Verification',
-    description: 'Attach and verify receipts, bills and payment documents.',
+    label: 'Receipts & bills',
+    description: 'Attach and check receipts, bills and payment documents.',
     icon: FileCheck,
   },
   {
     path: '/khata',
-    label: 'Khata & Aging',
-    description: 'Customer and supplier ledgers, aging and recurring obligations.',
+    label: 'Khata & dues',
+    description: 'See who owes you, what you owe and which bills are due.',
     icon: BookOpen,
   },
   {
     path: '/exports',
-    label: 'Exports',
-    description: 'Download filtered CSV and XLSX business reports.',
+    label: 'Download reports',
+    description: 'Download your reports as Excel or CSV.',
     icon: FileSpreadsheet,
   },
 ]
+
+const toolSearchAliases: Record<string, string> = {
+  '/catalogue': 'catalogue sku variants barcode', '/purchases': 'purchasing receiving purchase order', '/pos': 'checkout counter point of sale',
+  '/analytics': 'analytics segmentation rfm abc xyz', '/settlements': 'settlement detective reconciliation cod', '/cash-flow': 'cash flow radar forecast',
+  '/profitability': 'profitability lab margin break even', '/karobar-score': 'karobar score readiness', '/fxtrace': 'fxtrace currency exchange',
+  '/documents': 'document verification receipts', '/khata': 'khata aging udhaar ledger', '/exports': 'exports reports excel csv',
+}
 
 const navigation = [
   { path: '/', label: 'Shop Overview', icon: LayoutDashboard },
@@ -392,11 +399,11 @@ function Dashboard({ chooseShop = false, onChooseDone = () => {} }: {chooseShop?
       {loading ? (
         <section className="workspace-state-card" role="status" aria-live="polite">
           <span className="workspace-state-indicator" />
-          <div><strong>Opening your workspace</strong><p>Loading saved business records from this device…</p></div>
+          <div><strong>Opening your shop</strong><p>Loading saved business records from this device…</p></div>
         </section>
       ) : dataLoadError && !businessData ? (
         <section className="workspace-state-card workspace-state-error" role="alert">
-          <div><strong>Couldn’t open this workspace</strong><p>{dataLoadError}</p></div>
+          <div><strong>Couldn’t open your shop</strong><p>{dataLoadError}</p></div>
           <button className="secondary-button" type="button" onClick={() => void refreshBusinessData()}>Try again</button>
         </section>
       ) : hasBusiness && !selecting ? <CommandCentre data={businessData} /> : null}
@@ -404,7 +411,7 @@ function Dashboard({ chooseShop = false, onChooseDone = () => {} }: {chooseShop?
       {((hasBusiness && !selecting) || welcomeStage === 'new') && <details className="data-actions dashboard-disclosure">
         <summary id="data-actions-title">{hasBusiness && !selecting ? 'Manage this workspace' : 'Restore an existing backup'}</summary>
         <div className="section-title-row">
-          <div><span className="section-kicker">DATA CONTROLS</span></div>
+          <div><span className="section-kicker">YOUR BACKUP</span></div>
           <span className="section-aside">Saved on this device</span>
         </div>
         <div className="action-grid">
@@ -422,10 +429,6 @@ function Dashboard({ chooseShop = false, onChooseDone = () => {} }: {chooseShop?
       {status && <div className="data-status" role="status"><CheckCircle2 size={15} /><span>{status}</span></div>}
 
       {hasBusiness && !selecting && <details className="module-section dashboard-disclosure"><summary id="modules-heading">Business tools</summary>
-        <div className="section-title-row">
-          <div><span className="section-kicker">MODULES</span></div>
-          <span className="section-aside">Your business tools</span>
-        </div>
         <div className="module-grid">
           {modules.map((module) => {
             const Icon = module.icon
@@ -449,7 +452,7 @@ function Dashboard({ chooseShop = false, onChooseDone = () => {} }: {chooseShop?
 }
 
 function PageNotFound() {
-  return <div className="page-content not-found"><span className="section-kicker">PAGE NOT FOUND</span><h1>That page doesn’t exist.</h1><p className="page-description">Choose one of the modules from the navigation.</p><NavLink className="button-primary" to="/">Go to Dashboard <ArrowUpRight size={15} /></NavLink></div>
+  return <div className="page-content not-found"><span className="section-kicker">PAGE NOT FOUND</span><h1>That page doesn’t exist.</h1><p className="page-description">Choose a tool from the menu.</p><NavLink className="button-primary" to="/">Go to Shop Overview <ArrowUpRight size={15} /></NavLink></div>
 }
 
 function ApplicationShell() {
@@ -497,6 +500,12 @@ function ApplicationShell() {
   const pageTitle = currentPage?.label ?? (location.pathname === '/' ? 'Shop Overview' : 'Workspace')
 
   const closeMobileNav = () => { setMobileNavOpen(false); setNavSearch('') }
+  const matchesTool = (path: string) => {
+    const item = navigation.find(entry => entry.path === path)
+    const description = modules.find(module => module.path === path)?.description ?? ''
+    const searchable = `${item?.label ?? ''} ${description} ${path.replaceAll('-', ' ')} ${toolSearchAliases[path] ?? ''}`.toLowerCase()
+    return navSearch.trim().toLowerCase().split(/\s+/).every(word => searchable.includes(word))
+  }
 
   useEffect(() => {
     if (!mobileNavOpen) return
@@ -539,29 +548,26 @@ function ApplicationShell() {
         {mobileNavOpen && <button className="sidebar-close" type="button" aria-label="Close navigation" onClick={closeMobileNav}><X size={18} /></button>}
         <NavLink className="brand" to="/" onClick={closeMobileNav}>
           <span className="brand-mark" aria-hidden="true">K</span>
-          <span className="brand-copy"><strong>KAROBAR <span>IQ</span></strong><small>Retail &amp; financial operations</small></span>
+          <span className="brand-copy"><strong>KAROBAR <span>IQ</span></strong><small>Sales, stock and money</small></span>
         </NavLink>
 
-        <button type="button" className="sidebar-collapse" aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!sidebarCollapsed} onClick={() => { setSidebarCollapsed((value) => !value); setNavSearch('') }}><Menu size={17}/><span>Collapse navigation</span></button>
-        {!sidebarCollapsed && <label className="sidebar-search"><Search size={15}/><input aria-label="Find a module" placeholder="Find a module…" value={navSearch} onChange={(event) => setNavSearch(event.target.value)} /></label>}
+        <button type="button" className="sidebar-collapse" aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!sidebarCollapsed} onClick={() => { setSidebarCollapsed((value) => !value); setNavSearch('') }}><Menu size={17}/><span>Hide menu</span></button>
+        {!sidebarCollapsed && <label className="sidebar-search"><Search size={15}/><input aria-label="Find a tool" placeholder="Find a tool…" value={navSearch} onChange={(event) => setNavSearch(event.target.value)} /></label>}
         <nav className="side-nav" aria-label="Modules">
           {[
             { label: 'Overview', paths: ['/'] },
-            { label: 'Shop operations', paths: ['/catalogue', '/purchases', '/pos', '/sales-inventory'] },
-            { label: 'Financial management', paths: ['/accounting', '/settlements', '/reconciliation', '/cash-flow', '/khata', '/fxtrace'] },
-            { label: 'Business intelligence', paths: ['/analytics', '/marketing', '/profitability', '/karobar-score'] },
+            { label: 'Run your shop', paths: ['/catalogue', '/purchases', '/pos', '/sales-inventory'] },
+            { label: 'Money & payments', paths: ['/accounting', '/settlements', '/reconciliation', '/cash-flow', '/khata', '/fxtrace'] },
+            { label: 'Understand your shop', paths: ['/analytics', '/marketing', '/profitability', '/karobar-score'] },
             { label: 'Records & tools', paths: ['/documents', '/exports'] },
-          ].map((group) => ({ ...group, paths: group.paths.filter((path) => {
-            const item = navigation.find((entry) => entry.path === path)
-            const description = modules.find((entry) => entry.path === path)?.description ?? ''
-            return navSearch.trim().toLowerCase().split(/\s+/).every(word => `${item?.label ?? ''} ${description}`.toLowerCase().includes(word))
-          }) })).filter((group) => group.paths.length > 0).map((group) => <div className="nav-group" key={group.label}><div className="workspace-label">{group.label}</div>{group.paths.map((path) => {
+          ].map((group) => ({ ...group, paths: group.paths.filter(matchesTool) })).filter((group) => group.paths.length > 0).map((group) => <div className="nav-group" key={group.label}><div className="workspace-label">{group.label}</div>{group.paths.map((path) => {
             const item = navigation.find((entry) => entry.path === path)
             if (!item) return null
             const Icon = item.icon
             return <NavLink className={({ isActive }) => `nav-link${isActive ? ' nav-link-active' : ''}`} to={path} onClick={closeMobileNav} key={path} end={path === '/'} title={item.label} aria-label={item.label}><Icon size={17} strokeWidth={1.8} /><span>{item.label}</span></NavLink>
           })}</div>)}
         </nav>
+        {!sidebarCollapsed && navSearch.trim() && !navigation.some(item => matchesTool(item.path)) && <p className="nav-empty" role="status">No tools found. Try sales, stock or payments.</p>}
 
         <div className="sidebar-bottom">
           <button type="button" className="sidebar-collapse" onClick={() => { setTutorialOpen(true); closeMobileNav() }}><BookOpen size={16}/><span>Tutorial</span></button>
@@ -575,13 +581,13 @@ function ApplicationShell() {
             <button ref={menuButtonRef} className="menu-toggle" type="button" aria-label={mobileNavOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(!mobileNavOpen)}>
               {mobileNavOpen ? <X size={19} /> : <Menu size={19} />}
             </button>
-            <div className="breadcrumb"><span>Workspace</span><span className="breadcrumb-slash">/</span><strong>{pageTitle}</strong></div>
+            <div className="breadcrumb"><span>My shop</span><span className="breadcrumb-slash">/</span><strong>{pageTitle}</strong></div>
           </div>
           <div className="topbar-actions">
             <div className="topbar-quick-links" aria-label="Quick actions">
-              <NavLink className="topbar-action-link" to="/sales-inventory">New Sale / Product</NavLink>
-              <NavLink className="topbar-action-link" to="/settlements">Import Data</NavLink>
-              <NavLink className="topbar-action-link" to="/exports">Exports</NavLink>
+              <NavLink className="topbar-action-link" to="/pos">New sale</NavLink>
+              <NavLink className="topbar-action-link" to="/settlements">Import payments</NavLink>
+              <NavLink className="topbar-action-link" to="/exports">Reports</NavLink>
             </div>
             <BusinessSearch/>
             <AskKarobarAssistant />
@@ -599,7 +605,7 @@ function ApplicationShell() {
         </Routes></Suspense>
 
 
-        <footer className="page-footer"><span>KAROBAR IQ <span className="footer-separator">·</span> Business finance and operations</span><span>Saved on this device</span></footer>
+        <footer className="page-footer"><span>KAROBAR IQ <span className="footer-separator">·</span> Sales, stock and money</span><span>Saved on this device</span></footer>
       </main>
     </div>
   )

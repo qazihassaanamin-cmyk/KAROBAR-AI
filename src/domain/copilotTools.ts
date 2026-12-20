@@ -20,8 +20,8 @@ export interface CopilotToolResult {
 }
 
 export function describeCopilotContext(tools: CopilotToolName[], workspaceAvailable: boolean): string {
-  if (tools.length) return `Business context used · ${[...new Set(tools)].join(', ')}`
-  return workspaceAvailable ? 'General response · no workspace facts sent' : 'General response · workspace unavailable; no workspace facts sent'
+  if (tools.length) return 'Answer based on relevant saved shop records.'
+  return workspaceAvailable ? 'General answer · no shop records shared' : 'Shop records unavailable · no records shared'
 }
 
 const money = (minor: number | null | undefined, currency = 'PKR') =>
@@ -64,7 +64,7 @@ function runTool(data: SharedBusinessData, tool: CopilotToolName, question: stri
     const rows = result.rows.slice().sort((a, b) => (b.contributionMarginPercent ?? -Infinity) - (a.contributionMarginPercent ?? -Infinity)).slice(0, 20)
     for (const row of rows) add(`${row.sku} · ${row.variantId ? `variant ${row.variantId}` : `product ${row.productId}`}`, `${row.contributionMarginPercent === null ? 'margin unavailable' : `${row.contributionMarginPercent.toFixed(2)}% margin`} · contribution ${money(row.netContributionMinor)} per unit`)
     if (!rows.length) add('SKU margins', 'No SKU records are available.')
-    sources.push({ label: 'Profitability Lab', path: '/profitability' })
+    sources.push({ label: 'Profit & costs', path: '/profitability' })
   } else if (tool === 'stock_position' || tool === 'reorder_needs') {
     const rows = (data.productVariants ?? []).map((variant) => ({
       id: variant.id, sku: variant.sku, name: variant.displayName,
@@ -76,14 +76,14 @@ function runTool(data: SharedBusinessData, tool: CopilotToolName, question: stri
     add('Stock records', String(rows.length))
     for (const row of filtered.slice(0, 30)) add(`${row.sku} · variant ${row.id}`, `${row.name}: ${row.onHand} on hand, ${row.reserved} reserved, reorder threshold ${row.reorder}`)
     if (!filtered.length) add(tool === 'reorder_needs' ? 'Reorder needs' : 'Stock position', tool === 'reorder_needs' ? 'No variants currently meet the reorder threshold.' : 'No variant stock records are available.')
-    sources.push({ label: 'Product Catalogue', path: '/catalogue' })
+    sources.push({ label: 'Products', path: '/catalogue' })
   } else if (tool === 'customer_segments') {
     const window = resolveAnalyticsWindow(data, { preset: '90d' })
     const segments = calculateCustomerRfm(data, window)
     add('Segmentation window', `${window.startDate} through ${window.endDate}`)
     for (const row of segments.rows.slice(0, 30)) add(`Customer ${row.customerId}`, `${row.segmentLabel}; ${row.ordersInPeriod} orders; outstanding ${money(row.balanceOutstandingMinor)}; overdue ${money(row.overdueBalanceMinor)}`)
     if (!segments.rows.length) add('Customer segments', 'No customer order history is available to segment.')
-    sources.push({ label: 'Analytics & Segments', path: '/analytics' })
+    sources.push({ label: 'Sales insights', path: '/analytics' })
   } else if (tool === 'receivables_payables') {
     const asOf = data.businessProfiles[0]?.snapshotDate
     const receivables = buildReceivablesAging(data, asOf)
@@ -92,7 +92,7 @@ function runTool(data: SharedBusinessData, tool: CopilotToolName, question: stri
     add('Payables by currency', Object.entries(payables.totalsByCurrency).map(([currency, amount]) => money(amount, currency)).join(' · ') || 'none recorded')
     const rows = [...Object.values(receivables.buckets).flatMap((bucket) => bucket.rows.map((row) => ({ ...row, type: 'receivable' }))), ...Object.values(payables.buckets).flatMap((bucket) => bucket.rows.map((row) => ({ ...row, type: 'payable' })))]
     for (const row of rows.slice(0, 30)) add(`${row.type} ${row.targetId} · party ${row.partyId || 'unlinked'}`, `${row.currency} ${(row.outstandingMinor / 100).toFixed(2)} · ${row.bucket}${row.dueDate ? ` · due ${row.dueDate}` : ''}`)
-    sources.push({ label: 'Khata & Aging', path: '/khata' })
+    sources.push({ label: 'Khata & dues', path: '/khata' })
   } else if (tool === 'settlement_issues') {
     const summary = calculateReconciliationSummary(data)
     add('Expected settlement', money(summary.expectedMinor))
@@ -102,7 +102,7 @@ function runTool(data: SharedBusinessData, tool: CopilotToolName, question: stri
     add('Bank outstanding', money(summary.bankOutstandingMinor))
     for (const issue of data.reconciliationIssues.filter((item) => item.status === 'open').slice(0, 30)) add(`Issue ${issue.id}`, `${issue.type}; order ${issue.orderId ?? 'unlinked'}; line ${issue.courierSettlementLineId ?? 'unlinked'}; ${money(issue.amountMinor)}; source import ${issue.sourceImportId ?? 'not recorded'}`)
     if (!data.reconciliationIssues.length) add('Settlement issues', 'No reconciliation issues are recorded.')
-    sources.push({ label: 'Settlement Detective', path: '/settlements' })
+    sources.push({ label: 'Courier & bank payments', path: '/settlements' })
   } else if (tool === 'courier_variance') {
     const variances = calculateCourierFeeVariances(data)
     const summary = summariseCourierFeeVariances(variances)
@@ -110,7 +110,7 @@ function runTool(data: SharedBusinessData, tool: CopilotToolName, question: stri
     add('Actual courier fees', summary.totalActualFeeMinor === null ? 'incomplete source data' : money(summary.totalActualFeeMinor))
     add('Fee variance', money(summary.totalVarianceMinor))
     for (const row of variances.filter((item) => item.differenceMinor !== 0 || item.differenceMinor === null).slice(0, 30)) add(`Order ${row.orderId}`, `${row.courierName}; expected ${money(row.expectedFeeMinor)}; actual ${money(row.actualFeeMinor)}; difference ${money(row.differenceMinor)}`)
-    sources.push({ label: 'Settlement Detective', path: '/settlements' })
+    sources.push({ label: 'Courier & bank payments', path: '/settlements' })
   } else if (tool === 'cash_forecast') {
     const startDate = data.businessProfiles[0]?.snapshotDate
     if (!startDate) add('Cash forecast', 'Unavailable: no business profile snapshot date is recorded.')
@@ -124,12 +124,12 @@ function runTool(data: SharedBusinessData, tool: CopilotToolName, question: stri
       add('First low / negative dates', `${forecast.firstLowBalanceDate ?? 'none'} / ${forecast.firstNegativeDate ?? 'none'}`)
       for (const event of forecast.events.slice(0, 20)) add(`Cash event ${event.id}`, `${event.date} · ${event.kind} · ${money(event.amountMinor)} · source ${event.sourceId}`)
     }
-    sources.push({ label: 'Cash Flow Radar', path: '/cash-flow' })
+    sources.push({ label: 'Cash planning', path: '/cash-flow' })
   } else if (tool === 'receipts') {
     const docs = data.sourceDocuments
     add('Receipt/document counts', `${docs.length} total; ${docs.filter((doc) => doc.status === 'verified').length} verified; ${docs.filter((doc) => doc.status === 'needs_review').length} needs review; ${docs.filter((doc) => doc.status === 'flagged').length} flagged`)
     for (const doc of docs.filter((item) => item.status !== 'verified').slice(0, 30)) add(`Document ${doc.id}`, `${doc.kind}; ${doc.status}; linked expense ${doc.linkedExpenseId ?? 'none'}, bill ${doc.linkedSupplierBillId ?? 'none'}, payment ${doc.linkedPaymentRecordId ?? 'none'}`)
-    sources.push({ label: 'Document Verification', path: '/documents' })
+    sources.push({ label: 'Receipts & bills', path: '/documents' })
   } else {
     const invoices = data.exportInvoices
     add('FXTRACE invoices', String(invoices.length))
@@ -148,21 +148,26 @@ function runTool(data: SharedBusinessData, tool: CopilotToolName, question: stri
 const TOOL_RULES: Array<[CopilotToolName, RegExp]> = [
   ['receipts', /receipt|document|bill scan|verification queue/],
   ['fxtrace', /fxtrace|foreign exchange|export invoice|payout|exchange rate|fx\b|\busd\b|\beur\b|\bgbp\b|\baed\b/],
-  ['settlement_issues', /settlement|reconcil|bank credit|discrepanc|courier report/],
+  ['settlement_issues', /settlement|reconcil|bank (?:credit|payment)|discrepanc|courier (?:report|payment)|missing payment/],
   ['courier_variance', /courier fee|delivery fee|courier charge|fee variance/],
-  ['cash_forecast', /cash flow|cash forecast|runway|cash balance|cash short|cash low/],
-  ['receivables_payables', /receivable|payable|khata|aging|who owes|customer balance|supplier balance/],
-  ['customer_segments', /customer segment|rfm|at risk customer|vip customer|customer group/],
-  ['reorder_needs', /reorder|restock|need to buy|low stock/],
+  ['cash_forecast', /cash flow|cash forecast|runway|cash balance|cash short|cash low|enough cash|payment.{0,15}late|cash planning/],
+  ['receivables_payables', /receivable|payable|khata|aging|who owes|customer balance|supplier balance|owe (?:my |the )?supplier|udhaar|unpaid bill/],
+  ['customer_segments', /customer segment|rfm|at risk customer|vip customer|customer group|best buyers|loyal buyers|stopped shopping|repeat buyers/],
+  ['reorder_needs', /reorder|restock|need to buy|low stock|running low|buy more|order more stock|items need attention/],
   ['stock_position', /stock|inventory|on hand|available units/],
-  ['sku_margins', /margin|profit per sku|sku profit|unit economics/],
-  ['top_products', /top product|best seller|best-selling|most sold/],
-  ['sales_summary', /sales|revenue|orders|how much did we sell/],
+  ['sku_margins', /margin|profit per sku|sku profit|unit economics|most profit|profit after costs|profitability/],
+  ['top_products', /top product|best seller|best-selling|most sold|sell best|best-selling items/],
+  ['sales_summary', /sales|revenue|orders|how much did (?:we|i) sell/],
 ]
 
 export function selectCopilotTools(question: string): CopilotToolName[] {
-  const selected = TOOL_RULES.filter(([, pattern]) => hits(question, pattern)).map(([name]) => name)
-  return selected.slice(0, 3)
+  const normalized = question.toLowerCase()
+  const selected = TOOL_RULES.filter(([, pattern]) => hits(normalized, pattern)).map(([name]) => name)
+  if (/urgent actions|shop health|healthy is my shop|business health|improve my shop|what should i do today/.test(normalized)) {
+    const overview: CopilotToolName[] = ['sales_summary', 'reorder_needs', 'cash_forecast', 'receivables_payables', 'settlement_issues', 'sku_margins']
+    return [...new Set([...overview, ...selected])].slice(0, 6)
+  }
+  return selected.slice(0, 6)
 }
 
 export function executeCopilotTools(data: SharedBusinessData, question: string): CopilotToolResult[] {

@@ -72,12 +72,26 @@ function parseDraft(text: string): unknown {
   return JSON.parse(cleaned)
 }
 
+function draftLabel(key: string) {
+  return key.replace(/Minor$/, '').replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ').replace(/^./, char => char.toUpperCase())
+}
+
+function DraftFields({ fields }: { fields: Record<string, unknown> }) {
+  return <dl className="draft-fields">{Object.entries(fields).map(([key, value]) => <div key={key}>
+    <dt>{draftLabel(key)}</dt>
+    <dd>{value == null ? 'Not entered' : typeof value === 'number' && key.endsWith('Minor')
+      ? (value / 100).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      : Array.isArray(value) ? (value.length ? <ul>{value.map((item, index) => <li key={index}>{item && typeof item === 'object' && !Array.isArray(item) ? <DraftFields fields={item as Record<string, unknown>} /> : String(item)}</li>)}</ul> : 'None')
+      : typeof value === 'object' ? <DraftFields fields={value as Record<string, unknown>} /> : String(value)}</dd>
+  </div>)}</dl>
+}
+
 export default function AskKarobarAssistant() {
   const location = useLocation()
   const path = location.pathname
   const [open, setOpen] = useState(false)
   const [healthMessage, setHealthMessage] = useState('')
-  const [contextMessage, setContextMessage] = useState('Business context is used only for relevant questions.')
+  const [contextMessage, setContextMessage] = useState('Business questions use relevant saved shop records.')
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -100,8 +114,8 @@ export default function AskKarobarAssistant() {
     let active = true
     void getCopilotHealth().then((health) => {
       if (!active) return
-      setHealthMessage(health.available ? `Optional AI connected${health.model ? ` · ${health.model}` : ''}.` : 'Optional AI is not configured. KAROBAR IQ continues to work normally.')
-    }).catch(() => { if (active) setHealthMessage('Optional AI connection could not be checked. Business workflows remain available.') })
+      setHealthMessage(health.available ? `AI is ready.` : 'AI is not set up. You can still use all shop tools.')
+    }).catch(() => { if (active) setHealthMessage('Could not check AI. You can still use all shop tools.') })
     return () => {
       active = false
       window.removeEventListener('karobar:open-assistant', openAssistant)
@@ -113,6 +127,7 @@ export default function AskKarobarAssistant() {
     if (!question || busy) return
     setInput('')
     setError('')
+    setSources([])
     setDraftPreview(null)
     setSavedNotice('')
     const next: CopilotChatMessage[] = [...messages, { role: 'user' as const, content: question }].slice(-12)
@@ -127,14 +142,24 @@ export default function AskKarobarAssistant() {
         const previousBusinessTurn = [...messages].reverse().find((message) => message.role === 'user' && executeCopilotTools(data!, message.content).length)
         if (previousBusinessTurn) tools = executeCopilotTools(data, `${previousBusinessTurn.content} ${question}`)
       }
-      setContextMessage(chatScope === 'general' ? 'General chat · no workspace facts sent' : describeCopilotContext(tools.map((tool) => tool.tool), data !== null))
-      const facts = tools.flatMap((tool) => tool.facts).slice(0, 40).map((fact) => ({ label: fact.label.slice(0, 120), value: fact.value.slice(0, 600) }))
+      setContextMessage(chatScope === 'general' ? 'General chat · no shop records shared' : describeCopilotContext(tools.map((tool) => tool.tool), data !== null))
+      // Share a balanced selection across relevant tools, not just the first tool's rows.
+      const factLimit = 40
+      const balancedFacts = [] as (typeof tools)[number]['facts']
+      for (let index = 0; balancedFacts.length < factLimit && tools.some(tool => tool.facts.length > index); index += 1) {
+        for (const tool of tools) {
+          if (tool.facts[index] && balancedFacts.length < factLimit) balancedFacts.push(tool.facts[index])
+        }
+      }
+      const facts = balancedFacts.map((fact) => ({ label: fact.label.slice(0, 120), value: fact.value.slice(0, 600) }))
       const sourceLinks = [...new Map(tools.flatMap((tool) => tool.sources).map((source) => [source.path, source])).values()]
       const reply = await chatWithCopilot({ mode: 'chat', messages: next.map((message) => ({ ...message, content: message.content.slice(0, 1200) })), context: chatScope === 'general' ? 'general' : path, facts, sources: sourceLinks })
       setMessages((current) => [...current, { role: 'assistant' as const, content: reply }].slice(-12))
       setSources(sourceLinks)
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'The optional assistant could not answer. Your business data was not changed.')
+      setMessages(messages)
+      setInput(current => current || question)
+      setError(reason instanceof Error ? reason.message : 'AI could not answer. Try again. Your records are unchanged.')
     } finally { setBusy(false) }
   }
 
@@ -143,6 +168,7 @@ export default function AskKarobarAssistant() {
     if (!request || busy) return
     setInput('')
     setError('')
+    setSources([])
     setDraftPreview(null)
     setSavedNotice('')
     setBusy(true)
@@ -151,7 +177,7 @@ export default function AskKarobarAssistant() {
       const generated = await requestCopilotDraft({ mode: 'draft', draftType, request, facts: contextualDraftFacts(data, draftType) })
       const validated = validateCopilotDraft(data, draftType, parseDraft(generated))
       setDraftPreview(validated)
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Draft creation failed. Nothing was saved.') }
+    } catch (reason) { setInput(current => current || request); setError(reason instanceof Error ? reason.message : 'Could not prepare a draft. Nothing was saved.') }
     finally { setBusy(false) }
   }
 
@@ -169,13 +195,13 @@ export default function AskKarobarAssistant() {
   return <>
     <button className="ask-karobar-launcher" type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}><Bot size={17} /> Ask KAROBAR <ChevronDown size={14} /></button>
     {open && <section className="ask-karobar-panel" role="dialog" aria-label="Ask KAROBAR assistant">
-      <header className="ask-karobar-header"><div><span className="section-kicker"><Sparkles size={13} /> OPTIONAL ASSISTANT</span><h2>Ask KAROBAR</h2><p>{healthMessage || 'Checking optional AI connection…'}</p><p className="ask-karobar-context" role="status">{contextMessage}</p></div><button type="button" aria-label="Close assistant" onClick={() => setOpen(false)}><X size={18} /></button></header>
+      <header className="ask-karobar-header"><div><span className="section-kicker"><Sparkles size={13} /> AI HELP</span><h2>Ask KAROBAR</h2><p>{healthMessage || 'Checking AI…'}</p><p className="ask-karobar-context" role="status">{contextMessage}</p></div><button type="button" aria-label="Close assistant" onClick={() => setOpen(false)}><X size={18} /></button></header>
       <div className="ask-karobar-prompts">{prompts.map((prompt) => <button key={prompt} type="button" disabled={busy} onClick={() => { const draft = chatScope !== 'general' && /draft|prepare/i.test(prompt); setDraftMode(draft); if (draft) setDraftType(/purchase order/i.test(prompt) ? 'purchase_order' : /customer reminder/i.test(prompt) ? 'customer_reminder' : /cash.flow/i.test(prompt) ? 'cash_flow_scenario' : /report definition/i.test(prompt) ? 'report_definition' : 'product_setup'); setInput(prompt.replace(/^prepare a |^help draft /i, '')); }}>{prompt}</button>)}</div>
-      <details className="voice-disclosure"><summary>Voice entry · product or invoice</summary><VoiceEntry/></details>
-      <div className="ask-karobar-mode"><label>Chat mode <select aria-label="Chat mode" disabled={busy} value={chatScope} onChange={(event) => { setChatScope(event.target.value as 'auto' | 'general'); setMessages([]); setSources([]); setError(''); setDraftMode(false); setDraftPreview(null); setContextMessage(event.target.value === 'general' ? 'General chat · no workspace facts sent' : 'Workspace context is used for relevant questions.'); }}><option value="auto">Auto / workspace</option><option value="general">General chat</option></select></label><label><input type="checkbox" checked={draftMode} disabled={chatScope === 'general' || busy} onChange={(event) => { setDraftMode(event.target.checked); setDraftPreview(null) }} /> Prepare a structured draft</label>{draftMode && <select aria-label="Draft type" value={draftType} onChange={(event) => setDraftType(event.target.value as CopilotDraftType)}>{draftOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>}</div>
-      <div className="ask-karobar-thread" aria-live="polite">{messages.map((message, index) => <article className={`ask-karobar-message ${message.role}`} key={`${index}-${message.role}`}><strong>{message.role === 'user' ? 'You' : 'KAROBAR IQ · AI-generated'}</strong><p>{message.content}</p></article>)}{busy && <p className="section-aside">Working… your workspace data is not being changed.</p>}{error && <p className="ask-karobar-error" role="alert">{error}</p>}{savedNotice && <p className="ask-karobar-success" role="status"><Check size={14} />{savedNotice}</p>}{draftPreview && <article className="ask-karobar-draft"><h3>Draft preview · {draftPreview.kind.replaceAll('_', ' ')}</h3><strong>{draftPreview.title}</strong><pre>{JSON.stringify(draftPreview.payload, null, 2)}</pre><p>Review before approval. Saving stores an auditable proposal only; it does not execute this draft.</p><button className="button-primary" type="button" onClick={() => void approveDraft()}>Approve &amp; save draft</button></article>}{sources.length > 0 && <nav className="ask-karobar-sources" aria-label="Business sources">{sources.map((source) => <Link key={source.path} to={source.path}>{source.label} ↗</Link>)}</nav>}</div>
-      <form className="ask-karobar-input" onSubmit={(event) => { event.preventDefault(); void (draftMode ? prepareDraft(input) : ask(input)) }}><textarea value={input} onChange={(event) => setInput(event.target.value)} placeholder={draftMode ? 'Describe the draft to prepare…' : 'Ask a general question or about your workspace…'} maxLength={600} rows={2} /><button type="submit" disabled={busy || !input.trim()} aria-label={draftMode ? 'Prepare draft' : 'Send question'}>{draftMode ? <Sparkles size={16} /> : <Send size={16} />}</button></form>
-      <p className="ask-karobar-privacy"><MessageCircle size={12} /> No raw financial files or contact details are sent. The assistant has no live web search and cannot perform business actions.</p>
+      <details className="voice-disclosure"><summary>Speak to add a product or invoice</summary><VoiceEntry/></details>
+      <div className="ask-karobar-mode"><label>Chat mode <select aria-label="Chat mode" disabled={busy} value={chatScope} onChange={(event) => { setChatScope(event.target.value as 'auto' | 'general'); setMessages([]); setSources([]); setError(''); setDraftMode(false); setDraftPreview(null); setContextMessage(event.target.value === 'general' ? 'General chat · no shop records shared' : 'Business questions use relevant saved shop records.'); }}><option value="auto">Ask about my shop</option><option value="general">General chat</option></select></label><label><input type="checkbox" checked={draftMode} disabled={chatScope === 'general' || busy} onChange={(event) => { setDraftMode(event.target.checked); setDraftPreview(null) }} /> Prepare a draft</label>{draftMode && <select aria-label="Draft type" disabled={busy} value={draftType} onChange={(event) => setDraftType(event.target.value as CopilotDraftType)}>{draftOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>}</div>
+      <div className="ask-karobar-thread" aria-live="polite">{messages.map((message, index) => <article className={`ask-karobar-message ${message.role}`} key={`${index}-${message.role}`}><strong>{message.role === 'user' ? 'You' : 'KAROBAR IQ · AI-generated'}</strong><p>{message.content}</p></article>)}{busy && <p className="section-aside">Thinking… your records are safe.</p>}{error && <p className="ask-karobar-error" role="alert">{error}</p>}{savedNotice && <p className="ask-karobar-success" role="status"><Check size={14} />{savedNotice}</p>}{draftPreview && <article className="ask-karobar-draft"><h3>Draft preview · {draftPreview.kind.replaceAll('_', ' ')}</h3><strong>{draftPreview.title}</strong><DraftFields fields={draftPreview.payload}/><details className="calculation-details"><summary>Technical draft details</summary><pre>{JSON.stringify(draftPreview.payload, null, 2)}</pre></details><p>Check before saving. A draft does not change your business records.</p><button className="button-primary" type="button" onClick={() => void approveDraft()}>Approve &amp; save draft</button></article>}{sources.length > 0 && <nav className="ask-karobar-sources" aria-label="Business sources">{sources.map((source) => <Link key={source.path} to={source.path}>{source.label} ↗</Link>)}</nav>}</div>
+      <form className="ask-karobar-input" onSubmit={(event) => { event.preventDefault(); void (draftMode ? prepareDraft(input) : ask(input)) }}><textarea aria-label={draftMode ? 'Describe your draft' : 'Ask KAROBAR a question'} value={input} onChange={(event) => setInput(event.target.value)} placeholder={draftMode ? 'Describe the draft to prepare…' : 'Ask about your shop or business ideas…'} maxLength={600} rows={2} /><button type="submit" disabled={busy || !input.trim()} aria-label={draftMode ? 'Prepare draft' : 'Send question'}>{draftMode ? <Sparkles size={16} /> : <Send size={16} />}</button></form>
+      <p className="ask-karobar-privacy"><MessageCircle size={12} /> No raw financial files or contact details are sent. AI cannot change your records or search the live web.</p>
     </section>}
   </>
 }
